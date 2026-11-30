@@ -1,5 +1,6 @@
 // Trackoo service worker: after the first online visit the whole game works offline.
-const CACHE = 'trackoo-v3';
+// NOTE: change this number every time you replace a model / texture / sound with a file of the SAME name, otherwise phones keep the old one
+const CACHE = 'trackoo-v5';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
