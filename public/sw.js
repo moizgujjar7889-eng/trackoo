@@ -1,5 +1,5 @@
-// Karachi Dash service worker: after the first online visit the whole game works offline.
-const CACHE = 'karachi-dash-v7';
+// Trackoo service worker: after the first online visit the whole game works offline.
+const CACHE = 'trackoo-v2';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
