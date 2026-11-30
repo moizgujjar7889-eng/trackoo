@@ -205,6 +205,7 @@ export class Player {
     const urls = SETS.filter((s) => !s.hidden && s.id !== this.charId).flatMap((s) => [s.main, ...s.clips.map(([, f]) => f)].map((f) => `${s.dir}${f}`));
     (async () => {
       for (const u of urls) {
+        if (this.running) return; // never compete with a run for bandwidth
         try {
           await fetch(u);
         } catch {
@@ -267,7 +268,13 @@ export class Player {
         // Every other clip comes from its own file and must share the same Mixamo rig.
         const loaded = await Promise.allSettled(
           set.clips.map(async ([name, file]) => {
-            const animationModel = await fbx.loadAsync(`${set.dir}${file}`);
+            let animationModel: THREE.Group;
+            try {
+              animationModel = await fbx.loadAsync(`${set.dir}${file}`);
+            } catch {
+              await new Promise((r) => setTimeout(r, 400));
+              animationModel = await fbx.loadAsync(`${set.dir}${file}`);
+            }
             const clip = this.pickClip(animationModel.animations);
             if (!clip || !this.mixer) {
               throw new Error(`No animation clip found in ${file}`);
@@ -282,6 +289,28 @@ export class Player {
             console.warn(`[Player] Animation failed: ${set.clips[index][1]}`, result.reason);
           }
         });
+
+        // A clip that did not load (missing file / network hiccup): borrow the same clip from another character.
+        // All characters use the same Mixamo skeleton, so jump / slide / die / idle always animate.
+        for (const [name] of set.clips) {
+          if (this.actions[name]) continue;
+          for (const other of SETS) {
+            if (other.id === set.id) continue;
+            const file = other.clips.find(([n]) => n === name)?.[1];
+            if (!file) continue;
+            try {
+              const am = await fbx.loadAsync(`${other.dir}${file}`);
+              const c = this.pickClip(am.animations);
+              if (c && this.mixer) {
+                register(name, c);
+                console.warn(`[Player] ${name}: borrowed from ${other.id}`);
+                break;
+              }
+            } catch {
+              /* try the next character */
+            }
+          }
+        }
 
         // optional side-bump animation: drop a Mixamo "Stumble" clip into the character folder as Stumble.fbx and it is used automatically
         try {
@@ -522,6 +551,10 @@ export class Player {
     }
   }
   private stumbleAnimT = 0;
+
+  debugInfo(): string {
+    return `${this.charId ?? '?'} now=${this.current ?? '-'} clips=${Object.keys(this.actions).join(',')}`;
+  }
 
   canJump() {
     return this.alive && this.running && this.y <= this.floorY + 0.001;

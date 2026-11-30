@@ -595,25 +595,103 @@ export class Spawner {
     }
   }
 
-  private rampGeos = new Map<string, THREE.BufferGeometry>();
-  private rampMat = new THREE.MeshLambertMaterial({ color: 0xb07a45, side: THREE.DoubleSide });
+  private rampGeos = new Map<string, { surf: THREE.BufferGeometry; rail: THREE.BoxGeometry; theta: number; len: number }>();
+  private rampTop?: THREE.MeshLambertMaterial;
+  private rampSide = new THREE.MeshLambertMaterial({ color: 0x3a3d44, side: THREE.DoubleSide });
+  private rampRail?: THREE.MeshLambertMaterial;
 
-  /** A wooden ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
+  /** Wood planks (top) and a yellow/black warning stripe (rails): drawn once on a canvas, no image files needed. */
+  private rampMaterials() {
+    if (this.rampTop && this.rampRail) return;
+    const wood = document.createElement('canvas');
+    wood.width = 128;
+    wood.height = 256;
+    const w = wood.getContext('2d')!;
+    for (let i = 0; i < 8; i++) {
+      const y = i * 32;
+      const shade = 0x7a + ((i * 37) % 28);
+      w.fillStyle = `rgb(${shade + 40},${shade - 5},${Math.max(0, shade - 55)})`;
+      w.fillRect(0, y, 128, 32);
+      w.strokeStyle = 'rgba(60,30,10,0.35)';
+      w.lineWidth = 1;
+      for (let g = 0; g < 4; g++) {
+        w.beginPath();
+        w.moveTo(0, y + 6 + g * 7 + (i % 3));
+        w.lineTo(128, y + 8 + g * 7);
+        w.stroke();
+      }
+      w.fillStyle = '#2a1608';
+      w.fillRect(0, y + 29, 128, 3); // gap between planks
+    }
+    w.fillStyle = '#c8c8cc'; // bolts
+    for (let i = 0; i < 8; i++) {
+      w.fillRect(12, i * 32 + 14, 4, 4);
+      w.fillRect(112, i * 32 + 14, 4, 4);
+    }
+    const woodTex = new THREE.CanvasTexture(wood);
+    woodTex.colorSpace = THREE.SRGBColorSpace;
+    woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+    woodTex.anisotropy = 8;
+    this.rampTop = new THREE.MeshLambertMaterial({ map: woodTex, side: THREE.DoubleSide });
+
+    const st = document.createElement('canvas');
+    st.width = st.height = 64;
+    const c = st.getContext('2d')!;
+    c.fillStyle = '#ffcc00';
+    c.fillRect(0, 0, 64, 64);
+    c.fillStyle = '#16161a';
+    for (let k = -64; k < 128; k += 32) {
+      c.beginPath();
+      c.moveTo(k, 0);
+      c.lineTo(k + 16, 0);
+      c.lineTo(k + 16 + 64, 64);
+      c.lineTo(k + 64, 64);
+      c.closePath();
+      c.fill();
+    }
+    const stTex = new THREE.CanvasTexture(st);
+    stTex.colorSpace = THREE.SRGBColorSpace;
+    stTex.wrapS = stTex.wrapT = THREE.RepeatWrapping;
+    stTex.repeat.set(1, 6);
+    this.rampRail = new THREE.MeshLambertMaterial({ map: stTex });
+  }
+
+  /** A ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
   private addRamp(x: number, near: number, roof: number) {
+    this.rampMaterials();
     const L = RAMP_L;
     const key = roof.toFixed(2);
-    let geo = this.rampGeos.get(key);
-    if (!geo) {
+    let r = this.rampGeos.get(key);
+    if (!r) {
       const w = 1.15;
       const A = [-w, 0, L / 2], B = [w, 0, L / 2], Cc = [-w, roof, -L / 2], D = [w, roof, -L / 2], E = [-w, 0, -L / 2], F = [w, 0, -L / 2];
       const tri = (a: number[], b: number[], c: number[]) => [...a, ...b, ...c];
       const pos = [...tri(A, B, D), ...tri(A, D, Cc), ...tri(A, Cc, E), ...tri(B, F, D), ...tri(Cc, D, F), ...tri(Cc, F, E)];
-      geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.computeVertexNormals();
-      this.rampGeos.set(key, geo);
+      const len = Math.hypot(L, roof);
+      const V = len / 4;
+      const uv = new Float32Array(pos.length / 3 * 2);
+      // top surface: A, B, D, A, D, Cc
+      const top = [0, 0, 1, 0, 1, V, 0, 0, 1, V, 0, V];
+      uv.set(top, 0);
+      const surf = new THREE.BufferGeometry();
+      surf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      surf.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      surf.addGroup(0, 6, 0);
+      surf.addGroup(6, pos.length / 3 - 6, 1);
+      surf.computeVertexNormals();
+      r = { surf, rail: new THREE.BoxGeometry(0.16, 0.3, len), theta: Math.atan2(roof, L), len };
+      this.rampGeos.set(key, r);
     }
-    const g = new THREE.Mesh(geo, this.rampMat);
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(r.surf, [this.rampTop!, this.rampSide]));
+    const cos = Math.cos(r.theta);
+    const sin = Math.sin(r.theta);
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(r.rail, this.rampRail!);
+      rail.position.set(sx * 1.15, roof / 2 + 0.15 * cos, 0.15 * sin);
+      rail.rotation.x = r.theta;
+      g.add(rail);
+    }
     const z = near + L / 2;
     this.place(g, x, z);
     this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });

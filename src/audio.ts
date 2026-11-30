@@ -70,19 +70,19 @@ class AudioManager {
     this.play('coin', 0.9);
   }
   jump() {
-    this.play('jump', 0.8);
+    /* silent on purpose */
   }
   slide() {
-    this.play('slide', 0.8);
+    /* silent on purpose */
   }
   swish() {
-    this.play('whoosh', 0.5);
+    /* silent on purpose */
   }
   horn() {
     this.play('horn', 0.7);
   }
   whoosh() {
-    this.play('whoosh', 0.5);
+    /* silent on purpose */
   }
   /** hitting a train / barrier head-on: impact, then the sad "die" notes */
   crash() {

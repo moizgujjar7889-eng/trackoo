@@ -48,8 +48,8 @@ export class Game {
   private camLook = new THREE.Vector3(0, 1.0, 0);
 
   constructor(private host: HTMLElement, assets: Assets) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-    this.pr = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.pr = Math.min(window.devicePixelRatio || 1, 2); // sharp on phones; the FPS guard below lowers it only if the phone is too slow
     this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = false; // real-time shadows were the biggest slowdown; the player keeps a blob shadow
@@ -88,7 +88,13 @@ export class Game {
   async init() {
     await this.player.load(this.save.char);
     this.showCharName();
-    setTimeout(() => this.player.prefetchOthers(), 1500); // warm the cache for the other characters
+    if (new URLSearchParams(location.search).has('debug')) {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:6px;bottom:70px;z-index:99;font:12px monospace;color:#0f0;background:#000a;padding:4px 6px;pointer-events:none;max-width:90vw';
+      document.body.appendChild(d);
+      setInterval(() => (d.textContent = this.player.debugInfo()), 200);
+    }
+    setTimeout(() => this.player.prefetchOthers(), 8000); // warm the cache for the other characters (only while the menu is open)
     // build every material once now, so the first train/barrier doesn't freeze the game mid-run
     this.spawner.prewarm();
     this.renderer.compile(this.scene, this.camera);
@@ -265,7 +271,6 @@ export class Game {
     else if (a === 'right') ok = this.player.moveRight();
     else if (a === 'jump') {
       ok = this.player.jump();
-      if (ok) audio.jump();
       return;
     } else {
       ok = this.player.slide();
@@ -451,12 +456,12 @@ export class Game {
     const pos = this.tmpPos;
     const look = this.tmpLook;
     if (this.state === 'menu') {
-      pos.set(1.1, 1.6, 4.2);
-      look.set(0, 1.35, 0); // looking a bit higher: the runner sits lower on screen, under the logo
+      pos.set(0.9, 1.9, 6.6);
+      look.set(0, 2.0, 0); // runner sits in the lower middle of the screen, under the logo
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
-      pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);
-      look.set(px, 0.4 + cy, this.player.z);
+      pos.set(px + 0.4, 2.9 + cy, 5.4 + this.player.z);
+      look.set(px, 0.7 + cy, this.player.z);
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)
