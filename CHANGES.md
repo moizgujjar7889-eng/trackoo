@@ -71,3 +71,8 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - Naam **Trackoo** (title, loading, manifest, icons). Logo `public/logo.webp` menu aur loading screen par.
 - Deploy workflow ab `main` aur `master` dono par chalta hai.
 - Agar site par "File load nahi hui ... /src/main.ts" aaye: GitHub -> Settings -> Pages -> Source = **GitHub Actions**.
+
+## Update 8
+- **Train ki chhat par bhagna**: khadi British trains ke saamne aadhe cases mein lakdi ki ramp aati hai (8 m). Ramp par chadh kar chhat par jayein (coins bhi chhat par hain). Camera character ke saath upar uthta hai. Chhat ke aakhir par ya side mein kood kar neeche aa sakte hain. Zameen se train ke saamne takrane par game over.
+- T-pose ka jhalak khatam (model animation ke baad hi nazar aata hai).
+- Slide ki awaz band. Ghar ke khali hisse khatam (imaarat ab slot bhar kheenchti hai). Pull har ~48 m par.
