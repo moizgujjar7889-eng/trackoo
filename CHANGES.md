@@ -83,3 +83,11 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - **Train se takra kar andar girna**: ab character train ke saamne girta hai, train ruk jati hai, camera peeche hat jata hai.
 - **Trains stylish**: British trains par truck-art patti (phool + TRACKOO) canvas se bani hai, 3 rang (hara / laal / neela).
 - Update 8 (T-pose, slide ki awaz, khali ghar, pull, train ki chhat) bhi isi mein shamil.
+
+## Update 10 (naye trains, truck-art, bug fixes)
+- Ramp se jump karke train ki chhat ke kinare par marne ka bug theek: ab character khud chhat par chadh jata hai.
+- Menu se logo aur "Swipe..." wali line hata di, loading screen ki tip hata di. Menu aur game mein character bara (camera qareeb).
+- Memory leak theek: train ki painting ka material/geometry ab share hota hai.
+- Service worker cache v6 (jab bhi koi model/texture same naam se badlen, `public/sw.js` mein number barhayen).
+- **Naye trains (Quaternius, CC0)**: `public/models/trains/q-*.glb` — bhaap ka engine + tender + painted wagons, diesel + freight (open/container/hopper), diesel + passenger coaches, high-speed bullet train. FBX se GLB mein badal kar (har ek 30-220KB).
+- **Truck-art paint**: bhaap wale engine ki boxcar / passenger wagons par phool, patte, heere, scalloped border aur TRACKOO likha hua, 3 rang (hara / laal / neela). Canvas se bana hai, tasveer nahi, is liye saaf dikhta hai.
