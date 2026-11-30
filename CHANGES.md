@@ -76,3 +76,10 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - **Train ki chhat par bhagna**: khadi British trains ke saamne aadhe cases mein lakdi ki ramp aati hai (8 m). Ramp par chadh kar chhat par jayein (coins bhi chhat par hain). Camera character ke saath upar uthta hai. Chhat ke aakhir par ya side mein kood kar neeche aa sakte hain. Zameen se train ke saamne takrane par game over.
 - T-pose ka jhalak khatam (model animation ke baad hi nazar aata hai).
 - Slide ki awaz band. Ghar ke khali hisse khatam (imaarat ab slot bhar kheenchti hai). Pull har ~48 m par.
+
+## Update 9
+- Menu naya (Subway Surfers style): upar coins / sound / best, logo chhota (character ka sir nahi dhakta), neeche character ribbon + bara PLAY (pulse + shine). Loading screen par tip aur khoobsurat error card (sirf script/css ki kami par aata hai, logo/sound ki kami par nahi).
+- **Rasta band hone ka bug**: aane wali (rushing) train ab sirf aisi lane mein aati hai jo kisi qareeb wali row ki "free lane" na ho, aur ek waqt mein sirf ek rushing train.
+- **Train se takra kar andar girna**: ab character train ke saamne girta hai, train ruk jati hai, camera peeche hat jata hai.
+- **Trains stylish**: British trains par truck-art patti (phool + TRACKOO) canvas se bani hai, 3 rang (hara / laal / neela).
+- Update 8 (T-pose, slide ki awaz, khali ghar, pull, train ki chhat) bhi isi mein shamil.
