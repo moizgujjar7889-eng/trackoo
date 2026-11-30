@@ -4,10 +4,10 @@ import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS } from './assets';
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
-export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
+export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br' | 'qsteam' | 'qdiesel' | 'qpass' | 'qhs';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
-const STYLES: TrainStyle[] = ['br', 'freight', 'br', 'freight', 'br', 'br'];
+const STYLES: TrainStyle[] = ['qsteam', 'qdiesel', 'qpass', 'qhs', 'qsteam', 'qdiesel', 'br', 'br'];
 
 export interface Obstacle {
   kind: ObstacleKind;
@@ -107,6 +107,7 @@ export class Spawner {
     this.addTrain(3, -30, 12, 'freight', 0);
     this.addTrain(6, -30, 22, 'br', 0);
     this.addTrain(9, -30, 44, 'br', 0);
+    for (const st of ['qsteam', 'qdiesel', 'qpass', 'qhs'] as TrainStyle[]) this.addTrain(0, -30, this.lenFor(st, false), st, 0);
     this.addContainer(-3, -30, 6.6);
     this.addLow(0, -50);
     this.addHigh(3, -50);
@@ -395,10 +396,36 @@ export class Spawner {
     return !!this.kit?.parts[name];
   }
 
+  /** Which pieces make a Quaternius train: front pieces (rear -> front) and the kinds of carriage behind them */
+  private qSpec(style: TrainStyle): { front: string[]; cars: string[] } {
+    switch (style) {
+      case 'qsteam':
+        return { front: ['q-tender', 'q-steam'], cars: ['q-boxcar', 'q-pass'] };
+      case 'qpass':
+        return { front: ['q-diesel'], cars: ['q-cargo-wagon'] };
+      case 'qhs':
+        return { front: ['q-hs-front'], cars: ['q-hs-wagon'] };
+      default:
+        return { front: ['q-diesel'], cars: ['q-open', 'q-container', 'q-hopper'] };
+    }
+  }
+  /** true when the style is a Quaternius train and every file it needs was loaded */
+  private qReady(style: TrainStyle) {
+    if (!style.startsWith('q')) return false;
+    const sp = this.qSpec(style);
+    return sp.front.every((n) => this.has(n)) && sp.cars.every((n) => this.has(n));
+  }
+
   /** train lengths that look right for each style (unit = one 4.8 m kit carriage) */
   private lenFor(style: TrainStyle, moving: boolean) {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+    if (this.qReady(style)) {
+      const sp = this.qSpec(style);
+      const front = sp.front.reduce((a, n) => a + this.zLen(n), 0);
+      const cars = style === 'qhs' ? (moving ? [1, 2] : [2, 3]) : moving ? [2, 3] : [2, 3, 4];
+      return front + pick(cars) * this.zLen(sp.cars[0]);
+    }
     if (style === 'br' && this.has('br-deltic')) return pick([22, 44]);
     if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
     if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
@@ -422,6 +449,17 @@ export class Spawner {
       const n = car ? Math.max(0, Math.round((len - this.dims(loco).z) / this.dims(car).z)) : 0;
       for (let i = 0; i < n; i++) pieces.push({ name: car, w: this.dims(car).z });
       pieces.push({ name: loco, w: this.dims(loco).z });
+    } else if (this.qReady(style)) {
+      // rear -> front: carriages, then (tender and) the engine / nose car
+      const sp = this.qSpec(style);
+      const frontLen = sp.front.reduce((a, n) => a + this.zLen(n), 0);
+      const n = Math.max(1, Math.round((len - frontLen) / this.zLen(sp.cars[0])));
+      const one = style === 'qdiesel' ? undefined : rnd(sp.cars); // freight is a mix, passenger trains use one kind
+      for (let i = 0; i < n; i++) {
+        const name = one ?? rnd(sp.cars);
+        pieces.push({ name, w: this.zLen(name) });
+      }
+      for (const f of sp.front) pieces.push({ name: f, w: this.zLen(f) });
     } else if (style === 'hs' && this.has('x-hs')) {
       const n = Math.max(1, Math.round(len / U - 3));
       const cars = ok(['train-electric-bullet-b', 'train-electric-bullet-c']);
@@ -466,6 +504,7 @@ export class Spawner {
       c.position.set(0, 0.3, z + (p.w * unit) / 2);
       g.add(c);
       if (style === 'br' && withArt && p.name !== 'br-box') this.addTrainArt(g, d.x / 2 + 0.03, z + (p.w * unit) / 2, p.w * unit, art);
+      if (withArt && (p.name === 'q-boxcar' || p.name === 'q-pass')) this.addTruckArt(g, d.x / 2 + 0.02, z + (p.w * unit) / 2, p.w * unit, art);
       z += p.w * unit;
       hw = Math.max(hw, d.x / 2);
       roofH = Math.min(roofH, 0.3 + d.y);
@@ -532,6 +571,148 @@ export class Spawner {
       const near = z + len / 2; // end of the train that faces the player
       this.addRamp(x, near, roof);
       this.coinLine(x, roof + 0.9, Math.max(4, Math.min(10, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // coins on the roof
+    }
+  }
+
+  private truckMats: THREE.MeshBasicMaterial[] = [];
+  private truckGeos = new Map<string, THREE.PlaneGeometry>();
+
+  /** Pakistani truck-art panel (flowers, leaves, diamonds, scalloped border), drawn crisp with the canvas: no photo, no blur. */
+  private makeTruckArt(variant: number): THREE.Texture {
+    const pal = [
+      { base: '#1b7f4a', a: '#ffd23f', b: '#e63946', c: '#fff3c4', d: '#173f8a' },
+      { base: '#b3202a', a: '#ffd23f', b: '#1b7f4a', c: '#fff3c4', d: '#173f8a' },
+      { base: '#1769d6', a: '#ff9f1c', b: '#e63946', c: '#ffffff', d: '#1b7f4a' },
+    ][variant % 3];
+    const W = 1800;
+    const H = 384;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = pal.base;
+    g.fillRect(0, 0, W, H);
+    const circle = (x: number, y: number, r: number, col: string) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    };
+    const flower = (cx: number, cy: number, r: number) => {
+      const n = 12;
+      for (let k = 0; k < n; k++) {
+        const ang = (k / n) * Math.PI * 2;
+        g.fillStyle = k % 2 ? pal.b : pal.a;
+        g.beginPath();
+        g.ellipse(cx + Math.cos(ang) * r * 0.68, cy + Math.sin(ang) * r * 0.68, r * 0.32, r * 0.17, ang, 0, Math.PI * 2);
+        g.fill();
+      }
+      circle(cx, cy, r * 0.46, pal.d);
+      circle(cx, cy, r * 0.38, pal.c);
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2;
+        circle(cx + Math.cos(ang) * r * 0.26, cy + Math.sin(ang) * r * 0.26, r * 0.07, k % 2 ? pal.b : pal.d);
+      }
+      circle(cx, cy, r * 0.12, pal.a);
+    };
+    const leaf = (cx: number, cy: number, len: number, ang: number, col: string) => {
+      g.fillStyle = col;
+      g.beginPath();
+      g.ellipse(cx, cy, len, len * 0.34, ang, 0, Math.PI * 2);
+      g.fill();
+    };
+    // scalloped gold edges (top and bottom)
+    for (let x = 0; x < W; x += 36) {
+      circle(x + 18, 0, 22, pal.a);
+      circle(x + 18, H, 22, pal.a);
+      circle(x + 18, 8, 7, pal.b);
+      circle(x + 18, H - 8, 7, pal.b);
+    }
+    // border lines
+    g.fillStyle = pal.a;
+    g.fillRect(0, 46, W, 10);
+    g.fillRect(0, H - 56, W, 10);
+    g.fillStyle = pal.c;
+    g.fillRect(0, 60, W, 4);
+    g.fillRect(0, H - 64, W, 4);
+    // dotted chain under the border lines
+    for (let x = 12; x < W; x += 24) {
+      circle(x, 78, 5, pal.c);
+      circle(x, H - 78, 5, pal.c);
+    }
+    // centre row: big flowers (the middle one holds the name), diamonds and leaves between them
+    const cy = H / 2;
+    for (let k = 0; k < 5; k++) {
+      const cx = 180 + 360 * k;
+      if (k !== 2) flower(cx, cy, 112);
+      for (const s of [-1, 1]) {
+        const mx = cx + s * 180;
+        if (mx < 40 || mx > W - 40) continue;
+        g.fillStyle = pal.d;
+        g.beginPath();
+        g.moveTo(mx, cy - 96);
+        g.lineTo(mx + 52, cy);
+        g.lineTo(mx, cy + 96);
+        g.lineTo(mx - 52, cy);
+        g.closePath();
+        g.fill();
+        g.fillStyle = pal.a;
+        g.beginPath();
+        g.moveTo(mx, cy - 70);
+        g.lineTo(mx + 36, cy);
+        g.lineTo(mx, cy + 70);
+        g.lineTo(mx - 36, cy);
+        g.closePath();
+        g.fill();
+        circle(mx, cy, 17, pal.b);
+        leaf(mx - 70, cy - 88, 38, -0.6, pal.c);
+        leaf(mx + 70, cy - 88, 38, 0.6, pal.c);
+        leaf(mx - 70, cy + 88, 38, 0.6, pal.c);
+        leaf(mx + 70, cy + 88, 38, -0.6, pal.c);
+      }
+    }
+    // name banner in the middle
+    const bx = 180 + 360 * 2;
+    flower(bx, cy - 100, 52);
+    flower(bx, cy + 100, 52);
+    g.fillStyle = pal.d;
+    g.fillRect(bx - 190, cy - 52, 380, 104);
+    g.strokeStyle = pal.a;
+    g.lineWidth = 8;
+    g.strokeRect(bx - 190, cy - 52, 380, 104);
+    g.font = '900 74px Impact, "Arial Black", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 8;
+    g.strokeStyle = '#1a1a1a';
+    g.strokeText('TRACKOO', bx, cy + 4);
+    g.fillStyle = pal.a;
+    g.fillText('TRACKOO', bx, cy + 4);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }
+
+  /** The truck-art panel on both sides of a carriage (flat painted side panel, y 0.55 to 2.3 of the model) */
+  private addTruckArt(g: THREE.Object3D, x: number, zc: number, plen: number, variant: number) {
+    if (typeof document === 'undefined') return;
+    let mat = this.truckMats[variant];
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ map: this.makeTruckArt(variant), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      this.truckMats[variant] = mat;
+    }
+    const key = plen.toFixed(2);
+    let geo = this.truckGeos.get(key);
+    if (!geo) {
+      geo = new THREE.PlaneGeometry(plen * 0.9, 1.55);
+      this.truckGeos.set(key, geo);
+    }
+    for (const side of [-1, 1]) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(side * x, 0.3 + 1.42, zc);
+      m.rotation.y = side * (Math.PI / 2);
+      g.add(m);
     }
   }
 

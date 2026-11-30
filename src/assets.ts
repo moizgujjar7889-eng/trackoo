@@ -31,6 +31,12 @@ export interface Kit {
   parts: Record<string, THREE.Object3D>;
   houses: THREE.Object3D[];
 }
+/** Quaternius train pieces (public/models/trains/q-*.glb): front faces +z, centred, feet on y = 0 */
+export const Q_PARTS = [
+  'q-steam', 'q-tender', 'q-boxcar', 'q-pass',
+  'q-diesel', 'q-cargo-wagon', 'q-open', 'q-container', 'q-hopper', 'q-flat',
+  'q-hs-front', 'q-hs-wagon',
+];
 export const PASS_STYLES = ['city', 'subway', 'bullet']; // 'double' has no colour (all white)
 export const LOCOS = [
   'locomotive-a',
@@ -204,7 +210,7 @@ async function loadKit(gl: GLTFLoader): Promise<Kit | undefined> {
   }
   // British Rail trains (made light: ~6000-8000 triangles each, vertex colours, no textures)
   await Promise.all(
-    ['br-deltic', 'br-ic125', 'br-mk3', 'br-box'].map(async (n) => {
+    ['br-deltic', 'br-ic125', 'br-mk3', 'br-box', ...Q_PARTS].map(async (n) => {
       try {
         parts[n] = (await gl.loadAsync(`models/trains/${n}.glb`)).scene;
       } catch (e) {
