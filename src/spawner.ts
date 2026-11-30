@@ -536,6 +536,8 @@ export class Spawner {
   }
 
   private artTex: THREE.Texture[] = [];
+  private artMats: THREE.MeshBasicMaterial[] = [];
+  private artGeos = new Map<string, THREE.PlaneGeometry>();
   /** A painted truck-art stripe with flowers and the game name, drawn with the canvas (no image file needed). */
   private makeArt(variant: number): THREE.Texture {
     const pal = [
@@ -583,11 +585,21 @@ export class Spawner {
     if (typeof document === 'undefined') return;
     if (!this.artTex[variant]) this.artTex[variant] = this.makeArt(variant);
     const reps = Math.max(1, Math.round(plen / 9));
-    const mat = new THREE.MeshBasicMaterial({ map: this.artTex[variant], transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    for (const side of [-1, 1]) {
-      const geo = new THREE.PlaneGeometry(plen * 0.9, 0.85);
+    // one shared material per paint design and one shared geometry per size: nothing new is created for every train
+    let mat = this.artMats[variant];
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ map: this.artTex[variant], transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      this.artMats[variant] = mat;
+    }
+    const key = `${plen.toFixed(2)}_${reps}`;
+    let geo = this.artGeos.get(key);
+    if (!geo) {
+      geo = new THREE.PlaneGeometry(plen * 0.9, 0.85);
       const uv = geo.getAttribute('uv');
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * reps);
+      this.artGeos.set(key, geo);
+    }
+    for (const side of [-1, 1]) {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(side * x, 0.3 + 1.45, zc);
       m.rotation.y = side * (Math.PI / 2);
@@ -695,6 +707,16 @@ export class Spawner {
     const z = near + L / 2;
     this.place(g, x, z);
     this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });
+  }
+
+  /** True while the runner is over a ramp in this lane (or just at its top, where the train starts). */
+  overRamp(px: number): boolean {
+    for (const o of this.obstacles) {
+      if (o.kind !== 'ramp') continue;
+      if (Math.abs(px - o.x) > o.hw + 0.3) continue;
+      if (o.z - o.len / 2 <= 1.0 && o.z + o.len / 2 >= 0) return true;
+    }
+    return false;
   }
 
   /** Height of the surface under the runner (z = 0): the ground, a ramp, or the roof of a parked train */

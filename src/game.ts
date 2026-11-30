@@ -262,21 +262,14 @@ export class Game {
 
   private act(a: 'left' | 'right' | 'jump' | 'slide') {
     if (this.state !== 'run' || this.paused) return;
-    let ok = false;
     if ((a === 'jump' || a === 'slide') && !(a === 'jump' ? this.player.canJump() : this.player.canSlide())) {
       this.buf = a; // remember the swipe for a moment (Subway Surfers style input buffer)
       this.bufT = 0.18;
     }
-    if (a === 'left') ok = this.player.moveLeft();
-    else if (a === 'right') ok = this.player.moveRight();
-    else if (a === 'jump') {
-      ok = this.player.jump();
-      return;
-    } else {
-      ok = this.player.slide();
-      return;
-    }
-    // no sound when changing track (left / right)
+    if (a === 'left') this.player.moveLeft();
+    else if (a === 'right') this.player.moveRight();
+    else if (a === 'jump') this.player.jump();
+    else this.player.slide();
   }
 
   private show(id: string, on: boolean) {
@@ -391,7 +384,10 @@ export class Game {
       this.invuln = Math.max(0, this.invuln - dt);
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
-      if (hit) {
+      if (hit && hit.kind === 'train' && hit.walk && this.player.alive && this.spawner.overRamp(this.player.x) && this.player.y >= hit.y1 - 2.4) {
+        // jumped off the ramp and reached the roof edge a little too low: climb up onto the roof instead of crashing
+        this.player.landOn(hit.y1);
+      } else if (hit) {
         // Subway Surfers rule: scraping the SIDE of something while changing lane = stumble (go back, keep running).
         // Running into the FRONT of a train / barrier, or a second hit within 5 s, ends the run.
         const front = hit.pz + hit.len / 2; // end of the obstacle that faces the player (one frame ago)
@@ -456,8 +452,8 @@ export class Game {
     const pos = this.tmpPos;
     const look = this.tmpLook;
     if (this.state === 'menu') {
-      pos.set(0.9, 1.9, 6.6);
-      look.set(0, 2.0, 0); // runner sits in the lower middle of the screen, under the logo
+      pos.set(0.6, 1.6, 4.7);
+      look.set(0, 0.75, 0); // no logo any more: the runner is big and sits in the middle of the screen
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
       pos.set(px + 0.4, 2.9 + cy, 5.4 + this.player.z);
@@ -465,8 +461,8 @@ export class Game {
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)
-      pos.set(px, 3.1 + cy, 5.4);
-      look.set(px * 0.7, 1.3 + cy, -12);
+      pos.set(px, 2.7 + cy, 4.6);
+      look.set(px * 0.7, 1.2 + cy, -12);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));
     this.camPos.lerp(pos, k);

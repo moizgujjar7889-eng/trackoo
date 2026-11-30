@@ -556,6 +556,18 @@ export class Player {
     return `${this.charId ?? '?'} now=${this.current ?? '-'} clips=${Object.keys(this.actions).join(',')}`;
   }
 
+  /** Put the runner on a surface (used when he reaches the edge of a train roof from a ramp). */
+  landOn(y: number) {
+    this.y = y;
+    this.vy = 0;
+    this.floorY = y;
+    if (this.alive && this.running) {
+      this.slideT = 0;
+      this.pendingSlide = false;
+      this.play('run');
+    }
+  }
+
   canJump() {
     return this.alive && this.running && this.y <= this.floorY + 0.001;
   }
