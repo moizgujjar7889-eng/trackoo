@@ -66,3 +66,8 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - **Stumble animation (optional)**: kisi bhi character ke folder mein Mixamo ki `Stumble.fbx` rakh dein (without skin) — side se takrane par khud chalegi. Na ho to sirf thud + slow.
 - Faltu files hata di: `models/boy/*.fbx`, `models/kid`, `models/mixamo`, safed Kenney trains (diesel-box, electric-double, locomotive-passenger, tank-large, flatbed).
 - Sab referenced files (models, audio, tex) ki maujoodgi check ki (missing = 0). TypeScript type-check saaf.
+
+## Update 7
+- Naam **Trackoo** (title, loading, manifest, icons). Logo `public/logo.webp` menu aur loading screen par.
+- Deploy workflow ab `main` aur `master` dono par chalta hai.
+- Agar site par "File load nahi hui ... /src/main.ts" aaye: GitHub -> Settings -> Pages -> Source = **GitHub Actions**.

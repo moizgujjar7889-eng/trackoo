@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0b3d4c" />
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" href="pwa-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <title>Karachi Dash</title>
+    <title>Trackoo</title>
     <style>
       :root { --gold:#ffc857; --red:#e63946; --navy:#16304f; }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -44,6 +44,8 @@
       .title { font-size:clamp(40px,11vw,64px); font-weight:900; line-height:.95; letter-spacing:1px;
         color:var(--gold); text-shadow:0 4px 0 #b3261e, 0 7px 14px #0008; }
       .title span { color:var(--red); text-shadow:0 4px 0 #fff, 0 7px 14px #0008; display:block; }
+      .logo { width:min(48vw,210px); height:auto; filter:drop-shadow(0 6px 10px #0009); pointer-events:none; }
+      .loadlogo { width:min(70vw,340px); height:auto; }
       .sub { opacity:.92; font-size:15px; text-shadow:0 2px 6px #000a; }
       .btn { pointer-events:auto; border:3px solid #fff; border-radius:20px; padding:14px 40px; font-size:26px;
         font-weight:900; color:#fff; cursor:pointer; letter-spacing:1px;
@@ -84,7 +86,7 @@
     </div>
 
     <div id="menu" class="overlay">
-      <div class="title">KARACHI<span>DASH</span></div>
+      <img class="logo" src="logo.webp" alt="Trackoo" />
       <div class="sub">Swipe ← → to change track · ↑ jump · ↓ slide</div>
       <div class="bottom">
         <div class="charrow">
@@ -124,7 +126,7 @@
     </div>
 
     <div id="loading">
-      <div class="loadtitle">KARACHI DASH</div>
+      <img class="loadlogo" src="logo.webp" alt="Trackoo" />
       <div class="loadtrack"><div id="loadbar"></div></div>
     </div>
 
@@ -144,7 +146,7 @@
         }
         window.addEventListener('error', function (e) {
           var t = e.target;
-          if (t && (t.src || t.href)) show('File load nahi hui: ' + (t.src || t.href) + ' - Ctrl+Shift+R dabayein.');
+          if (t && (t.src || t.href)) show('File load nahi hui: ' + (t.src || t.href) + ' - Ctrl+Shift+R dabayein. Agar URL mein /src/main.ts hai to GitHub Pages ki Source "GitHub Actions" honi chahiye.');
           else show('Error: ' + e.message);
         }, true);
         window.addEventListener('unhandledrejection', function (e) { show('Error: ' + e.reason); });
