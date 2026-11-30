@@ -3,9 +3,10 @@ import { C } from './config';
 import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS } from './assets';
 
-export type ObstacleKind = 'train' | 'container' | 'low' | 'high';
+export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
 export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
+const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
 const STYLES: TrainStyle[] = ['br', 'freight', 'br', 'freight', 'br', 'br'];
 
 export interface Obstacle {
@@ -19,6 +20,7 @@ export interface Obstacle {
   horned?: boolean;
   y0: number;
   y1: number;
+  walk?: boolean; // the roof can be run on (parked British trains)
   obj: THREE.Object3D;
 }
 
@@ -158,8 +160,10 @@ export class Spawner {
     const pHW = C.PLAYER_HW;
     const pHD = C.PLAYER_HD;
     for (const o of this.obstacles) {
+      if (o.kind === 'ramp') continue; // a ramp is a surface, not a wall
       if (Math.abs(px - o.x) >= pHW + o.hw) continue;
-      if (py + h <= o.y0 || py >= o.y1) continue;
+      const top = o.walk ? o.y1 - 0.5 : o.y1; // standing on a roof is not a hit
+      if (py + h <= o.y0 || py >= top) continue;
       const near = Math.max(o.z, o.pz) + o.len / 2;
       const far = Math.min(o.z, o.pz) - o.len / 2;
       if (near <= -pHD || far >= pHD) continue;
@@ -236,17 +240,19 @@ export class Spawner {
           // moving trains rush towards the player, only in lanes with nothing ahead
           // (a lot of trains just stand still, only some rush at the player)
           const vz = 11 + Math.random() * 5 + diff * 6;
-          const moving = dist > 50 && this.canRush(lx, vz, speed) && Math.random() < Math.min(0.5, 0.25 + diff * 0.25);
+          const moving = dist > 50 && this.canRush(lx, vz, speed) && this.rushOk(l, dist) && Math.random() < Math.min(0.5, 0.25 + diff * 0.25);
           if (moving) {
             const mlen = this.lenFor(style, true);
             this.addTrain(lx, z0 - mlen / 2, mlen, style, vz);
-          } else this.addTrain(lx, z0 - len / 2, len, style, 0);
+          } else this.addTrain(lx, z0 - len / 2, len, style, 0, style === 'br' && Math.random() < 0.5);
         }
       }
       const freeLanes = [0, 1, 2].filter((l) => !blocked.includes(l));
       const coinLane = freeLanes.includes(free) ? free : freeLanes[0];
       this.coinLine(C.LANES[coinLane], 0.9, Math.max(6, Math.floor(rowLen / 2.2)), 2.2, z0);
       this.safeLane = coinLane;
+      this.rows.push({ dist, free: freeLanes, len: rowLen });
+      if (this.rows.length > 8) this.rows.shift();
     }
 
     const gap = Math.max(14, speed * (0.9 - 0.25 * diff));
@@ -254,6 +260,23 @@ export class Spawner {
   }
 
   /** A rushing train may only spawn if it can never catch an obstacle ahead of it in the same lane */
+  /** rows with a train barrier that are still around: which lanes were left free in them */
+  private rows: { dist: number; free: number[]; len: number }[] = [];
+  stopMoving() {
+    for (const o of this.obstacles) o.vz = 0;
+  }
+  /** A rushing train may only use a lane that is NOT one of the free lanes of a row that is still on its way: otherwise
+   *  it could arrive together with that row and leave no way through. Only one rusher at a time. */
+  private rushOk(laneIdx: number, dist: number) {
+    if (this.obstacles.some((o) => o.kind === 'train' && o.vz > 0)) return false;
+    for (const r of this.rows) {
+      const z0now = -C.SPAWN_DIST + (dist - r.dist);
+      if (z0now - r.len > 20) continue; // already behind the runner
+      const others = r.free.filter((f) => f !== laneIdx);
+      if (others.length === 0) return false;
+    }
+    return true;
+  }
   private canRush(lx: number, vz: number, speed: number) {
     for (const o of this.obstacles) {
       if (o.x !== lx) continue;
@@ -351,6 +374,7 @@ export class Spawner {
     return v;
   }
 
+  private yl = new Map<string, number>();
   private dims(name: string) {
     let v = this.zl.get(name);
     if (v === undefined) {
@@ -358,8 +382,9 @@ export class Spawner {
       v = Math.max(0.1, bb.max.z - bb.min.z);
       this.zl.set(name, v);
       this.xl.set(name, Math.max(0.1, bb.max.x - bb.min.x));
+      this.yl.set(name, Math.max(0.1, bb.max.y - bb.min.y));
     }
-    return { z: v, x: this.xl.get(name)! };
+    return { z: v, x: this.xl.get(name)!, y: this.yl.get(name)! };
   }
 
   private zLen(name: string) {
@@ -426,6 +451,9 @@ export class Spawner {
     const g = new THREE.Group();
     let z = -len / 2;
     let hw = 0;
+    let roofH = Infinity;
+    const withArt = Math.random() < 0.75; // most British trains get a painted truck-art stripe
+    const art = Math.floor(Math.random() * 3);
     for (const p of pieces) {
       const src = k.parts[p.name];
       if (!src) {
@@ -437,9 +465,12 @@ export class Spawner {
       c.scale.z = (p.w * unit) / d.z;
       c.position.set(0, 0.3, z + (p.w * unit) / 2);
       g.add(c);
+      if (style === 'br' && withArt && p.name !== 'br-box') this.addTrainArt(g, d.x / 2 + 0.03, z + (p.w * unit) / 2, p.w * unit, art);
       z += p.w * unit;
       hw = Math.max(hw, d.x / 2);
+      roofH = Math.min(roofH, 0.3 + d.y);
     }
+    if (style === 'br' && Number.isFinite(roofH)) g.userData.roof = roofH - 0.2; // flat roof height (lowest piece)
     g.userData.hw = THREE.MathUtils.clamp(hw, 1.0, 1.5);
     return g;
   }
@@ -489,12 +520,120 @@ export class Spawner {
     return g;
   }
 
-  private addTrain(x: number, z: number, len: number, style: TrainStyle, vz: number) {
+  private addTrain(x: number, z: number, len: number, style: TrainStyle, vz: number, ramp = false) {
     const g = this.makeTrainObj(len, style);
     this.place(g, x, z);
     // hit-box width follows the model that is really drawn
     const hw = (g.userData.hw as number | undefined) ?? 1.3; // painted box train is 2.6 m wide
-    this.obstacles.push({ kind: 'train', x, z, pz: z, len, hw, y0: 0.4, y1: 3.6, vz, obj: g });
+    const roof = g.userData.roof as number | undefined;
+    const walk = !!roof && vz === 0; // parked trains with a flat roof can be run on
+    this.obstacles.push({ kind: 'train', x, z, pz: z, len, hw, y0: 0.4, y1: walk && roof ? roof : 3.6, vz, walk, obj: g });
+    if (walk && roof && ramp) {
+      const near = z + len / 2; // end of the train that faces the player
+      this.addRamp(x, near, roof);
+      this.coinLine(x, roof + 0.9, Math.max(4, Math.min(10, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // coins on the roof
+    }
+  }
+
+  private artTex: THREE.Texture[] = [];
+  /** A painted truck-art stripe with flowers and the game name, drawn with the canvas (no image file needed). */
+  private makeArt(variant: number): THREE.Texture {
+    const pal = [
+      ['#1f8a4c', '#ffd23f', '#e63946', '#fff3c4'],
+      ['#c0272d', '#ffd23f', '#1f8a4c', '#fff3c4'],
+      ['#1769d6', '#ff9f1c', '#ffd23f', '#ffffff'],
+    ][variant % 3];
+    const cv = document.createElement('canvas');
+    cv.width = 1024;
+    cv.height = 128;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = pal[0];
+    g.fillRect(0, 0, 1024, 128);
+    g.fillStyle = pal[1];
+    g.fillRect(0, 0, 1024, 12);
+    g.fillRect(0, 116, 1024, 12);
+    for (let x = 48; x < 1024; x += 128) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        g.fillStyle = k % 2 ? pal[2] : pal[1];
+        g.beginPath();
+        g.ellipse(x + Math.cos(a) * 17, 64 + Math.sin(a) * 17, 11, 6, a, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = pal[3];
+      g.beginPath();
+      g.arc(x, 64, 8, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.font = '900 60px Impact, "Arial Black", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 10;
+    g.strokeStyle = '#1a1a1a';
+    g.strokeText('TRACKOO', 560, 66);
+    g.fillStyle = pal[1];
+    g.fillText('TRACKOO', 560, 66);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    return t;
+  }
+  private addTrainArt(g: THREE.Object3D, x: number, zc: number, plen: number, variant: number) {
+    if (typeof document === 'undefined') return;
+    if (!this.artTex[variant]) this.artTex[variant] = this.makeArt(variant);
+    const reps = Math.max(1, Math.round(plen / 9));
+    const mat = new THREE.MeshBasicMaterial({ map: this.artTex[variant], transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    for (const side of [-1, 1]) {
+      const geo = new THREE.PlaneGeometry(plen * 0.9, 0.85);
+      const uv = geo.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * reps);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(side * x, 0.3 + 1.45, zc);
+      m.rotation.y = side * (Math.PI / 2);
+      g.add(m);
+    }
+  }
+
+  private rampGeos = new Map<string, THREE.BufferGeometry>();
+  private rampMat = new THREE.MeshLambertMaterial({ color: 0xb07a45, side: THREE.DoubleSide });
+
+  /** A wooden ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
+  private addRamp(x: number, near: number, roof: number) {
+    const L = RAMP_L;
+    const key = roof.toFixed(2);
+    let geo = this.rampGeos.get(key);
+    if (!geo) {
+      const w = 1.15;
+      const A = [-w, 0, L / 2], B = [w, 0, L / 2], Cc = [-w, roof, -L / 2], D = [w, roof, -L / 2], E = [-w, 0, -L / 2], F = [w, 0, -L / 2];
+      const tri = (a: number[], b: number[], c: number[]) => [...a, ...b, ...c];
+      const pos = [...tri(A, B, D), ...tri(A, D, Cc), ...tri(A, Cc, E), ...tri(B, F, D), ...tri(Cc, D, F), ...tri(Cc, F, E)];
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.computeVertexNormals();
+      this.rampGeos.set(key, geo);
+    }
+    const g = new THREE.Mesh(geo, this.rampMat);
+    const z = near + L / 2;
+    this.place(g, x, z);
+    this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });
+  }
+
+  /** Height of the surface under the runner (z = 0): the ground, a ramp, or the roof of a parked train */
+  surfaceAt(px: number, feetY: number): number {
+    let best = 0;
+    for (const o of this.obstacles) {
+      if (o.kind !== 'ramp' && !o.walk) continue;
+      if (Math.abs(px - o.x) > o.hw - 0.1) continue;
+      const near = o.z + o.len / 2;
+      const far = o.z - o.len / 2;
+      if (far > 0 || near < 0) continue;
+      if (o.kind === 'ramp') {
+        const h = (o.y1 * near) / o.len; // 0 at the low end, roof height at the train
+        if (feetY >= h - 0.8) best = Math.max(best, h);
+      } else if (feetY >= o.y1 - 0.35) best = Math.max(best, o.y1);
+    }
+    return best;
   }
 
   /** Decorative trains on the two outer tracks: parked/slow ones and fast oncoming ones */

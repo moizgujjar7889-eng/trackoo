@@ -195,7 +195,7 @@ export class World {
 
     // landmark / props by segment index
     this.addGantry(g);
-    if (i % 4 === 3) this.addFootbridge(g);
+    if (i % 2 === 1) this.addFootbridge(g); // a footbridge every ~48 m
     if (i === 2) this.addMazar(g);
     if (i === 6) this.addMosque(g);
     return g;
@@ -224,17 +224,17 @@ export class World {
       if (this.tpls.length) {
         // two slots (12 m each) per side; the facade (+z side of every model) turns towards the tracks
         for (const zz of [-6, 6]) {
-          if (Math.random() < 0.08) continue; // an occasional gap
           const t = this.nextBuilding();
           let sc = (10.5 + Math.random() * 1.5) / t.w; // width along the track
           sc = Math.min(sc, 9 / t.d); // not too deep
           const hMax = t.kind === 'house' ? 12 : 24;
           sc = Math.min(sc, hMax / t.h);
+          const sx = Math.min(12.4 / t.w, sc * 1.8); // stretched along the track so no empty gap is left between neighbours
           const stretch = t.kind === 'house' ? 1.0 + Math.random() * 0.5 : 1.0 + Math.random() * 0.12;
           const b = t.obj.clone(true);
-          b.scale.set(sc, sc * stretch, sc);
+          b.scale.set(Math.max(sc, sx), sc * stretch, sc);
           b.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2;
-          b.position.set(s * (8.6 + (t.d * sc) / 2 + Math.random() * 0.8), 0, zz + (Math.random() - 0.5) * 1.2);
+          b.position.set(s * (8.6 + (t.d * sc) / 2 + Math.random() * 0.8), 0, zz);
           dyn.add(b);
         }
         continue;

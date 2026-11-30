@@ -3,6 +3,7 @@ import { C } from './config';
 import type { Assets } from './assets';
 import { World } from './world';
 import { Spawner } from './spawner';
+import type { Obstacle } from './spawner';
 import { Player, CHARACTERS } from './player';
 import { audio } from './audio';
 import { loadSave, writeSave } from './save';
@@ -24,6 +25,7 @@ export class Game {
   private stumbleT = 0;
   private hitSlowT = 0; // after scraping the side of a train the runner is slowed down for a moment
   private stepT = 0;
+  private camY = 0; // smoothed height of the runner: the camera rises with him on ramps / roofs
   private slowT = 0;
   private slowN = 0;
   private buf: 'jump' | 'slide' | null = null;
@@ -246,7 +248,7 @@ export class Game {
     mute.onclick = () => {
       audio.unlock();
       audio.setMuted(!audio.muted);
-      mute.textContent = audio.muted ? 'Sound: OFF' : 'Sound: ON';
+      mute.textContent = audio.muted ? '\u{1F507}' : '\u{1F50A}';
     };
   }
 
@@ -267,7 +269,6 @@ export class Game {
       return;
     } else {
       ok = this.player.slide();
-      if (ok) audio.slide();
       return;
     }
     // no sound when changing track (left / right)
@@ -333,8 +334,12 @@ export class Game {
     if (!p) this.clock.getDelta();
   }
 
-  private crash() {
+  private deadHit?: Obstacle;
+  private crash(hit?: Obstacle) {
     this.state = 'dead';
+    this.spawner.stopMoving(); // the train that hit the runner stops
+    this.deadHit = hit && (hit.kind === 'train' || hit.kind === 'container') ? hit : undefined;
+    if (this.deadHit) this.player.z = THREE.MathUtils.clamp(this.deadHit.z + this.deadHit.len / 2 + 0.9, 0, 4);
     this.deadT = 0;
     this.shake = 0.5;
     this.player.die();
@@ -359,6 +364,7 @@ export class Game {
       this.dist += dz;
       this.world.update(dz);
       this.spawner.update(dz, dt, this.dist, this.speed);
+      this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y);
       this.player.update(dt, this.speed);
       if (this.buf) {
         this.bufT -= dt;
@@ -393,10 +399,10 @@ export class Game {
           this.shake = 0.3;
           this.hitSlowT = 1.4;
           audio.thud();
-        } else this.crash();
+        } else this.crash(hit);
       }
       this.stepT -= dt;
-      if (this.stepT <= 0 && this.player.y <= 0.02) {
+      if (this.stepT <= 0 && this.player.y <= this.player.floorY + 0.02) {
         audio.step();
         this.stepT = Math.max(0.17, 0.32 - this.speed * 0.004);
       }
@@ -408,6 +414,11 @@ export class Game {
       const dz = this.speed * dt;
       this.world.update(dz);
       this.spawner.update(dz, dt, this.dist, 0);
+      if (this.deadHit) {
+        // the runner falls IN FRONT of the train, never inside it
+        const front = this.deadHit.z + this.deadHit.len / 2 + 0.9;
+        this.player.z = THREE.MathUtils.clamp(Math.max(this.player.z, front), 0, 4);
+      }
       this.player.update(dt, 0);
       if (this.deadT > 1.0 && $('over').classList.contains('hidden')) this.showGameOver();
     } else if (this.state === 'menu') {
@@ -435,20 +446,22 @@ export class Game {
 
   private updateCamera(dt: number) {
     const px = this.player.x;
+    this.camY += (this.player.y - this.camY) * (1 - Math.exp(-dt * 6));
+    const cy = this.camY * 0.85;
     const pos = this.tmpPos;
     const look = this.tmpLook;
     if (this.state === 'menu') {
-      pos.set(1.1, 1.5, 4.0);
-      look.set(0, 1.0, 0);
+      pos.set(1.1, 1.6, 4.2);
+      look.set(0, 1.35, 0); // looking a bit higher: the runner sits lower on screen, under the logo
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
-      pos.set(px + 0.5, 2.2, 3.6);
-      look.set(px, 0.4, 0);
+      pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);
+      look.set(px, 0.4 + cy, this.player.z);
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)
-      pos.set(px, 3.1, 5.4);
-      look.set(px * 0.7, 1.3, -12);
+      pos.set(px, 3.1 + cy, 5.4);
+      look.set(px * 0.7, 1.3 + cy, -12);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));
     this.camPos.lerp(pos, k);

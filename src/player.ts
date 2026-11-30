@@ -161,6 +161,10 @@ export class Player {
   }
 
   charId = SETS[0].id;
+  /** height of the surface under the runner: 0 ground, more on a ramp / on a train roof (set by the game every frame) */
+  floorY = 0;
+  /** how far towards the camera the runner is pushed when a train hits him (0 normally) */
+  z = 0;
   // characters that were loaded once stay in memory: switching back is instant
   private bundles = new Map<string, CharBundle>();
 
@@ -183,6 +187,8 @@ export class Player {
       this.visual.add(b.main);
       this.current = undefined;
       this.setMenu();
+      this.mixer?.update(0);
+      b.main.visible = true;
       return;
     }
     this.main = undefined;
@@ -308,6 +314,8 @@ export class Player {
           dieStart: this.dieStart,
         });
         this.setMenu();
+        this.mixer?.update(0); // apply the first animation frame before the model becomes visible
+        main.visible = true;
         return;
       } catch (err) {
         console.error(`[Player] Setup of ${set.dir} failed; trying next set`, err);
@@ -461,6 +469,7 @@ export class Player {
         m.needsUpdate = true;
       }
     });
+    obj.visible = false; // stays hidden until its idle animation runs: no T-pose flash while the clips load
     this.visual.add(obj);
   }
 
@@ -507,7 +516,7 @@ export class Player {
   /** stumble: go back to the lane we came from */
   bounce() {
     this.lane = this.prevLane;
-    if (this.actions.stumble && this.alive && this.y <= 0.001) {
+    if (this.actions.stumble && this.alive && this.y <= this.floorY + 0.001) {
       this.play('stumble', true, 0.7);
       this.stumbleAnimT = 0.7;
     }
@@ -515,14 +524,14 @@ export class Player {
   private stumbleAnimT = 0;
 
   canJump() {
-    return this.alive && this.running && this.y <= 0.001;
+    return this.alive && this.running && this.y <= this.floorY + 0.001;
   }
   canSlide() {
-    return this.alive && this.running && this.y <= 0.001 && this.slideT <= 0;
+    return this.alive && this.running && this.y <= this.floorY + 0.001 && this.slideT <= 0;
   }
 
   jump() {
-    if (!this.alive || !this.running || this.y > 0.001) return false;
+    if (!this.alive || !this.running || this.y > this.floorY + 0.001) return false;
     this.vy = C.JUMP_V;
     this.slideT = 0;
     this.pendingSlide = false;
@@ -532,7 +541,7 @@ export class Player {
 
   slide() {
     if (!this.alive || !this.running) return false;
-    if (this.y > 0.001) {
+    if (this.y > this.floorY + 0.001) {
       this.vy = -22; // fast fall, slide on landing
       this.pendingSlide = true;
       return true;
@@ -560,6 +569,8 @@ export class Player {
     this.prevLane = 1;
     this.x = 0;
     this.y = 0;
+    this.floorY = 0;
+    this.z = 0;
     this.vy = 0;
     this.slideT = 0;
     this.yawTarget = 0.5;
@@ -608,14 +619,16 @@ export class Player {
     const tx = C.LANES[this.lane];
     this.x += (tx - this.x) * (1 - Math.exp(-dt * 20));
 
-    if (this.y > 0 || this.vy > 0) {
+    const fl = this.floorY; // 0 = ground; higher on a ramp or on the roof of a train
+    if (this.y < fl && this.vy <= 0) this.y = fl; // walking up a ramp: stay on its surface
+    if (this.y > fl + 1e-4 || this.vy > 0) {
       this.vy -= C.GRAVITY * dt;
       this.y += this.vy * dt;
-      if (this.y > 0.15 && this.vy < -1 && this.alive && this.current !== 'fall') {
+      if (this.y > fl + 0.15 && this.vy < -1 && this.alive && this.current !== 'fall') {
         this.play('fall');
       }
-      if (this.y <= 0) {
-        this.y = 0;
+      if (this.y <= fl && this.vy <= 0) {
+        this.y = fl;
         this.vy = 0;
         if (this.alive) {
           if (this.pendingSlide) this.startSlide();
@@ -631,17 +644,17 @@ export class Player {
       this.slideT -= dt;
       if (this.slideT <= 0) {
         this.slideT = 0;
-        if (this.alive && this.y === 0) this.play('run');
+        if (this.alive && this.y <= this.floorY + 0.001) this.play('run');
       }
     }
 
-    this.root.position.set(this.x, this.y, 0);
+    this.root.position.set(this.x, this.y, this.z);
     this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * 0.1, -0.3, 0.3);
     this.visual.rotation.y += (this.yawTarget - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
 
-    const sc = THREE.MathUtils.clamp(1 - this.y * 0.25, 0.5, 1);
+    const sc = THREE.MathUtils.clamp(1 - (this.y - fl) * 0.25, 0.5, 1);
     this.shadow.scale.setScalar(sc);
-    this.shadow.position.set(this.x, C.FLOOR_Y + 0.02, 0);
+    this.shadow.position.set(this.x, fl + C.FLOOR_Y + 0.02, 0);
 
     if (this.animated) {
       // Subway-Surfers style: the runner leans forward while running, upright otherwise
@@ -677,7 +690,7 @@ export class Player {
       return;
     }
     v.rotation.x += (0.12 - v.rotation.x) * 0.2;
-    v.position.y = this.y > 0 ? 0 : Math.abs(Math.sin(this.t * (6 + speed * 0.3))) * 0.08;
+    v.position.y = this.y > this.floorY + 0.001 ? 0 : Math.abs(Math.sin(this.t * (6 + speed * 0.3))) * 0.08;
   }
 
   resetPose() {
