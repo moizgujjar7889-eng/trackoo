@@ -21,16 +21,16 @@
       #hud { position:fixed; inset:0; pointer-events:none;
         padding:max(14px, env(safe-area-inset-top)) 14px 0 14px; }
       #pauseBtn { pointer-events:auto; position:absolute; left:14px; top:max(14px, env(safe-area-inset-top));
-        width:58px; height:58px; border:3px solid #fff; border-radius:16px; cursor:pointer;
+        width:52px; height:52px; border:3px solid #fff; border-radius:50%; cursor:pointer;
         background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 4px 0 #0d4a9e, 0 6px 14px #0006;
         display:flex; align-items:center; justify-content:center; gap:7px; }
       #pauseBtn i { width:9px; height:26px; background:#fff; border-radius:3px; display:block; }
       #hudRight { position:absolute; right:14px; top:max(14px, env(safe-area-inset-top));
         display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
-      .pill { background:rgba(22,48,79,.92); border-radius:16px; padding:6px 18px;
-        font-weight:800; box-shadow:0 4px 12px #0005; border:2px solid #ffffff22; }
-      #score { font-size:30px; letter-spacing:2px; font-variant-numeric:tabular-nums; }
-      .coinpill { display:flex; align-items:center; gap:10px; font-size:26px; padding:4px 16px 4px 6px; }
+      .pill { background:linear-gradient(#2c5a8f,#16304f); border-radius:999px; padding:4px 20px;
+        font-weight:900; box-shadow:0 4px 0 #0a1c33, 0 6px 12px #0006; border:2px solid #ffffff77; }
+      #score { font-size:26px; letter-spacing:2px; font-variant-numeric:tabular-nums; text-shadow:0 2px 0 #0a1c33; }
+      .coinpill { display:flex; align-items:center; gap:10px; font-size:24px; padding:3px 18px 3px 5px; color:#ffe08a; text-shadow:0 2px 0 #0a1c33; }
       .coinicon { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center;
         background:radial-gradient(circle at 35% 30%,#fff3a0,#ffc61a 60%,#d68a00); color:#b86e00; font-size:20px;
         border:2px solid #c07800; }
@@ -51,7 +51,7 @@
         background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 4px 0 #0d4a9e, 0 6px 12px #0006; }
       .iconbtn:active { transform:translateY(3px); box-shadow:0 1px 0 #0d4a9e; }
       .title { font-size:clamp(40px,11vw,64px); font-weight:900; letter-spacing:1px; color:var(--gold); text-shadow:0 4px 0 #b3261e, 0 7px 14px #0008; }
-      .logo { width:min(40vw,175px); height:auto; filter:drop-shadow(0 6px 10px #0009); pointer-events:none; animation:float 3.2s ease-in-out infinite; }
+      .logo { width:min(58vw,260px); height:auto; filter:drop-shadow(0 6px 10px #0009); pointer-events:none; animation:float 3.2s ease-in-out infinite; }
       @keyframes float { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-6px) } }
       .sub { opacity:.9; font-size:13px; letter-spacing:.5px; text-shadow:0 2px 6px #000c; }
       .btn { pointer-events:auto; border:3px solid #fff; border-radius:20px; padding:14px 40px; font-size:26px;
@@ -83,13 +83,13 @@
       #newBest { color:#7dff9c; font-weight:900; }
 
       #loading { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center;
-        justify-content:center; gap:22px; background:radial-gradient(#126a80,#0b3d4c); }
+        justify-content:center; gap:22px; background:linear-gradient(#49b8ff 0%,#2b82e6 55%,#1b4fb0 100%); }
       .loadlogo { width:min(60vw,260px); height:auto; filter:drop-shadow(0 6px 12px #0009); }
       .loadtip { font-size:14px; opacity:.85; max-width:80vw; text-align:center; min-height:20px; }
       #loaderr { max-width:88vw; background:#0b1d33; border:2px solid #ff6b6b; border-radius:16px; padding:14px 18px; font-size:15px; line-height:1.4; text-align:center; }
       #loaderr button { margin-top:10px; pointer-events:auto; border:2px solid #fff; border-radius:12px; padding:8px 22px; font-weight:900; color:#fff; background:linear-gradient(#3aa0ff,#1769d6); }
-      .loadtrack { width:min(70vw,320px); height:14px; background:#0006; border-radius:8px; overflow:hidden; border:2px solid #fff4; }
-      #loadbar { height:100%; width:0; background:linear-gradient(90deg,var(--gold),var(--red)); transition:width .15s; box-shadow:0 0 12px var(--gold); }
+      .loadtrack { width:min(70vw,320px); height:18px; background:#0a2a5e88; border-radius:10px; overflow:hidden; border:3px solid #fff; box-shadow:0 4px 0 #0a2a5e, 0 6px 14px #0005; }
+      #loadbar { height:100%; width:0; background:linear-gradient(#8dff5a,#27c93f); transition:width .15s; box-shadow:0 0 10px #8dff5a; }
     </style>
   </head>
   <body>
