@@ -109,7 +109,6 @@
         <button id="muteBtn" class="iconbtn" aria-label="Sound">&#128266;</button>
         <div class="chip"><span class="trophy">&#127942;</span><b id="menuBest">0</b></div>
       </div>
-      <img class="logo" src="logo.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
       <div class="bottom">
         <div class="ribbon">
           <button id="charPrev" class="arrow" aria-label="Previous character">&#9664;</button>
@@ -117,7 +116,6 @@
           <button id="charNext" class="arrow" aria-label="Next character">&#9654;</button>
         </div>
         <button id="playBtn" class="btn play">PLAY</button>
-        <div class="sub">Swipe &larr; &rarr; change track &middot; &uarr; jump &middot; &darr; slide</div>
       </div>
     </div>
 
@@ -146,14 +144,10 @@
     <div id="loading">
       <img class="loadlogo" src="logo.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
       <div class="loadtrack"><div id="loadbar"></div></div>
-      <div class="loadtip" id="loadtip">Ramp se train ki chhat par chadho!</div>
     </div>
 
     <script>
       (function () {
-        var tips = ['Ramp se train ki chhat par chadho!', 'Coins jama karo, naye characters kholo.', 'Train ke saamne se takrana khatarnak hai!', 'Jump se barrier paar karo, slide se neeche se niklo.'];
-        var tip = document.getElementById('loadtip');
-        if (tip) tip.textContent = tips[Math.floor(Math.random() * tips.length)];
         function show(m) {
           var l = document.getElementById('loading');
           if (!l || l.classList.contains('hidden')) return;
