@@ -4,6 +4,7 @@ import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS } from './assets';
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
+export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike';
 export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
@@ -83,7 +84,9 @@ export class Spawner {
   private zl = new Map<string, number>();
   private xl = new Map<string, number>();
 
+  private a: Assets;
   constructor(private scene: THREE.Scene, a: Assets) {
+    this.a = a;
     this.baseCar = a.trainModel;
     this.kit = a.kit;
     a.sideGreen.wrapS = a.sideRed.wrapS = THREE.RepeatWrapping;
@@ -119,6 +122,10 @@ export class Spawner {
     for (const m of this.ambient) this.scene.remove(m.obj);
     this.ambient = [];
     this.ambT = [2, 5];
+    for (const p of this.powerItems) this.scene.remove(p.obj);
+    this.powerItems = [];
+    this.nextPower = 300 + Math.random() * 150;
+    this.magnetOn = false;
     this.obstacles = [];
     this.coins = [];
     this.cursor = 45;
@@ -146,6 +153,14 @@ export class Spawner {
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
       c.z += dz;
+      if (this.magnetOn && c.z > -26 && c.z < 3) {
+        // magnet: coins fly to the runner
+        const k = Math.min(1, dt * 10);
+        c.x += (this.mx - c.x) * k;
+        c.y += (this.my - c.y) * k;
+        c.mesh.position.x = c.x;
+        c.mesh.position.y = c.y;
+      }
       c.mesh.position.z = c.z;
       c.mesh.rotation.y += dt * 4;
       if (c.z > 12) {
@@ -153,6 +168,77 @@ export class Spawner {
         this.coins.splice(i, 1);
       }
     }
+    if (dist >= this.nextPower) {
+      this.spawnPower();
+      this.nextPower = dist + 420 + Math.random() * 380;
+    }
+    for (let i = this.powerItems.length - 1; i >= 0; i--) {
+      const p = this.powerItems[i];
+      p.pz = p.z;
+      p.z += dz;
+      p.obj.position.z = p.z;
+      p.obj.position.y = 1.35 + Math.sin((p.z + this.nextPower) * 0.35) * 0.12;
+      p.obj.rotation.y += dt * 2.4;
+      if (p.z > 12) {
+        this.scene.remove(p.obj);
+        this.powerItems.splice(i, 1);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ power-ups
+  private powerItems: { type: PowerType; x: number; z: number; pz: number; obj: THREE.Group }[] = [];
+  private nextPower = 330;
+  private magnetOn = false;
+  private mx = 0;
+  private my = 1;
+
+  setMagnet(on: boolean, px: number, py: number) {
+    this.magnetOn = on;
+    this.mx = px;
+    this.my = py;
+  }
+
+  /** a coin high up in the sky (used while the jetpack is on) */
+  addSkyCoin(x: number) {
+    this.addCoin(x, 7.9, -C.SPAWN_DIST * 0.55);
+  }
+
+  private makePowerObj(type: PowerType): THREE.Group | null {
+    const src = this.a.powerups[type];
+    if (!src) return null;
+    const m = src.clone(true);
+    const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    m.scale.multiplyScalar(1.3 / Math.max(size.x, size.y, size.z, 1e-3));
+    const b = new THREE.Box3().setFromObject(m);
+    m.position.set(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2);
+    const w = new THREE.Group();
+    w.add(m);
+    return w;
+  }
+
+  private spawnPower() {
+    const bag: PowerType[] = ['magnet', 'magnet', 'hoverboard', 'hoverboard', 'jetpack', 'bike', 'bike'];
+    const type = bag[Math.floor(Math.random() * bag.length)];
+    const obj = this.makePowerObj(type);
+    if (!obj) return;
+    const x = C.LANES[this.safeLane];
+    const z = -C.SPAWN_DIST + 6; // in front of the row that was just spawned, in its free lane
+    obj.position.set(x, 1.35, z);
+    this.scene.add(obj);
+    this.powerItems.push({ type, x, z, pz: z, obj });
+  }
+
+  collectPower(px: number, py: number): PowerType | null {
+    for (let i = this.powerItems.length - 1; i >= 0; i--) {
+      const p = this.powerItems[i];
+      if (Math.abs(p.x - px) < 1.1 && p.pz <= 1.0 && p.z >= -1.0 && py < 3.5) {
+        this.scene.remove(p.obj);
+        this.powerItems.splice(i, 1);
+        return p.type;
+      }
+    }
+    return null;
   }
 
   /** First obstacle that overlaps the player's box (or null). The obstacle's whole path since last frame is tested. */
@@ -399,7 +485,7 @@ export class Spawner {
   private lenFor(style: TrainStyle, moving: boolean) {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-    if (style === 'br' && this.has('br-deltic')) return pick([22, 44]);
+    if (style === 'br' && this.has('br-deltic')) return moving ? pick([22, 44]) : pick([44, 66, 66]);
     if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
     if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
     return moving ? pick([10, 12, 14]) : pick([12, 16, 20]);
@@ -598,6 +684,39 @@ export class Spawner {
   private rampGeos = new Map<string, THREE.BufferGeometry>();
   private rampMat = new THREE.MeshLambertMaterial({ color: 0xb07a45, side: THREE.DoubleSide });
 
+  private rampMats?: THREE.Material[];
+  private makeRampMats(): THREE.Material[] {
+    const cv = document.createElement('canvas');
+    cv.width = 256;
+    cv.height = 256;
+    const g = cv.getContext('2d')!;
+    const cols = ['#9c6a3a', '#a8743f', '#8f5d31', '#b07c45'];
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = cols[i % cols.length];
+      g.fillRect(0, i * 32, 256, 32);
+      g.fillStyle = '#00000030';
+      for (let k = 0; k < 6; k++) g.fillRect(((i * 53 + k * 41) % 240) + 4, i * 32 + 6 + ((k * 7) % 18), 40 + (k * 13) % 50, 2);
+      g.fillStyle = '#3a220f';
+      g.fillRect(0, i * 32, 256, 3); // gap between planks
+      g.fillStyle = '#d9b36a';
+      g.fillRect(10, i * 32 + 14, 4, 4);
+      g.fillRect(242, i * 32 + 14, 4, 4); // nails
+    }
+    g.fillStyle = '#ffcc00';
+    g.fillRect(0, 0, 14, 256);
+    g.fillRect(242, 0, 14, 256); // yellow edge stripes
+    g.fillStyle = '#1b1b1b';
+    for (let y = 0; y < 256; y += 32) {
+      g.fillRect(0, y, 14, 16);
+      g.fillRect(242, y, 14, 16);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    return [new THREE.MeshLambertMaterial({ map: t }), new THREE.MeshLambertMaterial({ color: 0x37424f, side: THREE.DoubleSide })];
+  }
+
   /** A wooden ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
   private addRamp(x: number, near: number, roof: number) {
     const L = RAMP_L;
@@ -608,12 +727,18 @@ export class Spawner {
       const A = [-w, 0, L / 2], B = [w, 0, L / 2], Cc = [-w, roof, -L / 2], D = [w, roof, -L / 2], E = [-w, 0, -L / 2], F = [w, 0, -L / 2];
       const tri = (a: number[], b: number[], c: number[]) => [...a, ...b, ...c];
       const pos = [...tri(A, B, D), ...tri(A, D, Cc), ...tri(A, Cc, E), ...tri(B, F, D), ...tri(Cc, D, F), ...tri(Cc, F, E)];
+      const vL = Math.sqrt(L * L + roof * roof) / 1.2; // plank rows along the slope
+      const uv = [0, 0, 1, 0, 1, vL, 0, 0, 1, vL, 0, vL, ...new Array(24).fill(0)];
       geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.addGroup(0, 6, 0); // top surface: wood planks
+      geo.addGroup(6, 12, 1); // sides: steel
       geo.computeVertexNormals();
       this.rampGeos.set(key, geo);
     }
-    const g = new THREE.Mesh(geo, this.rampMat);
+    if (!this.rampMats) this.rampMats = this.makeRampMats();
+    const g = new THREE.Mesh(geo, this.rampMats);
     const z = near + L / 2;
     this.place(g, x, z);
     this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });

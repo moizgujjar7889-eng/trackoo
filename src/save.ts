@@ -2,6 +2,7 @@ export interface SaveData {
   best: number;
   coins: number;
   char?: string;
+  charV?: number;
 }
 const KEY = 'karachi-dash-3d-save';
 
@@ -10,7 +11,7 @@ export function loadSave(): SaveData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      return { best: Number(d.best) || 0, coins: Number(d.coins) || 0, char: typeof d.char === 'string' ? d.char : undefined };
+      return { best: Number(d.best) || 0, coins: Number(d.coins) || 0, char: typeof d.char === 'string' ? d.char : undefined, charV: typeof d.charV === 'number' ? d.charV : undefined };
     }
   } catch {
     /* ignore */

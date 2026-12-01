@@ -9,6 +9,8 @@ type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble';
 const MODEL_DIR = 'models/boy/';
 
 interface CharacterSet {
+  glbClips?: Partial<Record<Anim, string>>; // main is a .glb that carries its own animations: game animation -> clip name in the file
+  procSlide?: boolean; // no slide clip: slide is made from the fall clip + tilting the body backwards
   id: string; // saved in localStorage + used by the menu selector
   name: string; // shown in the menu
   hidden?: boolean; // fallback only, not selectable in the menu
@@ -26,6 +28,19 @@ interface CharacterSet {
 
 // Ch46 (Mixamo) is tried first, then the kid, then the old Mixamo character.
 const SETS: CharacterSet[] = [
+  {
+    id: 'zayn',
+    name: 'Zayn',
+    dir: 'models/zayn/',
+    main: 'hero.glb',
+    glbClips: { run: 'Run', idle: 'Idle', jump: 'Jump', die: 'Death (fall back)', stumble: 'Hit reaction (light)', fall: 'Fall loop' },
+    procSlide: true,
+    mainHasRun: false,
+    keepMaps: true,
+    jumpLand: 1,
+    dieStart: 0,
+    clips: [],
+  },
   {
     id: 'ch46',
     name: 'Ch46',
@@ -101,7 +116,7 @@ const SETS: CharacterSet[] = [
   },
 ];
 /** Characters the menu can switch between. */
-export const CHARACTERS = [{ id: 'zayn', name: 'ZAYN' }, ...SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }))];
+export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
 interface CharBundle {
   main: THREE.Object3D;
   mixer: THREE.AnimationMixer;
@@ -110,6 +125,7 @@ interface CharBundle {
   baseY: number;
   jumpLand: number;
   dieStart: number;
+  procSlide: boolean;
 }
 const AIR_TIME = (2 * C.JUMP_V) / C.GRAVITY;
 
@@ -161,9 +177,43 @@ export class Player {
     return this.slideT > 0 ? C.SLIDE_H : C.PLAYER_H;
   }
 
-  charId = 'zayn';
+  charId = SETS[0].id;
   /** height of the surface under the runner: 0 ground, more on a ramp / on a train roof (set by the game every frame) */
   floorY = 0;
+  private procSlide = false;
+  /** jetpack: height to fly at (0 = not flying) */
+  hover = 0;
+  private rideObj?: THREE.Object3D;
+
+  /** Show a power-up on the runner: hoverboard / bike under the feet, jetpack on the back. null removes it. */
+  setRide(type: 'hoverboard' | 'bike' | 'jetpack' | null) {
+    if (this.rideObj) {
+      this.rideObj.removeFromParent();
+      this.rideObj = undefined;
+    }
+    if (!type) return;
+    const src = this.assets.powerups?.[type];
+    if (!src) return;
+    const m = src.clone(true);
+    const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    const dim = type === 'hoverboard' ? size.x : type === 'bike' ? size.z : size.y;
+    const target = type === 'hoverboard' ? 1.3 : type === 'bike' ? 2.1 : 1.05; // metres
+    m.scale.multiplyScalar(target / Math.max(dim, 1e-3));
+    const b = new THREE.Box3().setFromObject(m);
+    m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
+    const g = new THREE.Group();
+    g.add(m);
+    if (type === 'jetpack') {
+      g.position.set(0, 1.0, -0.32); // the model faces +z, so its back is -z
+      this.visual.add(g);
+    } else {
+      if (type === 'bike') g.rotation.y = Math.PI; // the bike model faces +z, the runner goes towards -z
+      g.position.y = 0.02;
+      this.root.add(g);
+    }
+    this.rideObj = g;
+  }
+  private tilt = 0;
   /** how far towards the camera the runner is pushed when a train hits him (0 normally) */
   z = 0;
   // characters that were loaded once stay in memory: switching back is instant
@@ -183,6 +233,7 @@ export class Player {
       this.baseY = b.baseY;
       this.jumpLand = b.jumpLand;
       this.dieStart = b.dieStart;
+      this.procSlide = b.procSlide;
       this.animated = true;
       this.charId = id;
       this.visual.add(b.main);
@@ -216,18 +267,19 @@ export class Player {
   }
 
   async load(wanted?: string) {
-    if (wanted === 'zayn') {
-      try { await this.loadZayn(); return; }
-      catch (err) { console.warn('[Player] ZAYN GLB failed, falling back to Ch46', err); }
-    }
     const fbx = new FBXLoader();
     // the wanted character goes first, the others are only fallbacks
     const order = [...SETS].sort((a, b) => Number(b.id === wanted) - Number(a.id === wanted));
 
     for (const set of order) {
       let main: THREE.Group;
+      let glbAnims: THREE.AnimationClip[] = [];
       try {
-        main = await fbx.loadAsync(`${set.dir}${set.main}`);
+        if (set.glbClips) {
+          const g = await new GLTFLoader().loadAsync(`${set.dir}${set.main}`);
+          main = g.scene as THREE.Group;
+          glbAnims = g.animations;
+        } else main = await fbx.loadAsync(`${set.dir}${set.main}`);
         console.info(`[Player] Loaded character: ${set.dir}${set.main}`);
       } catch (err) {
         console.warn(`[Player] Character set ${set.dir} unavailable, trying next`, err);
@@ -269,6 +321,21 @@ export class Player {
           if (runClip) register('run', runClip);
         }
 
+        // A .glb character carries all its clips inside the file
+        this.procSlide = false;
+        if (set.glbClips) {
+          for (const [name, clipName] of Object.entries(set.glbClips)) {
+            const c = glbAnims.find((x) => x.name === clipName);
+            if (c) register(name as Anim, c.clone());
+            else console.warn('[Player] clip missing in glb:', clipName);
+          }
+          const fall = this.actions.fall?.getClip();
+          if (set.procSlide && fall && !this.actions.slide) {
+            register('slide', fall.clone());
+            this.procSlide = true;
+          }
+        }
+
         // Every other clip comes from its own file and must share the same Mixamo rig.
         const loaded = await Promise.allSettled(
           set.clips.map(async ([name, file]) => {
@@ -289,7 +356,7 @@ export class Player {
         });
 
         // optional side-bump animation: drop a Mixamo "Stumble" clip into the character folder as Stumble.fbx and it is used automatically
-        try {
+        if (!set.glbClips) try {
           const sm = await fbx.loadAsync(`${set.dir}Stumble.fbx`);
           const sc = this.pickClip(sm.animations);
           if (sc && this.mixer) register('stumble', sc);
@@ -317,6 +384,7 @@ export class Player {
           baseY: this.baseY,
           jumpLand: this.jumpLand,
           dieStart: this.dieStart,
+          procSlide: this.procSlide,
         });
         this.setMenu();
         this.mixer?.update(0); // apply the first animation frame before the model becomes visible
@@ -336,64 +404,6 @@ export class Player {
     // Nothing worked: static boy.obj / capsule fallback
     await this.loadFallback();
     this.setMenu();
-  }
-
-  /** Load the supplied ZAYN GLB and its embedded animation clips. */
-  private async loadZayn() {
-    const gltf = await new GLTFLoader().loadAsync('models/boy/zayn.glb');
-    const main = gltf.scene;
-    main.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(main);
-    const height = Math.max(0.001, bounds.max.y - bounds.min.y);
-    main.scale.multiplyScalar(C.VISUAL_H / height);
-    main.updateMatrixWorld(true);
-    const scaled = new THREE.Box3().setFromObject(main);
-    main.position.y -= scaled.min.y;
-    main.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      mesh.frustumCulled = true;
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const material of materials) {
-        const m = material as THREE.MeshStandardMaterial;
-        m.roughness = Math.max(0.58, m.roughness ?? 0.8);
-        m.metalness = Math.min(0.18, m.metalness ?? 0);
-      }
-    });
-    this.main = main;
-    this.charId = 'zayn';
-    this.baseY = main.position.y;
-    const mixer = new THREE.AnimationMixer(main);
-    this.mixer = mixer;
-    this.actions = {};
-    this.footOff = {};
-    this.jumpLand = 0.74;
-    this.dieStart = 0;
-    const map: Array<[RegExp, Anim]> = [
-      [/^run$/i, 'run'], [/^sprint$/i, 'run'], [/^idle$/i, 'idle'],
-      [/^jump$/i, 'jump'], [/death|die/i, 'die'], [/fall/i, 'fall'],
-      [/hit.?reaction|stumble/i, 'stumble'],
-    ];
-    for (const clip of gltf.animations) {
-      const match = map.find(([re]) => re.test(clip.name));
-      if (!match) continue;
-      const [name] = match;
-      if (this.actions[name]) continue;
-      clip.name = name;
-      this.actions[name] = mixer.clipAction(clip);
-    }
-    if (!this.actions.run) throw new Error('ZAYN GLB has no Run clip');
-    this.animated = true;
-    for (const action of Object.values(this.actions)) { action!.play(); action!.setEffectiveWeight(1); }
-    this.mixer.update(0);
-    this.mixer.stopAllAction();
-    this.calibrateFeet();
-    this.bundles.set('zayn', { main, mixer: this.mixer, actions: this.actions, footOff: this.footOff, baseY: this.baseY, jumpLand: this.jumpLand, dieStart: this.dieStart });
-    this.visual.add(main);
-    this.setMenu();
-    this.mixer.update(0);
-    main.visible = true;
-    console.info('[Player] ZAYN ready:', Object.keys(this.actions).join(', '));
   }
 
   /**
@@ -634,6 +644,8 @@ export class Player {
     this.y = 0;
     this.floorY = 0;
     this.z = 0;
+    this.hover = 0;
+    this.setRide(null);
     this.vy = 0;
     this.slideT = 0;
     this.yawTarget = 0.5;
@@ -683,8 +695,12 @@ export class Player {
     this.x += (tx - this.x) * (1 - Math.exp(-dt * 20));
 
     const fl = this.floorY; // 0 = ground; higher on a ramp or on the roof of a train
-    if (this.y < fl && this.vy <= 0) this.y = fl; // walking up a ramp: stay on its surface
-    if (this.y > fl + 1e-4 || this.vy > 0) {
+    if (this.hover > 0) {
+      // jetpack: glide up to the hover height and stay there
+      this.y += (this.hover - this.y) * (1 - Math.exp(-dt * 4));
+      this.vy = 0;
+    } else if (this.y < fl && this.vy <= 0) this.y = fl; // walking up a ramp: stay on its surface
+    if (this.hover <= 0 && (this.y > fl + 1e-4 || this.vy > 0)) {
       this.vy -= C.GRAVITY * dt;
       this.y += this.vy * dt;
       if (this.y > fl + 0.15 && this.vy < -1 && this.alive && this.current !== 'fall') {
@@ -714,6 +730,10 @@ export class Player {
     this.root.position.set(this.x, this.y, this.z);
     this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * 0.1, -0.3, 0.3);
     this.visual.rotation.y += (this.yawTarget - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
+    // characters without a slide clip lie back while sliding (feet first)
+    const tiltTarget = this.procSlide && this.current === 'slide' && this.alive ? 1.35 : 0;
+    this.tilt += (tiltTarget - this.tilt) * (1 - Math.exp(-dt * 16));
+    this.visual.rotation.x = this.tilt;
 
     const sc = THREE.MathUtils.clamp(1 - (this.y - fl) * 0.25, 0.5, 1);
     this.shadow.scale.setScalar(sc);
