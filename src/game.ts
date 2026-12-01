@@ -48,10 +48,13 @@ export class Game {
   private camLook = new THREE.Vector3(0, 1.0, 0);
 
   constructor(private host: HTMLElement, assets: Assets) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.pr = Math.min(window.devicePixelRatio || 1, 2); // sharp on phones; the FPS guard below lowers it only if the phone is too slow
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // Hybrid quality target: retain crisp edges on desktop, cap fill-rate on phones.
+    this.pr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1.15 : 1.5);
     this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = false; // real-time shadows were the biggest slowdown; the player keeps a blob shadow
     host.appendChild(this.renderer.domElement);
 
@@ -62,8 +65,8 @@ export class Game {
     const sky = new THREE.Color(0xc4e2ff);
     this.scene.background = this.makeSky();
     this.scene.fog = new THREE.Fog(sky, 60, 128);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c8a8, 2.7), new THREE.AmbientLight(0xffffff, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff0d0, 4.0);
+    this.scene.add(new THREE.HemisphereLight(0xdceeff, 0x7c6952, 2.2), new THREE.AmbientLight(0xffffff, 0.65));
+    const sun = new THREE.DirectionalLight(0xffe4bd, 2.6);
     sun.position.set(-10, 18, -17);
     sun.target.position.set(0, 0, -25);
     this.scene.add(sun, sun.target);
@@ -86,15 +89,11 @@ export class Game {
   }
 
   async init() {
-    await this.player.load(this.save.char);
+    await this.player.load(this.save.char ?? 'zayn');
+    this.save.char = this.player.charId;
+    writeSave(this.save);
     this.showCharName();
-    if (new URLSearchParams(location.search).has('debug')) {
-      const d = document.createElement('div');
-      d.style.cssText = 'position:fixed;left:6px;bottom:70px;z-index:99;font:12px monospace;color:#0f0;background:#000a;padding:4px 6px;pointer-events:none;max-width:90vw';
-      document.body.appendChild(d);
-      setInterval(() => (d.textContent = this.player.debugInfo()), 200);
-    }
-    setTimeout(() => this.player.prefetchOthers(), 8000); // warm the cache for the other characters (only while the menu is open)
+    // Other character packs now load only when the player selects them; avoid a large background download on mobile.
     // build every material once now, so the first train/barrier doesn't freeze the game mid-run
     this.spawner.prewarm();
     this.renderer.compile(this.scene, this.camera);
@@ -262,14 +261,22 @@ export class Game {
 
   private act(a: 'left' | 'right' | 'jump' | 'slide') {
     if (this.state !== 'run' || this.paused) return;
+    let ok = false;
     if ((a === 'jump' || a === 'slide') && !(a === 'jump' ? this.player.canJump() : this.player.canSlide())) {
       this.buf = a; // remember the swipe for a moment (Subway Surfers style input buffer)
       this.bufT = 0.18;
     }
-    if (a === 'left') this.player.moveLeft();
-    else if (a === 'right') this.player.moveRight();
-    else if (a === 'jump') this.player.jump();
-    else this.player.slide();
+    if (a === 'left') ok = this.player.moveLeft();
+    else if (a === 'right') ok = this.player.moveRight();
+    else if (a === 'jump') {
+      ok = this.player.jump();
+      if (ok) audio.jump();
+      return;
+    } else {
+      ok = this.player.slide();
+      return;
+    }
+    // no sound when changing track (left / right)
   }
 
   private show(id: string, on: boolean) {
@@ -384,10 +391,7 @@ export class Game {
       this.invuln = Math.max(0, this.invuln - dt);
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
-      if (hit && hit.kind === 'train' && hit.walk && this.player.alive && this.spawner.overRamp(this.player.x) && this.player.y >= hit.y1 - 2.4) {
-        // jumped off the ramp and reached the roof edge a little too low: climb up onto the roof instead of crashing
-        this.player.landOn(hit.y1);
-      } else if (hit) {
+      if (hit) {
         // Subway Surfers rule: scraping the SIDE of something while changing lane = stumble (go back, keep running).
         // Running into the FRONT of a train / barrier, or a second hit within 5 s, ends the run.
         const front = hit.pz + hit.len / 2; // end of the obstacle that faces the player (one frame ago)
@@ -452,17 +456,17 @@ export class Game {
     const pos = this.tmpPos;
     const look = this.tmpLook;
     if (this.state === 'menu') {
-      pos.set(0.6, 1.6, 4.7);
-      look.set(0, 0.75, 0); // no logo any more: the runner is big and sits in the middle of the screen
+      pos.set(1.1, 1.6, 4.2);
+      look.set(0, 1.35, 0); // looking a bit higher: the runner sits lower on screen, under the logo
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
-      pos.set(px + 0.4, 2.9 + cy, 5.4 + this.player.z);
-      look.set(px, 0.7 + cy, this.player.z);
+      pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);
+      look.set(px, 0.4 + cy, this.player.z);
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)
-      pos.set(px, 2.7 + cy, 4.6);
-      look.set(px * 0.7, 1.2 + cy, -12);
+      pos.set(px, 3.1 + cy, 5.4);
+      look.set(px * 0.7, 1.3 + cy, -12);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));
     this.camPos.lerp(pos, k);

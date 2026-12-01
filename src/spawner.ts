@@ -4,10 +4,10 @@ import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS } from './assets';
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
-export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br' | 'qsteam' | 'qdiesel' | 'qpass' | 'qhs';
+export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
-const STYLES: TrainStyle[] = ['qsteam', 'qdiesel', 'qpass', 'qhs', 'qsteam', 'qdiesel', 'br', 'br'];
+const STYLES: TrainStyle[] = ['br', 'freight', 'br', 'freight', 'br', 'br'];
 
 export interface Obstacle {
   kind: ObstacleKind;
@@ -107,7 +107,6 @@ export class Spawner {
     this.addTrain(3, -30, 12, 'freight', 0);
     this.addTrain(6, -30, 22, 'br', 0);
     this.addTrain(9, -30, 44, 'br', 0);
-    for (const st of ['qsteam', 'qdiesel', 'qpass', 'qhs'] as TrainStyle[]) this.addTrain(0, -30, this.lenFor(st, false), st, 0);
     this.addContainer(-3, -30, 6.6);
     this.addLow(0, -50);
     this.addHigh(3, -50);
@@ -396,36 +395,10 @@ export class Spawner {
     return !!this.kit?.parts[name];
   }
 
-  /** Which pieces make a Quaternius train: front pieces (rear -> front) and the kinds of carriage behind them */
-  private qSpec(style: TrainStyle): { front: string[]; cars: string[] } {
-    switch (style) {
-      case 'qsteam':
-        return { front: ['q-tender', 'q-steam'], cars: ['q-boxcar', 'q-pass'] };
-      case 'qpass':
-        return { front: ['q-diesel'], cars: ['q-cargo-wagon'] };
-      case 'qhs':
-        return { front: ['q-hs-front'], cars: ['q-hs-wagon'] };
-      default:
-        return { front: ['q-diesel'], cars: ['q-open', 'q-container', 'q-hopper'] };
-    }
-  }
-  /** true when the style is a Quaternius train and every file it needs was loaded */
-  private qReady(style: TrainStyle) {
-    if (!style.startsWith('q')) return false;
-    const sp = this.qSpec(style);
-    return sp.front.every((n) => this.has(n)) && sp.cars.every((n) => this.has(n));
-  }
-
   /** train lengths that look right for each style (unit = one 4.8 m kit carriage) */
   private lenFor(style: TrainStyle, moving: boolean) {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-    if (this.qReady(style)) {
-      const sp = this.qSpec(style);
-      const front = sp.front.reduce((a, n) => a + this.zLen(n), 0);
-      const cars = style === 'qhs' ? (moving ? [1, 2] : [2, 3]) : moving ? [2, 3] : [2, 3, 4];
-      return front + pick(cars) * this.zLen(sp.cars[0]);
-    }
     if (style === 'br' && this.has('br-deltic')) return pick([22, 44]);
     if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
     if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
@@ -449,17 +422,6 @@ export class Spawner {
       const n = car ? Math.max(0, Math.round((len - this.dims(loco).z) / this.dims(car).z)) : 0;
       for (let i = 0; i < n; i++) pieces.push({ name: car, w: this.dims(car).z });
       pieces.push({ name: loco, w: this.dims(loco).z });
-    } else if (this.qReady(style)) {
-      // rear -> front: carriages, then (tender and) the engine / nose car
-      const sp = this.qSpec(style);
-      const frontLen = sp.front.reduce((a, n) => a + this.zLen(n), 0);
-      const n = Math.max(1, Math.round((len - frontLen) / this.zLen(sp.cars[0])));
-      const one = style === 'qdiesel' ? undefined : rnd(sp.cars); // freight is a mix, passenger trains use one kind
-      for (let i = 0; i < n; i++) {
-        const name = one ?? rnd(sp.cars);
-        pieces.push({ name, w: this.zLen(name) });
-      }
-      for (const f of sp.front) pieces.push({ name: f, w: this.zLen(f) });
     } else if (style === 'hs' && this.has('x-hs')) {
       const n = Math.max(1, Math.round(len / U - 3));
       const cars = ok(['train-electric-bullet-b', 'train-electric-bullet-c']);
@@ -504,7 +466,6 @@ export class Spawner {
       c.position.set(0, 0.3, z + (p.w * unit) / 2);
       g.add(c);
       if (style === 'br' && withArt && p.name !== 'br-box') this.addTrainArt(g, d.x / 2 + 0.03, z + (p.w * unit) / 2, p.w * unit, art);
-      if (withArt && (p.name === 'q-boxcar' || p.name === 'q-pass')) this.addTruckArt(g, d.x / 2 + 0.02, z + (p.w * unit) / 2, p.w * unit, art);
       z += p.w * unit;
       hw = Math.max(hw, d.x / 2);
       roofH = Math.min(roofH, 0.3 + d.y);
@@ -574,151 +535,7 @@ export class Spawner {
     }
   }
 
-  private truckMats: THREE.MeshBasicMaterial[] = [];
-  private truckGeos = new Map<string, THREE.PlaneGeometry>();
-
-  /** Pakistani truck-art panel (flowers, leaves, diamonds, scalloped border), drawn crisp with the canvas: no photo, no blur. */
-  private makeTruckArt(variant: number): THREE.Texture {
-    const pal = [
-      { base: '#1b7f4a', a: '#ffd23f', b: '#e63946', c: '#fff3c4', d: '#173f8a' },
-      { base: '#b3202a', a: '#ffd23f', b: '#1b7f4a', c: '#fff3c4', d: '#173f8a' },
-      { base: '#1769d6', a: '#ff9f1c', b: '#e63946', c: '#ffffff', d: '#1b7f4a' },
-    ][variant % 3];
-    const W = 1800;
-    const H = 384;
-    const cv = document.createElement('canvas');
-    cv.width = W;
-    cv.height = H;
-    const g = cv.getContext('2d')!;
-    g.fillStyle = pal.base;
-    g.fillRect(0, 0, W, H);
-    const circle = (x: number, y: number, r: number, col: string) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fill();
-    };
-    const flower = (cx: number, cy: number, r: number) => {
-      const n = 12;
-      for (let k = 0; k < n; k++) {
-        const ang = (k / n) * Math.PI * 2;
-        g.fillStyle = k % 2 ? pal.b : pal.a;
-        g.beginPath();
-        g.ellipse(cx + Math.cos(ang) * r * 0.68, cy + Math.sin(ang) * r * 0.68, r * 0.32, r * 0.17, ang, 0, Math.PI * 2);
-        g.fill();
-      }
-      circle(cx, cy, r * 0.46, pal.d);
-      circle(cx, cy, r * 0.38, pal.c);
-      for (let k = 0; k < 8; k++) {
-        const ang = (k / 8) * Math.PI * 2;
-        circle(cx + Math.cos(ang) * r * 0.26, cy + Math.sin(ang) * r * 0.26, r * 0.07, k % 2 ? pal.b : pal.d);
-      }
-      circle(cx, cy, r * 0.12, pal.a);
-    };
-    const leaf = (cx: number, cy: number, len: number, ang: number, col: string) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.ellipse(cx, cy, len, len * 0.34, ang, 0, Math.PI * 2);
-      g.fill();
-    };
-    // scalloped gold edges (top and bottom)
-    for (let x = 0; x < W; x += 36) {
-      circle(x + 18, 0, 22, pal.a);
-      circle(x + 18, H, 22, pal.a);
-      circle(x + 18, 8, 7, pal.b);
-      circle(x + 18, H - 8, 7, pal.b);
-    }
-    // border lines
-    g.fillStyle = pal.a;
-    g.fillRect(0, 46, W, 10);
-    g.fillRect(0, H - 56, W, 10);
-    g.fillStyle = pal.c;
-    g.fillRect(0, 60, W, 4);
-    g.fillRect(0, H - 64, W, 4);
-    // dotted chain under the border lines
-    for (let x = 12; x < W; x += 24) {
-      circle(x, 78, 5, pal.c);
-      circle(x, H - 78, 5, pal.c);
-    }
-    // centre row: big flowers (the middle one holds the name), diamonds and leaves between them
-    const cy = H / 2;
-    for (let k = 0; k < 5; k++) {
-      const cx = 180 + 360 * k;
-      if (k !== 2) flower(cx, cy, 112);
-      for (const s of [-1, 1]) {
-        const mx = cx + s * 180;
-        if (mx < 40 || mx > W - 40) continue;
-        g.fillStyle = pal.d;
-        g.beginPath();
-        g.moveTo(mx, cy - 96);
-        g.lineTo(mx + 52, cy);
-        g.lineTo(mx, cy + 96);
-        g.lineTo(mx - 52, cy);
-        g.closePath();
-        g.fill();
-        g.fillStyle = pal.a;
-        g.beginPath();
-        g.moveTo(mx, cy - 70);
-        g.lineTo(mx + 36, cy);
-        g.lineTo(mx, cy + 70);
-        g.lineTo(mx - 36, cy);
-        g.closePath();
-        g.fill();
-        circle(mx, cy, 17, pal.b);
-        leaf(mx - 70, cy - 88, 38, -0.6, pal.c);
-        leaf(mx + 70, cy - 88, 38, 0.6, pal.c);
-        leaf(mx - 70, cy + 88, 38, 0.6, pal.c);
-        leaf(mx + 70, cy + 88, 38, -0.6, pal.c);
-      }
-    }
-    // name banner in the middle
-    const bx = 180 + 360 * 2;
-    flower(bx, cy - 100, 52);
-    flower(bx, cy + 100, 52);
-    g.fillStyle = pal.d;
-    g.fillRect(bx - 190, cy - 52, 380, 104);
-    g.strokeStyle = pal.a;
-    g.lineWidth = 8;
-    g.strokeRect(bx - 190, cy - 52, 380, 104);
-    g.font = '900 74px Impact, "Arial Black", sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineWidth = 8;
-    g.strokeStyle = '#1a1a1a';
-    g.strokeText('TRACKOO', bx, cy + 4);
-    g.fillStyle = pal.a;
-    g.fillText('TRACKOO', bx, cy + 4);
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }
-
-  /** The truck-art panel on both sides of a carriage (flat painted side panel, y 0.55 to 2.3 of the model) */
-  private addTruckArt(g: THREE.Object3D, x: number, zc: number, plen: number, variant: number) {
-    if (typeof document === 'undefined') return;
-    let mat = this.truckMats[variant];
-    if (!mat) {
-      mat = new THREE.MeshBasicMaterial({ map: this.makeTruckArt(variant), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      this.truckMats[variant] = mat;
-    }
-    const key = plen.toFixed(2);
-    let geo = this.truckGeos.get(key);
-    if (!geo) {
-      geo = new THREE.PlaneGeometry(plen * 0.9, 1.55);
-      this.truckGeos.set(key, geo);
-    }
-    for (const side of [-1, 1]) {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(side * x, 0.3 + 1.42, zc);
-      m.rotation.y = side * (Math.PI / 2);
-      g.add(m);
-    }
-  }
-
   private artTex: THREE.Texture[] = [];
-  private artMats: THREE.MeshBasicMaterial[] = [];
-  private artGeos = new Map<string, THREE.PlaneGeometry>();
   /** A painted truck-art stripe with flowers and the game name, drawn with the canvas (no image file needed). */
   private makeArt(variant: number): THREE.Texture {
     const pal = [
@@ -766,21 +583,11 @@ export class Spawner {
     if (typeof document === 'undefined') return;
     if (!this.artTex[variant]) this.artTex[variant] = this.makeArt(variant);
     const reps = Math.max(1, Math.round(plen / 9));
-    // one shared material per paint design and one shared geometry per size: nothing new is created for every train
-    let mat = this.artMats[variant];
-    if (!mat) {
-      mat = new THREE.MeshBasicMaterial({ map: this.artTex[variant], transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      this.artMats[variant] = mat;
-    }
-    const key = `${plen.toFixed(2)}_${reps}`;
-    let geo = this.artGeos.get(key);
-    if (!geo) {
-      geo = new THREE.PlaneGeometry(plen * 0.9, 0.85);
+    const mat = new THREE.MeshBasicMaterial({ map: this.artTex[variant], transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    for (const side of [-1, 1]) {
+      const geo = new THREE.PlaneGeometry(plen * 0.9, 0.85);
       const uv = geo.getAttribute('uv');
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * reps);
-      this.artGeos.set(key, geo);
-    }
-    for (const side of [-1, 1]) {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(side * x, 0.3 + 1.45, zc);
       m.rotation.y = side * (Math.PI / 2);
@@ -788,116 +595,28 @@ export class Spawner {
     }
   }
 
-  private rampGeos = new Map<string, { surf: THREE.BufferGeometry; rail: THREE.BoxGeometry; theta: number; len: number }>();
-  private rampTop?: THREE.MeshLambertMaterial;
-  private rampSide = new THREE.MeshLambertMaterial({ color: 0x3a3d44, side: THREE.DoubleSide });
-  private rampRail?: THREE.MeshLambertMaterial;
+  private rampGeos = new Map<string, THREE.BufferGeometry>();
+  private rampMat = new THREE.MeshLambertMaterial({ color: 0xb07a45, side: THREE.DoubleSide });
 
-  /** Wood planks (top) and a yellow/black warning stripe (rails): drawn once on a canvas, no image files needed. */
-  private rampMaterials() {
-    if (this.rampTop && this.rampRail) return;
-    const wood = document.createElement('canvas');
-    wood.width = 128;
-    wood.height = 256;
-    const w = wood.getContext('2d')!;
-    for (let i = 0; i < 8; i++) {
-      const y = i * 32;
-      const shade = 0x7a + ((i * 37) % 28);
-      w.fillStyle = `rgb(${shade + 40},${shade - 5},${Math.max(0, shade - 55)})`;
-      w.fillRect(0, y, 128, 32);
-      w.strokeStyle = 'rgba(60,30,10,0.35)';
-      w.lineWidth = 1;
-      for (let g = 0; g < 4; g++) {
-        w.beginPath();
-        w.moveTo(0, y + 6 + g * 7 + (i % 3));
-        w.lineTo(128, y + 8 + g * 7);
-        w.stroke();
-      }
-      w.fillStyle = '#2a1608';
-      w.fillRect(0, y + 29, 128, 3); // gap between planks
-    }
-    w.fillStyle = '#c8c8cc'; // bolts
-    for (let i = 0; i < 8; i++) {
-      w.fillRect(12, i * 32 + 14, 4, 4);
-      w.fillRect(112, i * 32 + 14, 4, 4);
-    }
-    const woodTex = new THREE.CanvasTexture(wood);
-    woodTex.colorSpace = THREE.SRGBColorSpace;
-    woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
-    woodTex.anisotropy = 8;
-    this.rampTop = new THREE.MeshLambertMaterial({ map: woodTex, side: THREE.DoubleSide });
-
-    const st = document.createElement('canvas');
-    st.width = st.height = 64;
-    const c = st.getContext('2d')!;
-    c.fillStyle = '#ffcc00';
-    c.fillRect(0, 0, 64, 64);
-    c.fillStyle = '#16161a';
-    for (let k = -64; k < 128; k += 32) {
-      c.beginPath();
-      c.moveTo(k, 0);
-      c.lineTo(k + 16, 0);
-      c.lineTo(k + 16 + 64, 64);
-      c.lineTo(k + 64, 64);
-      c.closePath();
-      c.fill();
-    }
-    const stTex = new THREE.CanvasTexture(st);
-    stTex.colorSpace = THREE.SRGBColorSpace;
-    stTex.wrapS = stTex.wrapT = THREE.RepeatWrapping;
-    stTex.repeat.set(1, 6);
-    this.rampRail = new THREE.MeshLambertMaterial({ map: stTex });
-  }
-
-  /** A ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
+  /** A wooden ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
   private addRamp(x: number, near: number, roof: number) {
-    this.rampMaterials();
     const L = RAMP_L;
     const key = roof.toFixed(2);
-    let r = this.rampGeos.get(key);
-    if (!r) {
+    let geo = this.rampGeos.get(key);
+    if (!geo) {
       const w = 1.15;
       const A = [-w, 0, L / 2], B = [w, 0, L / 2], Cc = [-w, roof, -L / 2], D = [w, roof, -L / 2], E = [-w, 0, -L / 2], F = [w, 0, -L / 2];
       const tri = (a: number[], b: number[], c: number[]) => [...a, ...b, ...c];
       const pos = [...tri(A, B, D), ...tri(A, D, Cc), ...tri(A, Cc, E), ...tri(B, F, D), ...tri(Cc, D, F), ...tri(Cc, F, E)];
-      const len = Math.hypot(L, roof);
-      const V = len / 4;
-      const uv = new Float32Array(pos.length / 3 * 2);
-      // top surface: A, B, D, A, D, Cc
-      const top = [0, 0, 1, 0, 1, V, 0, 0, 1, V, 0, V];
-      uv.set(top, 0);
-      const surf = new THREE.BufferGeometry();
-      surf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      surf.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      surf.addGroup(0, 6, 0);
-      surf.addGroup(6, pos.length / 3 - 6, 1);
-      surf.computeVertexNormals();
-      r = { surf, rail: new THREE.BoxGeometry(0.16, 0.3, len), theta: Math.atan2(roof, L), len };
-      this.rampGeos.set(key, r);
+      geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.computeVertexNormals();
+      this.rampGeos.set(key, geo);
     }
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(r.surf, [this.rampTop!, this.rampSide]));
-    const cos = Math.cos(r.theta);
-    const sin = Math.sin(r.theta);
-    for (const sx of [-1, 1]) {
-      const rail = new THREE.Mesh(r.rail, this.rampRail!);
-      rail.position.set(sx * 1.15, roof / 2 + 0.15 * cos, 0.15 * sin);
-      rail.rotation.x = r.theta;
-      g.add(rail);
-    }
+    const g = new THREE.Mesh(geo, this.rampMat);
     const z = near + L / 2;
     this.place(g, x, z);
     this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });
-  }
-
-  /** True while the runner is over a ramp in this lane (or just at its top, where the train starts). */
-  overRamp(px: number): boolean {
-    for (const o of this.obstacles) {
-      if (o.kind !== 'ramp') continue;
-      if (Math.abs(px - o.x) > o.hw + 0.3) continue;
-      if (o.z - o.len / 2 <= 1.0 && o.z + o.len / 2 >= 0) return true;
-    }
-    return false;
   }
 
   /** Height of the surface under the runner (z = 0): the ground, a ramp, or the roof of a parked train */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { C } from './config';
 import type { Assets } from './assets';
@@ -100,7 +101,7 @@ const SETS: CharacterSet[] = [
   },
 ];
 /** Characters the menu can switch between. */
-export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
+export const CHARACTERS = [{ id: 'zayn', name: 'ZAYN' }, ...SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }))];
 interface CharBundle {
   main: THREE.Object3D;
   mixer: THREE.AnimationMixer;
@@ -160,7 +161,7 @@ export class Player {
     return this.slideT > 0 ? C.SLIDE_H : C.PLAYER_H;
   }
 
-  charId = SETS[0].id;
+  charId = 'zayn';
   /** height of the surface under the runner: 0 ground, more on a ramp / on a train roof (set by the game every frame) */
   floorY = 0;
   /** how far towards the camera the runner is pushed when a train hits him (0 normally) */
@@ -205,7 +206,6 @@ export class Player {
     const urls = SETS.filter((s) => !s.hidden && s.id !== this.charId).flatMap((s) => [s.main, ...s.clips.map(([, f]) => f)].map((f) => `${s.dir}${f}`));
     (async () => {
       for (const u of urls) {
-        if (this.running) return; // never compete with a run for bandwidth
         try {
           await fetch(u);
         } catch {
@@ -216,6 +216,10 @@ export class Player {
   }
 
   async load(wanted?: string) {
+    if (wanted === 'zayn') {
+      try { await this.loadZayn(); return; }
+      catch (err) { console.warn('[Player] ZAYN GLB failed, falling back to Ch46', err); }
+    }
     const fbx = new FBXLoader();
     // the wanted character goes first, the others are only fallbacks
     const order = [...SETS].sort((a, b) => Number(b.id === wanted) - Number(a.id === wanted));
@@ -268,13 +272,7 @@ export class Player {
         // Every other clip comes from its own file and must share the same Mixamo rig.
         const loaded = await Promise.allSettled(
           set.clips.map(async ([name, file]) => {
-            let animationModel: THREE.Group;
-            try {
-              animationModel = await fbx.loadAsync(`${set.dir}${file}`);
-            } catch {
-              await new Promise((r) => setTimeout(r, 400));
-              animationModel = await fbx.loadAsync(`${set.dir}${file}`);
-            }
+            const animationModel = await fbx.loadAsync(`${set.dir}${file}`);
             const clip = this.pickClip(animationModel.animations);
             if (!clip || !this.mixer) {
               throw new Error(`No animation clip found in ${file}`);
@@ -289,28 +287,6 @@ export class Player {
             console.warn(`[Player] Animation failed: ${set.clips[index][1]}`, result.reason);
           }
         });
-
-        // A clip that did not load (missing file / network hiccup): borrow the same clip from another character.
-        // All characters use the same Mixamo skeleton, so jump / slide / die / idle always animate.
-        for (const [name] of set.clips) {
-          if (this.actions[name]) continue;
-          for (const other of SETS) {
-            if (other.id === set.id) continue;
-            const file = other.clips.find(([n]) => n === name)?.[1];
-            if (!file) continue;
-            try {
-              const am = await fbx.loadAsync(`${other.dir}${file}`);
-              const c = this.pickClip(am.animations);
-              if (c && this.mixer) {
-                register(name, c);
-                console.warn(`[Player] ${name}: borrowed from ${other.id}`);
-                break;
-              }
-            } catch {
-              /* try the next character */
-            }
-          }
-        }
 
         // optional side-bump animation: drop a Mixamo "Stumble" clip into the character folder as Stumble.fbx and it is used automatically
         try {
@@ -360,6 +336,64 @@ export class Player {
     // Nothing worked: static boy.obj / capsule fallback
     await this.loadFallback();
     this.setMenu();
+  }
+
+  /** Load the supplied ZAYN GLB and its embedded animation clips. */
+  private async loadZayn() {
+    const gltf = await new GLTFLoader().loadAsync('models/boy/zayn.glb');
+    const main = gltf.scene;
+    main.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(main);
+    const height = Math.max(0.001, bounds.max.y - bounds.min.y);
+    main.scale.multiplyScalar(C.VISUAL_H / height);
+    main.updateMatrixWorld(true);
+    const scaled = new THREE.Box3().setFromObject(main);
+    main.position.y -= scaled.min.y;
+    main.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.frustumCulled = true;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        const m = material as THREE.MeshStandardMaterial;
+        m.roughness = Math.max(0.58, m.roughness ?? 0.8);
+        m.metalness = Math.min(0.18, m.metalness ?? 0);
+      }
+    });
+    this.main = main;
+    this.charId = 'zayn';
+    this.baseY = main.position.y;
+    const mixer = new THREE.AnimationMixer(main);
+    this.mixer = mixer;
+    this.actions = {};
+    this.footOff = {};
+    this.jumpLand = 0.74;
+    this.dieStart = 0;
+    const map: Array<[RegExp, Anim]> = [
+      [/^run$/i, 'run'], [/^sprint$/i, 'run'], [/^idle$/i, 'idle'],
+      [/^jump$/i, 'jump'], [/death|die/i, 'die'], [/fall/i, 'fall'],
+      [/hit.?reaction|stumble/i, 'stumble'],
+    ];
+    for (const clip of gltf.animations) {
+      const match = map.find(([re]) => re.test(clip.name));
+      if (!match) continue;
+      const [name] = match;
+      if (this.actions[name]) continue;
+      clip.name = name;
+      this.actions[name] = mixer.clipAction(clip);
+    }
+    if (!this.actions.run) throw new Error('ZAYN GLB has no Run clip');
+    this.animated = true;
+    for (const action of Object.values(this.actions)) { action!.play(); action!.setEffectiveWeight(1); }
+    this.mixer.update(0);
+    this.mixer.stopAllAction();
+    this.calibrateFeet();
+    this.bundles.set('zayn', { main, mixer: this.mixer, actions: this.actions, footOff: this.footOff, baseY: this.baseY, jumpLand: this.jumpLand, dieStart: this.dieStart });
+    this.visual.add(main);
+    this.setMenu();
+    this.mixer.update(0);
+    main.visible = true;
+    console.info('[Player] ZAYN ready:', Object.keys(this.actions).join(', '));
   }
 
   /**
@@ -551,22 +585,6 @@ export class Player {
     }
   }
   private stumbleAnimT = 0;
-
-  debugInfo(): string {
-    return `${this.charId ?? '?'} now=${this.current ?? '-'} clips=${Object.keys(this.actions).join(',')}`;
-  }
-
-  /** Put the runner on a surface (used when he reaches the edge of a train roof from a ramp). */
-  landOn(y: number) {
-    this.y = y;
-    this.vy = 0;
-    this.floorY = y;
-    if (this.alive && this.running) {
-      this.slideT = 0;
-      this.pendingSlide = false;
-      this.play('run');
-    }
-  }
 
   canJump() {
     return this.alive && this.running && this.y <= this.floorY + 0.001;
