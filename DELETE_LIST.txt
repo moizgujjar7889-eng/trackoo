@@ -1,0 +1,19 @@
+Ye files ab game istemal nahi karta. Repo se delete kar sakte hain (na karein to bhi kuch nahi bigarta):
+
+public/tex/sign_karachi.png
+public/tex/train_front.png
+public/tex/train_green_side.jpg
+public/tex/train_red_side.jpg
+public/tex/building.jpg
+public/tex/train.glb
+public/tex/building.glb
+public/models/boy/   (poora folder)
+public/models/kit/train-electric-*.glb        (sab)
+public/models/kit/train-locomotive-passenger-a.glb, -b.glb
+public/models/kit/train-diesel-b.glb, train-diesel-c.glb
+public/models/kit/train-carriage-lumber.glb, -wood.glb, -dirt.glb, -flatbed-wood.glb
+public/models/kit/building-type-m.glb ... building-type-u.glb  (m,n,o,p,q,r,s,t,u)
+public/models/commercial/building-c,e,f,h,j,l,n,skyscraper-b,skyscraper-d .glb
+public/models/industrial/building-b,d,f,h,i,j,l,m,n,p,q,r,s,t .glb
+public/models/extra.glb   (agar purani file repo mein ho)
+public/audio/music.mp3    (agar ho)

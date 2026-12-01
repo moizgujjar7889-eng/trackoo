@@ -37,18 +37,13 @@
 
       .overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
         gap:14px; padding:24px; text-align:center; }
-      #menu { justify-content:flex-start; padding: max(16px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); gap:10px;
-        background:linear-gradient(180deg,rgba(3,12,28,.30) 0%,rgba(3,12,28,.04) 34%,rgba(3,12,28,.24) 57%,rgba(3,8,22,.94) 100%); }
-      #menu .bottom { margin-top:auto; padding:18px 16px 16px; display:flex; flex-direction:column; align-items:center; gap:13px; width:min(100%,460px);
-        border:1px solid #bdeaff44; border-radius:28px; background:linear-gradient(145deg,rgba(10,30,54,.88),rgba(4,13,29,.91));
-        box-shadow:0 18px 55px #0008,inset 0 1px 0 #ffffff24; backdrop-filter:blur(14px); }
-      .menuTag { margin-top:-4px; padding:7px 13px; border:1px solid #bcecff55; border-radius:999px; background:#061b31aa; color:#bdeeff;
-        font-size:10px; font-weight:900; letter-spacing:2.4px; text-shadow:0 2px 8px #000; }
-      .menuHint { color:#d5eaff; opacity:.78; font-size:12px; letter-spacing:.4px; }
-      .menuDivider { width:54px; height:3px; border-radius:3px; background:linear-gradient(90deg,#34d7ff,#ffc857); box-shadow:0 0 14px #34d7ff66; }
-      .topbar { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:5px 2px; }
-      .chip { display:flex; align-items:center; gap:8px; min-width:104px; padding:4px 16px 4px 6px; border-radius:999px;
-        background:linear-gradient(145deg,#153653dd,#07182ddd); border:1px solid #bdeaff66; box-shadow:0 7px 22px #0005,inset 0 1px 0 #ffffff20;
+      #menu { justify-content:flex-start; padding-top:max(14px, env(safe-area-inset-top)); gap:8px;
+        background:linear-gradient(#0006 0%, #0000 22%, #0000 60%, #000b 100%); }
+      #menu .bottom { margin-top:auto; padding-bottom:max(26px, env(safe-area-inset-bottom));
+        display:flex; flex-direction:column; align-items:center; gap:14px; width:100%; }
+      .topbar { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+      .chip { display:flex; align-items:center; gap:8px; min-width:112px; padding:4px 18px 4px 6px; border-radius:999px;
+        background:linear-gradient(#2c5384,#16304f); border:2px solid #ffffff66; box-shadow:0 4px 0 #0a1c33, 0 6px 12px #0006;
         font-weight:900; font-size:22px; color:#ffe08a; font-variant-numeric:tabular-nums; }
       .chip .trophy { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:19px;
         background:linear-gradient(#ff9b3d,#e2571b); border:2px solid #fff7; }
@@ -56,7 +51,7 @@
         background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 4px 0 #0d4a9e, 0 6px 12px #0006; }
       .iconbtn:active { transform:translateY(3px); box-shadow:0 1px 0 #0d4a9e; }
       .title { font-size:clamp(40px,11vw,64px); font-weight:900; letter-spacing:1px; color:var(--gold); text-shadow:0 4px 0 #b3261e, 0 7px 14px #0008; }
-      .logo { width:min(48vw,220px); height:auto; max-height:22vh; object-fit:contain; filter:drop-shadow(0 8px 22px #000c); pointer-events:none; animation:float 3.2s ease-in-out infinite; }
+      .logo { width:min(34vw,150px); height:auto; filter:drop-shadow(0 6px 10px #0009); pointer-events:none; animation:float 3.2s ease-in-out infinite; }
       @keyframes float { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-6px) } }
       .sub { opacity:.9; font-size:13px; letter-spacing:.5px; text-shadow:0 2px 6px #000c; }
       .btn { pointer-events:auto; border:3px solid #fff; border-radius:20px; padding:14px 40px; font-size:26px;
@@ -64,18 +59,23 @@
         background:linear-gradient(#4cd964,#1e9e3a); box-shadow:0 5px 0 #11702a, 0 8px 18px #0006; }
       .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #11702a; }
       .btn.alt { background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 5px 0 #0d4a9e, 0 8px 18px #0006; font-size:20px; padding:10px 28px; }
-      .btn.play { position:relative; overflow:hidden; width:min(100%,310px); font-size:30px; padding:14px 40px; border-radius:18px; letter-spacing:3px;
-        color:#041b2b; text-shadow:0 1px 0 #ffffff80; border:1px solid #d6fbff; background:linear-gradient(105deg,#b8f4ff,#36d5ed 48%,#9df5c7);
-        box-shadow:0 5px 0 #087b91,0 12px 28px #16cde955; animation:pulse 1.8s ease-in-out infinite; }
+      .btn.play { position:relative; overflow:hidden; font-size:38px; padding:12px 74px; border-radius:26px; text-shadow:0 3px 0 #11702a;
+        animation:pulse 1.4s ease-in-out infinite; }
       .btn.play::after { content:''; position:absolute; top:0; left:-60%; width:40%; height:100%; background:linear-gradient(100deg,#fff0,#fff8,#fff0);
         transform:skewX(-20deg); animation:shine 2.6s ease-in-out infinite; }
+      .btn.play.wait { animation:none; filter:grayscale(.6) brightness(.8); pointer-events:none; font-size:28px; }
+      #power { position:absolute; right:max(14px, env(safe-area-inset-right)); top:calc(max(14px, env(safe-area-inset-top)) + 132px);
+        display:flex; align-items:center; gap:8px; padding:4px 12px 4px 8px; border-radius:999px; background:rgba(22,48,79,.9); border:2px solid #ffffff66; }
+      #power .pbar { width:84px; height:10px; border-radius:6px; background:#0008; overflow:hidden; }
+      #power .pbar i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#ffd75a,#ff7a1a); }
+      #powerIcon { font-size:26px; }
       @keyframes pulse { 0%,100% { transform:scale(1) } 50% { transform:scale(1.05) } }
       @keyframes shine { 0%,55% { left:-60% } 100% { left:130% } }
       .ribbon { display:flex; align-items:center; gap:10px; }
-      #charName { min-width:170px; padding:10px 22px; font-size:18px; font-weight:900; letter-spacing:1.4px; border-radius:14px; color:#eafaff;
-        background:linear-gradient(145deg,#173b59,#0a1e36); border:1px solid #75dff4aa; box-shadow:inset 0 1px 0 #ffffff20,0 8px 18px #0005; }
-      .arrow { pointer-events:auto; width:42px; height:42px; border-radius:50%; border:1px solid #a7eaff; cursor:pointer; font-size:16px; color:#e9fbff;
-        background:linear-gradient(145deg,#1d6384,#12334f); box-shadow:0 5px 14px #0005; }
+      #charName { min-width:170px; padding:9px 20px; font-size:22px; font-weight:900; border-radius:14px; color:#5a2d00; text-shadow:0 1px 0 #fff8;
+        background:linear-gradient(#ffd75a,#ff9f1c); border:3px solid #fff; box-shadow:0 4px 0 #b5620a, 0 6px 12px #0006; }
+      .arrow { pointer-events:auto; width:46px; height:46px; border-radius:50%; border:3px solid #fff; cursor:pointer; font-size:18px; color:#fff;
+        background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 4px 0 #0d4a9e; }
       .arrow:active { transform:translateY(3px); box-shadow:0 1px 0 #0d4a9e; }
       .stats { display:flex; gap:12px; }
       .stat { background:rgba(22,48,79,.9); border-radius:14px; padding:8px 16px; min-width:110px; }
@@ -87,8 +87,6 @@
       .big { font-size:48px; font-weight:900; font-variant-numeric:tabular-nums; }
       #pause, #over { background:#0005; }
       #newBest { color:#7dff9c; font-weight:900; }
-      @media (max-height:650px) { .logo { width:min(34vw,150px); max-height:16vh; } #menu .bottom { gap:8px; padding:11px; } .menuTag { padding:5px 10px; } }
-      @media (prefers-reduced-motion: reduce) { .logo,.btn.play,.btn.play::after { animation:none !important; } }
 
       #loading { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center;
         justify-content:center; gap:22px; background:radial-gradient(#126a80,#0b3d4c); }
@@ -109,6 +107,7 @@
         <div class="pill" id="score">000000</div>
         <div class="pill coinpill"><span class="coinicon">★</span><span id="coins">0</span></div>
       </div>
+      <div id="power" class="hidden"><span id="powerIcon"></span><div class="pbar"><i id="pfill"></i></div></div>
     </div>
 
     <div id="menu" class="overlay">
@@ -118,16 +117,13 @@
         <div class="chip"><span class="trophy">&#127942;</span><b id="menuBest">0</b></div>
       </div>
       <img class="logo" src="logo.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
-      <div class="menuTag">KARACHI • ENDLESS RUNNER</div>
       <div class="bottom">
-        <div class="menuDivider"></div>
         <div class="ribbon">
           <button id="charPrev" class="arrow" aria-label="Previous character">&#9664;</button>
           <div id="charName">...</div>
           <button id="charNext" class="arrow" aria-label="Next character">&#9654;</button>
         </div>
         <button id="playBtn" class="btn play">PLAY</button>
-        <div class="menuHint">CHOOSE YOUR RUNNER</div>
         <div class="sub">Swipe &larr; &rarr; change track &middot; &uarr; jump &middot; &darr; slide</div>
       </div>
     </div>

@@ -84,11 +84,11 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - **Trains stylish**: British trains par truck-art patti (phool + TRACKOO) canvas se bani hai, 3 rang (hara / laal / neela).
 - Update 8 (T-pose, slide ki awaz, khali ghar, pull, train ki chhat) bhi isi mein shamil.
 
-
-## TRACKOO hybrid performance + ZAYN update (2026-11-30)
-- Added the supplied animated ZAYN GLB as the default character for fresh saves. Embedded Run, Jump, Idle, Death, Fall Loop and Hit Reaction clips are mapped to the player controller. The supplied GLB has no dedicated Slide clip yet, so the slide hitbox/gameplay remains but ZAYN's slide animation still needs a proper clip.
-- Reduced the skyline download set to a curated commercial/industrial building mix and parallelized those model requests.
-- Removed startup prefetching of all unselected character packs; other characters load only when selected.
-- Added staged loading progress, mobile pixel-ratio cap, adaptive resolution behavior, restrained hybrid lighting/tone mapping, and a premium glass-panel menu treatment.
-- Bumped service-worker cache to v4 so deployed devices can refresh the updated character and assets.
-- Existing lane, jump, slide, score, coin, collision, pause, save and character-selection logic was retained.
+## Update 10
+- **Hero Zayn** (default character): `public/models/zayn/hero.glb` — asal model 2.9 lakh triangles / 17MB tha, ab ~14 hazaar triangles / 1.2MB, skeleton + animations (Run, Jump, Idle, Death, Hit reaction, Fall) saath. Slide ke liye us ke paas clip nahi tha: Fall clip + peeche jhukna (procedural). Mixamo par Zayn upload karke asli slide clip mil sakti hai.
+- **Tez loading**: 3 stages. Menu ~2MB mein khulta hai (4 texture + 6 ghar + hero). PLAY ke liye trains/power-ups (stage 2), baqi (trees, props, ghar) game chalte hue background mein. Purane characters sirf select karne par load hote hain (prefetch band). Fazool files hata di (30MB public).
+- **Power-ups** (`public/models/powerups`): Magnet (12 s, coins khinchte hain), Hoverboard (1 hit shield), Jetpack (7 s, aasman mein coins, safe landing), Cycle/Scooter (10 s, tez + takkar se bacha). Rasta: har ~450-800 m par aik item.
+- **Graphics**: antialias on, pixel ratio 2 tak, kabhi 1 se neeche nahi (blur ki wajah tha adaptive resolution 0.75). Door ka manzar: 8 segment (192 m), fog 85-175 (halka), camera far 195, spawn 140 m.
+- Menu: logo chhota, camera peeche + upar (logo character ke sir par nahi). PLAY "LOADING..." jab tak trains na aa jayein.
+- Ramp: lakri ke takhte + peeli/kaali patti, steel side. Khadi trains ab 44 ya 66 m lambi. Pull aur gantry aur uunche (deck 12.8 m, beam 16.8 m).
+- Awazein: sirf coin, takkar/girna, start, button click. Jump/slide/lane/qadmon ki awaz band.
