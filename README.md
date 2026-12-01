@@ -19,6 +19,14 @@ Phone: swipe left/right (lane), up (jump), down (slide). Keyboard: arrows/WASD, 
 - Side tracks: decorative trains pass by (parked or fast oncoming).
 
 ## Character animations (Mixamo)
+
+ZAYN is included at `public/models/boy/zayn.glb` and is the default character for a fresh save. Its embedded Run, Jump, Idle, Death, Fall Loop and Hit Reaction clips are mapped into the game. The current ZAYN export does not include a dedicated Slide clip; the slide gameplay/hitbox remains active while a proper ZAYN slide animation is still needed. Other characters remain available in the selector and load only when selected.
+
+## Loading and performance
+
+The city-kit skyline uses a curated subset of building models instead of downloading every duplicate variant. Non-selected character packs are no longer prefetched at startup, and the loading bar reports staged asset progress. Mobile rendering uses a lower pixel-ratio cap with adaptive downscaling during slow gameplay. The service-worker cache version is bumped so deployed devices can receive the new assets.
+
+## Character animations (Mixamo)
 Put the files in `public/models/boy/` with exactly these names:
 
 | file        | Mixamo animation                          | download setting                      |
