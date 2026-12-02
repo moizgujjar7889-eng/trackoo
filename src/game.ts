@@ -525,7 +525,7 @@ export class Game {
       if (p.type === 'jetpack') {
         this.skyT -= dt;
         if (this.skyT <= 0) {
-          this.skyT = 0.28;
+          this.skyT = 1.8;
           this.spawner.addSkyCoin(this.player.x, JET_HEIGHT + 0.9); // coins up in the sky
         }
       }

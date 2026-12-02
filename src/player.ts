@@ -101,6 +101,8 @@ export class Player {
   private baseY = 0;
   private footOff: Partial<Record<Anim, number>> = {}; // model-local lift; calibrated so soles sit at C.FLOOR_Y above root.y
   private lean = 0;
+  private jetpackBlend = 0;
+  private jetpackBones: { bone: THREE.Bone; base: THREE.Quaternion; target: THREE.Quaternion }[] = [];
 
   constructor(private assets: Assets) {
     this.root.add(this.visual);
@@ -196,6 +198,8 @@ export class Player {
     this.mixer = undefined;
     this.actions = {};
     this.footOff = {};
+    this.jetpackBones = [];
+    this.jetpackBlend = 0;
     this.animated = false;
     this.current = undefined;
     this.procSlide = false;
@@ -236,6 +240,7 @@ export class Player {
 
         this.setupFbx(main, tex, !!set.keepMaps);
         this.main = main;
+        this.captureJetpackPose(main);
         this.charId = set.id;
         this.baseY = main.position.y;
         this.mixer = new THREE.AnimationMixer(main);
@@ -316,6 +321,8 @@ export class Player {
         this.disposeModel(main!);
         this.main = undefined;
         this.footOff = {};
+        this.jetpackBones = [];
+        this.jetpackBlend = 0;
         this.mixer = undefined;
         this.actions = {};
         this.animated = false;
@@ -325,6 +332,45 @@ export class Player {
     // Nothing worked: static boy.obj / capsule fallback
     await this.loadFallback();
     this.setMenu();
+  }
+
+  /** Cache bind-pose quaternions and construct a forward-flight pose without accumulating rotations. */
+  private captureJetpackPose(root: THREE.Object3D) {
+    this.jetpackBones = [];
+    const add = (name: string, axis: THREE.Vector3, angle: number) => {
+      const bone = root.getObjectByName(name) as THREE.Bone | undefined;
+      if (!bone || !(bone as THREE.Bone).isBone) return;
+      const base = bone.quaternion.clone();
+      const target = base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+      this.jetpackBones.push({ bone, base, target });
+    };
+    const X = new THREE.Vector3(1, 0, 0);
+    const Y = new THREE.Vector3(0, 1, 0);
+    // Mixamo local axes: torso pitches toward +Z; legs trail behind; arms sweep forward.
+    add('mixamorigSpine', X, 0.38);
+    add('mixamorigSpine1', X, 0.28);
+    add('mixamorigSpine2', X, 0.18);
+    add('mixamorigNeck', X, -0.12);
+    add('mixamorigLeftArm', Y, 1.05);
+    add('mixamorigRightArm', Y, -1.05);
+    add('mixamorigLeftForeArm', X, -0.42);
+    add('mixamorigRightForeArm', X, -0.42);
+    add('mixamorigLeftUpLeg', X, 0.48);
+    add('mixamorigRightUpLeg', X, 0.48);
+    add('mixamorigLeftLeg', X, -0.25);
+    add('mixamorigRightLeg', X, -0.25);
+  }
+
+  private applyJetpackPose(dt: number) {
+    const target = this.hover > 0 && this.alive ? 1 : 0;
+    this.jetpackBlend += (target - this.jetpackBlend) * (1 - Math.exp(-dt * 5.5));
+    if (this.jetpackBlend < 0.001) {
+      this.jetpackBlend = 0;
+      return;
+    }
+    for (const item of this.jetpackBones) {
+      item.bone.quaternion.copy(item.base).slerp(item.target, this.jetpackBlend);
+    }
   }
 
   /**
@@ -698,6 +744,7 @@ export class Player {
       this.mixer.update(dt);
       this.applyPedal(dt);
     }
+    this.applyJetpackPose(dt);
     if (!this.animated) this.proceduralPose(speed);
   }
 

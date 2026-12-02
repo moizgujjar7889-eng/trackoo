@@ -39,10 +39,11 @@ interface Ambient {
 }
 
 interface Coin {
-  mesh: THREE.Mesh;
+  slot: number;
   x: number;
   y: number;
   z: number;
+  rotation: number;
 }
 
 const TRAIN_TEX_M = 11.2; // metres of train covered by one copy of the side texture
@@ -53,7 +54,10 @@ export class Spawner {
   onHorn: () => void = () => {};
   private ambT = [2, 5];
   coins: Coin[] = [];
-  private pool: THREE.Mesh[] = [];
+  private coinInstances: THREE.InstancedMesh;
+  private coinDummy = new THREE.Object3D();
+  private coinCapacity = 2048;
+  private patternIndex = 0;
   private cursor = 45;
   private safeLane = 1;
   private trainGeos = new Map<number, THREE.BufferGeometry>();
@@ -107,6 +111,12 @@ export class Spawner {
       new THREE.MeshBasicMaterial({ map: a.coin }),
       new THREE.MeshBasicMaterial({ map: a.coin }),
     ];
+    this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMats, this.coinCapacity);
+    this.coinInstances.name = 'TrackooCoinInstances';
+    this.coinInstances.count = 0;
+    this.coinInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.coinInstances.frustumCulled = false;
+    this.scene.add(this.coinInstances);
   }
 
   /** Build one of everything off-screen so shaders/geometry upload before the run starts. */
@@ -123,7 +133,9 @@ export class Spawner {
 
   reset() {
     for (const o of this.obstacles) this.scene.remove(o.obj);
-    for (const c of this.coins) this.freeCoin(c);
+    this.coins.length = 0;
+    this.coinInstances.count = 0;
+    this.patternIndex = 0;
     for (const m of this.ambient) this.scene.remove(m.obj);
     this.ambient = [];
     this.ambT = [2, 5];
@@ -170,14 +182,11 @@ export class Spawner {
         const k = Math.min(1, dt * 10);
         c.x += (this.mx - c.x) * k;
         c.y += (this.my - c.y) * k;
-        c.mesh.position.x = c.x;
-        c.mesh.position.y = c.y;
       }
-      c.mesh.position.z = c.z;
-      c.mesh.rotation.y += dt * 4;
+      c.rotation += dt * 4;
+      this.writeCoin(c);
       if (c.z > 12) {
         this.freeCoin(c);
-        this.coins.splice(i, 1);
       }
     }
     if (dist >= this.nextPower) {
@@ -213,7 +222,8 @@ export class Spawner {
 
   /** a coin high up in the sky (used while the jetpack is on) */
   addSkyCoin(x: number, y: number) {
-    this.addCoin(x, y, -C.SPAWN_DIST * 0.55);
+    // A full jetpack pickup line: eight coins, evenly spaced along the flight path.
+    this.coinLine(x, y, 8, 2.2, -C.SPAWN_DIST * 0.55);
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
@@ -278,7 +288,6 @@ export class Spawner {
       const c = this.coins[i];
       if (Math.abs(c.z) < 0.9 && Math.abs(c.x - px) < 0.9 && Math.abs(c.y - cy) < 1.1) {
         this.freeCoin(c);
-        this.coins.splice(i, 1);
         n++;
       }
     }
@@ -353,11 +362,50 @@ export class Spawner {
       if (this.rows.length > 8) this.rows.shift();
     }
 
+    this.spawnCoinFormation(z0, lanes);
+
     const gap = Math.max(14, speed * (0.9 - 0.25 * diff));
     this.cursor = dist + rowLen + gap;
   }
 
   /** A rushing train may only spawn if it can never catch an obstacle ahead of it in the same lane */
+  /** Rotating coin formations keep every generated row rewarding without adding individual draw calls. */
+  private spawnCoinFormation(z0: number, lanes: number[]) {
+    const pattern = this.patternIndex++ % 4;
+    if (pattern === 0) {
+      // Eight-coin straight lines in all three lanes.
+      for (const lane of [0, 1, 2]) this.coinLine(C.LANES[lane], 0.95, 8, 2.15, z0 - 4);
+    } else if (pattern === 1) {
+      // Curving path that snakes across all lanes; 12 coins minimum.
+      const n = 12;
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        const lanePos = 1 + Math.sin(t * Math.PI * 2) * 0.88;
+        const laneFloat = THREE.MathUtils.clamp(lanePos, 0, 2);
+        const lo = Math.floor(laneFloat);
+        const hi = Math.min(2, lo + 1);
+        const x = THREE.MathUtils.lerp(C.LANES[lo], C.LANES[hi], laneFloat - lo);
+        this.addCoin(x, 1.0 + 0.25 * Math.sin(t * Math.PI * 2), z0 - 2 - i * 1.65);
+      }
+    } else if (pattern === 2) {
+      // Nine-coin jump arc in a lane that changes each formation.
+      const lane = lanes[0];
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        this.addCoin(C.LANES[lane], 0.85 + 2.0 * Math.sin(Math.PI * t), z0 - 2 - i * 1.55);
+      }
+    } else {
+      // Three parallel airborne arcs: 8 coins per lane, useful for jumps and jetpack flight.
+      for (const lane of [0, 1, 2]) {
+        for (let i = 0; i < 8; i++) {
+          const t = i / 7;
+          this.addCoin(C.LANES[lane], 1.1 + 2.4 * Math.sin(Math.PI * t), z0 - 2 - i * 1.8);
+        }
+      }
+    }
+  }
+
   /** rows with a train barrier that are still around: which lanes were left free in them */
   private rows: { dist: number; free: number[]; len: number }[] = [];
   stopMoving() {
@@ -629,10 +677,10 @@ export class Spawner {
     const roof = g.userData.roof as number | undefined;
     const walk = !!roof && vz === 0; // parked trains with a flat roof can be run on
     this.obstacles.push({ kind: 'train', x, z, pz: z, len, hw, y0: 0.4, y1: walk && roof ? roof : 3.6, vz, walk, obj: g });
-    if (walk && roof && ramp) {
+    if (walk && roof) {
       const near = z + len / 2; // end of the train that faces the player
-      this.addRamp(x, near, roof);
-      this.coinLine(x, roof + 0.9, Math.max(4, Math.min(30, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // coins on the roof
+      if (ramp) this.addRamp(x, near, roof);
+      this.coinLine(x, roof + 0.9, Math.max(8, Math.min(30, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // at least eight coins on every walkable roof
     }
   }
 
@@ -878,24 +926,45 @@ export class Spawner {
   }
 
   private coinArc(x: number, zc: number) {
-    const n = 5;
+    const n = 9;
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
-      this.addCoin(x, 0.7 + 1.5 * Math.sin(Math.PI * t), zc + 3.2 - t * 6.4);
+      this.addCoin(x, 0.7 + 1.8 * Math.sin(Math.PI * t), zc + 3.2 - t * 6.4);
     }
   }
 
+  private writeCoin(c: Coin) {
+    this.coinDummy.position.set(c.x, c.y, c.z);
+    this.coinDummy.rotation.set(0, c.rotation, 0);
+    this.coinDummy.scale.setScalar(1);
+    this.coinDummy.updateMatrix();
+    this.coinInstances.setMatrixAt(c.slot, this.coinDummy.matrix);
+    this.coinInstances.instanceMatrix.needsUpdate = true;
+  }
+
   private addCoin(x: number, y: number, z: number) {
-    const mesh = this.pool.pop() ?? new THREE.Mesh(this.coinGeo, this.coinMats);
-    mesh.visible = true;
-    mesh.position.set(x, y, z);
-    mesh.rotation.set(0, Math.random() * 6, 0);
-    this.scene.add(mesh);
-    this.coins.push({ mesh, x, y, z });
+    if (this.coins.length >= this.coinCapacity) return;
+    const c: Coin = { slot: this.coins.length, x, y, z, rotation: Math.random() * Math.PI * 2 };
+    this.coins.push(c);
+    this.writeCoin(c);
+    this.coinInstances.count = this.coins.length;
   }
 
   private freeCoin(c: Coin) {
-    this.scene.remove(c.mesh);
-    this.pool.push(c.mesh);
+    const slot = c.slot;
+    const last = this.coins[this.coins.length - 1];
+    if (!last) return;
+    if (last !== c) {
+      last.slot = slot;
+      this.coins[slot] = last;
+      this.coinDummy.position.set(last.x, last.y, last.z);
+      this.coinDummy.rotation.set(0, last.rotation, 0);
+      this.coinDummy.scale.setScalar(1);
+      this.coinDummy.updateMatrix();
+      this.coinInstances.setMatrixAt(slot, this.coinDummy.matrix);
+    }
+    this.coins.pop();
+    this.coinInstances.count = this.coins.length;
+    this.coinInstances.instanceMatrix.needsUpdate = true;
   }
 }
