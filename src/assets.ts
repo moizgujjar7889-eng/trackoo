@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** A model re-centred so its origin is the middle of its footprint and its feet sit on y = 0. */
 export interface Prepped {
@@ -31,34 +32,37 @@ export interface Kit {
   parts: Record<string, THREE.Object3D>;
   houses: THREE.Object3D[];
 }
-export const PASS_STYLES = ['city', 'subway', 'bullet']; // 'double' has no colour (all white)
-export const LOCOS = ['locomotive-a', 'locomotive-b', 'locomotive-c', 'diesel-a'];
+export const PASS_STYLES: string[] = []; // passenger/electric kit trains are never spawned any more (only British + freight): not downloaded
+export const LOCOS = ['locomotive-a', 'locomotive-c', 'diesel-a', 'diesel-c'];
 export const CARS = ['box', 'container-red', 'container-green', 'container-blue', 'tank', 'coal'];
-const HOUSES = 'abcdefghijkl'.split('').map((c) => `building-type-${c}`);
-const KIT_TRAIN_PARTS = [...LOCOS.map((n) => `train-${n}`), ...CARS.map((n) => `train-carriage-${n}`)];
+const HOUSES = 'abdefhknqt'.split('').map((c) => `building-type-${c}`);
+const KIT_PARTS = [
+  ...PASS_STYLES.flatMap((k) => ['a', 'b', 'c'].map((x) => `train-electric-${k}-${x}`)),
+  ...LOCOS.map((n) => `train-${n}`),
+  ...CARS.map((n) => `train-carriage-${n}`),
+  ...HOUSES,
+];
 // Models added later come straight from the Kenney pack (1.8x smaller than the ones already in the game)
 const isSmallKit = (n: string) => /double|diesel-box|locomotive-passenger|tank-large/.test(n) || n === 'train-carriage-flatbed';
 // Extra single models (public/models/extra/)
 const EXTRA_BUILDINGS: [string, 'city'][] = [
-  ['city-big', 'city'],
   ['city-brown', 'city'],
   ['city-green', 'city'],
   ['city-red', 'city'],
-  ['kay-building', 'city'],
-  ['kenney-small', 'city'],
 ];
 
 // Kenney City Kit (Commercial + Industrial) buildings: public/models/commercial/ and public/models/industrial/
 const CITY_KIT_BUILDINGS: string[] = [
-  ...['a', 'b', 'd', 'g', 'i', 'k', 'm', 'skyscraper-a', 'skyscraper-c'].map((n) => `commercial/building-${n}`),
-  ...['a', 'c', 'e', 'g', 'k', 'o'].map((n) => `industrial/building-${n}`),
+  // A curated subset keeps the Karachi skyline varied without downloading the entire prop catalogue.
+  ...['a', 'c', 'e', 'skyscraper-a', 'skyscraper-c'].map((n) => `commercial/building-${n}`),
+  ...['a', 'd', 'g', 'j', 'm'].map((n) => `industrial/building-${n}`),
 ];
 
 /** Roadside street life (public/models/props.glb, 0.5 MB): parked cars, bus, van, bus stop, bench, hydrant, cone, dumpster, fence. */
 export interface PropTpl extends Prepped {
   vehicle: boolean;
 }
-function lite(root: THREE.Object3D) {
+export function lite(root: THREE.Object3D) {
   // cheap Lambert materials instead of PBR (faster on phones); colour + texture are kept
   const cache = new Map<THREE.Material, THREE.Material>();
   const conv = (mt: THREE.Material): THREE.Material => {
@@ -66,7 +70,7 @@ function lite(root: THREE.Object3D) {
     if (!c) {
       const s = mt as THREE.MeshStandardMaterial;
       c = new THREE.MeshLambertMaterial({
-        map: s.map ?? null,
+        map: s.map ?? s.emissiveMap ?? null,
         color: s.color ? s.color.clone() : new THREE.Color(0xffffff),
         transparent: s.transparent,
         opacity: s.opacity,
@@ -134,7 +138,7 @@ async function loadTrees(gl: GLTFLoader): Promise<Prepped[]> {
   }
   try {
     const tl = new THREE.TextureLoader();
-    const [bark, branch] = await Promise.all([tl.loadAsync('models/trees/bark.jpg'), tl.loadAsync('models/trees/branch.png')]);
+    const [bark, branch] = await Promise.all([tl.loadAsync('models/trees/bark.jpg'), tl.loadAsync('models/trees/branch.webp')]);
     bark.colorSpace = branch.colorSpace = THREE.SRGBColorSpace;
     const obj = await new OBJLoader().loadAsync('models/trees/fir.obj');
     obj.traverse((o) => {
@@ -157,12 +161,138 @@ async function loadTrees(gl: GLTFLoader): Promise<Prepped[]> {
 }
 
 /** Light Kenney models (1 mesh each, ~1000 triangles). Any single file that fails is simply skipped. */
+async function loadKit(gl: GLTFLoader): Promise<Kit | undefined> {
+  const parts: Record<string, THREE.Object3D> = {};
+  const brTask = Promise.all(
+    ['br-deltic', 'br-ic125', 'br-mk3', 'br-box'].map(async (n) => {
+      try {
+        parts[n] = (await gl.loadAsync(`models/trains/${n}.glb`)).scene;
+      } catch (e) {
+        console.warn('[Assets] train missing:', n, e);
+      }
+    }),
+  );
+  await Promise.all(
+    KIT_PARTS.map(async (n) => {
+      try {
+        const g = await gl.loadAsync(`models/kit/${n}.glb`);
+        if (isSmallKit(n)) {
+          const w = new THREE.Group();
+          g.scene.scale.setScalar(1.8);
+          w.add(g.scene);
+          parts[n] = w;
+        } else parts[n] = g.scene;
+      } catch (e) {
+        console.warn('[Assets] kit model missing:', n, e);
+      }
+    }),
+  );
+  const houses = HOUSES.map((n) => parts[n]).filter(Boolean);
+  if (!houses.length || !parts['train-locomotive-a']) {
+    console.warn('[Assets] kit models failed, using old models');
+    return undefined;
+  }
+  await brTask; // started above, in parallel with the kit
+  return { parts, houses };
+}
+
+async function loadBuildings(gl: GLTFLoader, kit?: Kit): Promise<BuildingTpl[]> {
+  const out: BuildingTpl[] = [];
+  for (const h of kit?.houses ?? []) out.push({ ...prep(h), kind: 'house' });
+  await Promise.all(
+    EXTRA_BUILDINGS.map(async ([n, kind]) => {
+      try {
+        const g = await gl.loadAsync(`models/extra/${n}.glb`);
+        g.scene.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) m.frustumCulled = true;
+        });
+        out.push({ ...prep(g.scene), kind });
+      } catch (e) {
+        console.warn('[Assets] building missing:', n, e);
+      }
+    }),
+  );
+  const cityResults = await Promise.allSettled(CITY_KIT_BUILDINGS.map((n) => gl.loadAsync(`models/${n}.glb`)));
+  cityResults.forEach((result, i) => {
+    if (result.status === 'fulfilled') out.push({ ...prep(result.value.scene), kind: 'city' });
+    else console.warn('[Assets] city kit building missing:', CITY_KIT_BUILDINGS[i], result.reason);
+  });
+  return out;
+}
+
+/** Power-up models (public/models/powerups/, all under 300 KB): each one is normalised (feet on y=0, centred) and scaled to real metres. */
+export type PowerKind = 'magnet' | 'jetpack' | 'hoverboard' | 'bike';
+export interface PowerupModels {
+  coin?: { geo: THREE.BufferGeometry; mats: THREE.Material[] };
+  models: Partial<Record<PowerKind, THREE.Group>>;
+}
+
+async function loadPowerups(gl: GLTFLoader): Promise<PowerupModels> {
+  const out: PowerupModels = { models: {} };
+  const load = async (file: string) => {
+    try {
+      return (await gl.loadAsync(`models/powerups/${file}.glb`)).scene;
+    } catch (e) {
+      console.warn('[Assets] power-up model missing:', file, e);
+      return undefined;
+    }
+  };
+  // [file, kind, axis, metres, yaw]: axis = which size is set to `metres` (z = length, y = height)
+  const specs: [string, PowerKind, 'y' | 'z', number, number][] = [
+    ['magnet', 'magnet', 'y', 0.95, 0],
+    ['jetpack', 'jetpack', 'y', 0.95, 0],
+    ['hoverboard', 'hoverboard', 'z', 1.7, Math.PI / 2], // the file is long along x: turn it to run along z
+    ['bike', 'bike', 'z', 1.9, 0],
+  ];
+  const [coin, ...rest] = await Promise.all([load('coin'), ...specs.map((s) => load(s[0]))]);
+  rest.forEach((node, i) => {
+    if (!node) return;
+    const [, kind, axis, metres, yaw] = specs[i];
+    lite(node);
+    const p0 = prep(node, 1, yaw);
+    const k = metres / Math.max(1e-6, axis === 'y' ? p0.h : p0.d);
+    out.models[kind] = prep(node, k, yaw).obj;
+  });
+  if (coin) {
+    try {
+      // merge the coin's parts into ONE geometry (one draw call per coin); thin axis is x, so turn it to face the camera (+z)
+      const parts: THREE.BufferGeometry[] = [];
+      const mats: THREE.Material[] = [];
+      coin.updateMatrixWorld(true);
+      coin.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const g = m.geometry.clone();
+        g.applyMatrix4(m.matrixWorld);
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        parts.push(g);
+        const s = m.material as THREE.MeshStandardMaterial;
+        mats.push(new THREE.MeshLambertMaterial({ color: s.color ? s.color.clone() : 0xffc61a, emissive: 0x5a3a00, map: s.map ?? null }));
+      });
+      const geo = parts.length === 1 ? parts[0] : mergeGeometries(parts, true);
+      if (geo) {
+        geo.rotateY(Math.PI / 2);
+        geo.computeBoundingBox();
+        const bb = geo.boundingBox!;
+        const size = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+        geo.scale(0.8 / size, 0.8 / size, 0.8 / size);
+        geo.translate(0, 0, 0);
+        out.coin = { geo, mats };
+      }
+    } catch (e) {
+      console.warn('[Assets] coin model failed, using the simple coin', e);
+    }
+  }
+  return out;
+}
+
 export interface Assets {
+  powerups: PowerupModels;
   kit?: Kit;
   buildings: BuildingTpl[];
   trees: Prepped[];
   props: PropTpl[];
-  powerups: Record<string, THREE.Object3D>; // coin, magnet, jetpack, bike, hoverboard
   sideGreen: THREE.Texture;
   sideRed: THREE.Texture;
   front: THREE.Texture;
@@ -174,16 +304,20 @@ export interface Assets {
   boy: THREE.Texture;
   coin: THREE.Texture;
   stripe: THREE.Texture;
-  trainModel?: THREE.Group; // old fallback models (no longer shipped)
-  buildingModel?: THREE.Group;
+  trainModel?: THREE.Group; // one train carriage (public/tex/train.glb)
+  buildingModel?: THREE.Group; // roadside building (public/tex/building.glb)
 }
 
-// only what the first screen needs; everything else loads in the background
 const FILES: Record<string, string> = {
+  sideGreen: 'tex/train_green_side.jpg',
+  sideRed: 'tex/train_red_side.jpg',
+  front: 'tex/train_front.webp',
   container: 'tex/container.jpg',
+  building: 'tex/building.jpg',
   gravel: 'tex/gravel.jpg',
   sleeper: 'tex/sleeper.jpg',
   sign: 'tex/sign_karachi.webp',
+  boy: 'models/boy/boy_tex.jpg',
 };
 
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -252,155 +386,67 @@ function makeStripe() {
   });
 }
 
-
-const isSmall = (n: string) => isSmallKit(n);
-
-async function addKitParts(gl: GLTFLoader, kit: Kit, names: string[]) {
-  await Promise.all(
-    names.map(async (n) => {
-      try {
-        const g = await gl.loadAsync(`models/kit/${n}.glb`);
-        if (isSmall(n)) {
-          const w = new THREE.Group();
-          g.scene.scale.setScalar(1.8);
-          w.add(g.scene);
-          kit.parts[n] = w;
-        } else kit.parts[n] = g.scene;
-      } catch (e) {
-        console.warn('[Assets] kit model missing:', n, e);
-      }
-    }),
-  );
-}
-
-async function addHouses(gl: GLTFLoader, kit: Kit, out: BuildingTpl[], names: string[]) {
-  await addKitParts(gl, kit, names);
-  for (const n of names) {
-    const h = kit.parts[n];
-    if (!h) continue;
-    kit.houses.push(h);
-    out.push({ ...prep(h), kind: 'house' });
-  }
-}
-
-async function addBritish(gl: GLTFLoader, kit: Kit) {
-  // British Rail trains (made light: ~6000-8000 triangles each, vertex colours, no textures)
-  await Promise.all(
-    ['br-deltic', 'br-ic125', 'br-mk3', 'br-box'].map(async (n) => {
-      try {
-        kit.parts[n] = (await gl.loadAsync(`models/trains/${n}.glb`)).scene;
-      } catch (e) {
-        console.warn('[Assets] train missing:', n, e);
-      }
-    }),
-  );
-}
-
-async function addPowerups(gl: GLTFLoader, a: Assets) {
-  await Promise.all(
-    ['coin', 'magnet', 'jetpack', 'bike', 'hoverboard'].map(async (n) => {
-      try {
-        const g = await gl.loadAsync(`models/powerups/pu-${n}.glb`);
-        a.powerups[n] = g.scene;
-      } catch (e) {
-        console.warn('[Assets] power-up missing:', n, e);
-      }
-    }),
-  );
-}
-
-async function addExtraBuildings(gl: GLTFLoader, out: BuildingTpl[]) {
-  await Promise.all(
-    EXTRA_BUILDINGS.map(async ([n, kind]) => {
-      try {
-        const g = await gl.loadAsync(`models/extra/${n}.glb`);
-        out.push({ ...prep(g.scene), kind });
-      } catch (e) {
-        console.warn('[Assets] building missing:', n, e);
-      }
-    }),
-  );
-}
-
-async function addCityKit(gl: GLTFLoader, out: BuildingTpl[]) {
-  await Promise.all(
-    CITY_KIT_BUILDINGS.map(async (n) => {
-      try {
-        const g = await gl.loadAsync(`models/${n}.glb`);
-        out.push({ ...prep(g.scene), kind: 'city' });
-      } catch (e) {
-        console.warn('[Assets] city kit building missing:', n, e);
-      }
-    }),
-  );
-}
-
-/**
- * Stage 1 (the menu waits for this, ~2 MB): the few textures and 6 houses.
- * Stage 2 (loadRest, PLAY waits for it): trains, power-ups, the other houses.
- * Stage 3 (loadLater, background while you play): trees, street props, more buildings.
- */
 export async function loadAssets(onProgress: (p: number) => void): Promise<Assets> {
+  // Everything downloads IN PARALLEL (textures, kit + buildings, trees, props, power-ups): the slowest group decides the loading time.
   const loader = new THREE.TextureLoader();
+  const gl = new GLTFLoader();
   const keys = Object.keys(FILES);
-  let done = 0;
   const loaded: Record<string, THREE.Texture> = {};
-  const placeholder = () =>
-    canvasTex(8, 8, (c) => {
-      c.fillStyle = '#8a8a8a';
-      c.fillRect(0, 0, 8, 8);
-    });
-  await Promise.all(
+  const WEIGHT = { tex: 0.15, kit: 0.45, trees: 0.12, props: 0.12, power: 0.16 };
+  let prog = 0;
+  const tick = (w: number) => onProgress(Math.min(0.99, (prog += w)));
+
+  const texTask = Promise.all(
     keys.map(async (k) => {
       let t: THREE.Texture;
       try {
         t = await loader.loadAsync(FILES[k]);
       } catch (err) {
         console.warn('[Assets] texture failed, using placeholder:', FILES[k], err);
-        t = placeholder();
+        t = canvasTex(8, 8, (c) => {
+          c.fillStyle = '#8a8a8a';
+          c.fillRect(0, 0, 8, 8);
+        });
       }
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;
       loaded[k] = t;
-      done++;
-      onProgress((done / keys.length) * 0.5);
+      tick(WEIGHT.tex / keys.length);
     }),
   );
-  const gl = new GLTFLoader();
-  const kit: Kit = { parts: {}, houses: [] };
-  const buildings: BuildingTpl[] = [];
-  await addHouses(gl, kit, buildings, HOUSES.slice(0, 6));
-  onProgress(0.75);
+  const kitTask = (async () => {
+    const k = await loadKit(gl);
+    tick(WEIGHT.kit * 0.5);
+    const b = await loadBuildings(gl, k);
+    tick(WEIGHT.kit * 0.5);
+    return { kit: k, buildings: b };
+  })();
+  const treesTask = loadTrees(gl).then((v) => (tick(WEIGHT.trees), v));
+  const propsTask = loadProps(gl).then((v) => (tick(WEIGHT.props), v));
+  const powerTask = loadPowerups(gl).then((v) => (tick(WEIGHT.power), v));
+  const [, { kit, buildings }, trees, props, powerups] = await Promise.all([texTask, kitTask, treesTask, propsTask, powerTask]);
+  onProgress(1);
+  // (old fallback models tex/train.glb and tex/building.glb were deleted: the Kenney/British kit is always used)
+  const trainModel = undefined as THREE.Group | undefined;
+  const buildingModel = undefined as THREE.Group | undefined;
   return {
+    powerups,
     kit,
     buildings,
-    trees: [],
-    props: [],
-    powerups: {},
-    // only the old fallback box trains use these: plain grey placeholders are enough
-    sideGreen: placeholder(),
-    sideRed: placeholder(),
-    front: placeholder(),
-    building: placeholder(),
-    boy: placeholder(),
+    trees,
+    props,
+    trainModel,
+    buildingModel,
+    sideGreen: loaded.sideGreen,
+    sideRed: loaded.sideRed,
+    front: loaded.front,
     container: loaded.container,
+    building: loaded.building,
     gravel: loaded.gravel,
     sleeper: loaded.sleeper,
     sign: loaded.sign,
+    boy: loaded.boy,
     coin: makeCoin(),
     stripe: makeStripe(),
   };
-}
-
-export async function loadRest(a: Assets): Promise<void> {
-  const gl = new GLTFLoader();
-  await Promise.all([addKitParts(gl, a.kit!, KIT_TRAIN_PARTS), addBritish(gl, a.kit!), addPowerups(gl, a), addHouses(gl, a.kit!, a.buildings, HOUSES.slice(6))]);
-}
-
-export async function loadLater(a: Assets): Promise<void> {
-  const gl = new GLTFLoader();
-  a.props.push(...(await loadProps(gl)));
-  a.trees.push(...(await loadTrees(gl)));
-  await addExtraBuildings(gl, a.buildings);
-  await addCityKit(gl, a.buildings);
 }

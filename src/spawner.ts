@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { C } from './config';
-import type { Assets, Kit } from './assets';
+import type { Assets, Kit, PowerKind } from './assets';
 import { PASS_STYLES, LOCOS, CARS } from './assets';
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
-export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike';
 export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
@@ -33,8 +32,16 @@ interface Ambient {
   side: number;
 }
 
+interface Pickup {
+  kind: PowerKind;
+  obj: THREE.Object3D;
+  x: number;
+  y: number;
+  z: number;
+}
+
 interface Coin {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   x: number;
   y: number;
   z: number;
@@ -48,7 +55,18 @@ export class Spawner {
   onHorn: () => void = () => {};
   private ambT = [2, 5];
   coins: Coin[] = [];
-  private pool: THREE.Mesh[] = [];
+  private pool: THREE.Object3D[] = [];
+  pickups: Pickup[] = [];
+  /** jetpack flight: coin lines also appear high in the air */
+  skyMode = false;
+  private rowsSincePickup = 0;
+  private rowsSinceSpecial = 0;
+  private unitBox = new THREE.BoxGeometry(1, 1, 1);
+  private bridgeMat = new THREE.MeshLambertMaterial({ color: 0x9a4a38 });
+  private railMat = new THREE.MeshLambertMaterial({ color: 0xe8e2d0 });
+  private postMat = new THREE.MeshLambertMaterial({ color: 0x4a4a52 });
+  private models: Assets['powerups']['models'] = {};
+  private nextKind = 0;
   private cursor = 45;
   private safeLane = 1;
   private trainGeos = new Map<number, THREE.BufferGeometry>();
@@ -75,7 +93,7 @@ export class Spawner {
   private underGeo = new THREE.BoxGeometry(2.2, 0.5, 1);
   private bogieGeo = new THREE.BoxGeometry(2.1, 0.45, 2.6);
   private frontGeo = new THREE.PlaneGeometry(2.6, 3.0);
-  private coinGeo: THREE.CylinderGeometry;
+  private coinGeo: THREE.BufferGeometry;
   private coinMats: THREE.Material[];
 
   private carVariant: THREE.Group[] = [];
@@ -84,9 +102,7 @@ export class Spawner {
   private zl = new Map<string, number>();
   private xl = new Map<string, number>();
 
-  private a: Assets;
   constructor(private scene: THREE.Scene, a: Assets) {
-    this.a = a;
     this.baseCar = a.trainModel;
     this.kit = a.kit;
     a.sideGreen.wrapS = a.sideRed.wrapS = THREE.RepeatWrapping;
@@ -102,6 +118,12 @@ export class Spawner {
       new THREE.MeshBasicMaterial({ map: a.coin }),
       new THREE.MeshBasicMaterial({ map: a.coin }),
     ];
+    this.models = a.powerups?.models ?? {};
+    if (a.powerups?.coin) {
+      // the supplied dollar-coin model (362 triangles, merged into one mesh)
+      this.coinGeo = a.powerups.coin.geo;
+      this.coinMats = a.powerups.coin.mats;
+    }
   }
 
   /** Build one of everything off-screen so shaders/geometry upload before the run starts. */
@@ -119,13 +141,14 @@ export class Spawner {
   reset() {
     for (const o of this.obstacles) this.scene.remove(o.obj);
     for (const c of this.coins) this.freeCoin(c);
+    for (const p of this.pickups) this.scene.remove(p.obj);
+    this.pickups = [];
+    this.skyMode = false;
+    this.rowsSincePickup = 0;
+    this.rowsSinceSpecial = 0;
     for (const m of this.ambient) this.scene.remove(m.obj);
     this.ambient = [];
     this.ambT = [2, 5];
-    for (const p of this.powerItems) this.scene.remove(p.obj);
-    this.powerItems = [];
-    this.nextPower = 300 + Math.random() * 150;
-    this.magnetOn = false;
     this.obstacles = [];
     this.coins = [];
     this.cursor = 45;
@@ -153,14 +176,6 @@ export class Spawner {
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
       c.z += dz;
-      if (this.magnetOn && c.z > -26 && c.z < 3) {
-        // magnet: coins fly to the runner
-        const k = Math.min(1, dt * 10);
-        c.x += (this.mx - c.x) * k;
-        c.y += (this.my - c.y) * k;
-        c.mesh.position.x = c.x;
-        c.mesh.position.y = c.y;
-      }
       c.mesh.position.z = c.z;
       c.mesh.rotation.y += dt * 4;
       if (c.z > 12) {
@@ -168,77 +183,116 @@ export class Spawner {
         this.coins.splice(i, 1);
       }
     }
-    if (dist >= this.nextPower) {
-      this.spawnPower();
-      this.nextPower = dist + 420 + Math.random() * 380;
-    }
-    for (let i = this.powerItems.length - 1; i >= 0; i--) {
-      const p = this.powerItems[i];
-      p.pz = p.z;
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
       p.z += dz;
-      p.obj.position.z = p.z;
-      p.obj.position.y = 1.35 + Math.sin((p.z + this.nextPower) * 0.35) * 0.12;
-      p.obj.rotation.y += dt * 2.4;
+      p.obj.position.set(p.x, p.y + Math.sin(performance.now() / 280 + i) * 0.12, p.z);
+      p.obj.rotation.y += dt * 2.2;
       if (p.z > 12) {
         this.scene.remove(p.obj);
-        this.powerItems.splice(i, 1);
+        this.pickups.splice(i, 1);
       }
     }
   }
 
-  // ------------------------------------------------------------ power-ups
-  private powerItems: { type: PowerType; x: number; z: number; pz: number; obj: THREE.Group }[] = [];
-  private nextPower = 330;
-  private magnetOn = false;
-  private mx = 0;
-  private my = 1;
-
-  setMagnet(on: boolean, px: number, py: number) {
-    this.magnetOn = on;
-    this.mx = px;
-    this.my = py;
+  /**
+   * Roof run: 2-3 parked British trains one behind the other in ONE lane, with a short gap between them.
+   * Ramp -> run on the first roof -> JUMP over the gap (a coin arc shows where) -> run on the next roof ...
+   * Returns the length of the row (0 = could not be built).
+   */
+  private spawnRoofRun(lane: number, z0: number): number {
+    const x = C.LANES[lane];
+    const count = Math.random() < 0.5 ? 2 : 3;
+    const len = 22;
+    let zc = z0; // far edge of what is built so far (more negative = further away)
+    for (let i = 0; i < count; i++) {
+      const before = this.obstacles.length;
+      this.addTrain(x, zc - len / 2, len, 'br', 0, i === 0); // the first one gets the ramp + roof coins
+      const train = this.obstacles[before];
+      const roof = train.y1;
+      if (i > 0 && train.walk) this.coinLine(x, roof + 0.9, 8, 2.2, zc - 2);
+      zc -= len;
+      if (i < count - 1) {
+        const gap = 5 + Math.random() * 1.5;
+        for (let k = 0; k < 5; k++) {
+          const t = k / 4; // coin arc over the gap: tells the player when to jump
+          this.addCoin(x, roof + 0.9 + 1.5 * Math.sin(Math.PI * t), zc + 2 - t * (gap + 4));
+        }
+        zc -= gap;
+      }
+    }
+    return z0 - zc;
   }
 
-  /** a coin high up in the sky (used while the jetpack is on) */
-  addSkyCoin(x: number, y: number) {
-    this.addCoin(x, y, -C.SPAWN_DIST * 0.55);
+  /** A footbridge you can climb (long ramp), run over and jump off. Under it the lane stays free. */
+  private spawnBridge(lane: number, z0: number): number {
+    const x = C.LANES[lane];
+    const len = 30;
+    const deckY = 4.2;
+    const w = 2.4;
+    const g = new THREE.Group();
+    const box = (bw: number, bh: number, bd: number, mat: THREE.Material, px: number, py: number, pz: number) => {
+      const m = new THREE.Mesh(this.unitBox, mat); // one shared unit cube, scaled (no GPU memory per bridge)
+      m.scale.set(bw, bh, bd);
+      m.position.set(px, py, pz);
+      g.add(m);
+    };
+    box(w, 0.35, len, this.bridgeMat, 0, deckY - 0.175, 0); // deck
+    for (const sx of [-1, 1]) {
+      box(0.1, 0.9, len, this.railMat, sx * (w / 2 - 0.05), deckY + 0.45, 0); // railings
+      for (const sz of [-1, 0, 1]) box(0.32, deckY - 0.35, 0.32, this.postMat, sx * (w / 2 - 0.16), (deckY - 0.35) / 2, sz * (len / 2 - 0.5)); // legs
+    }
+    this.place(g, x, z0 - len / 2);
+    this.obstacles.push({ kind: 'train', x, z: z0 - len / 2, pz: z0 - len / 2, len, hw: w / 2, vz: 0, y0: 3.9, y1: deckY, walk: true, obj: g });
+    this.addRamp(x, z0, deckY, 12);
+    this.coinLine(x, deckY + 0.9, 10, 2.2, z0 - 3);
+    return len;
   }
 
-  private makePowerObj(type: PowerType): THREE.Group | null {
-    const src = this.a.powerups[type];
-    if (!src) return null;
-    const m = src.clone(true);
-    const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
-    m.scale.multiplyScalar(1.3 / Math.max(size.x, size.y, size.z, 1e-3));
-    const b = new THREE.Box3().setFromObject(m);
-    m.position.set(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2);
-    const w = new THREE.Group();
-    w.add(m);
-    return w;
+  /** magnet: pull coins that are close to the runner towards him (they are collected by collect()) */
+  attract(px: number, py: number, h: number, dt: number, radius: number) {
+    const cy = py + h * 0.5;
+    const k = 1 - Math.exp(-dt * 9);
+    for (const c of this.coins) {
+      const dx = px - c.x;
+      const dy = cy - c.y;
+      const dz = -c.z;
+      if (dx * dx + dy * dy + dz * dz > radius * radius) continue;
+      c.x += dx * k;
+      c.y += dy * k;
+      c.z += dz * k;
+      c.mesh.position.set(c.x, c.y, c.z);
+    }
   }
 
-  private spawnPower() {
-    const bag: PowerType[] = ['magnet', 'magnet', 'hoverboard', 'hoverboard', 'jetpack', 'bike', 'bike'];
-    const type = bag[Math.floor(Math.random() * bag.length)];
-    const obj = this.makePowerObj(type);
-    if (!obj) return;
-    const x = C.LANES[this.safeLane];
-    const z = -C.SPAWN_DIST + 6; // in front of the row that was just spawned, in its free lane
-    obj.position.set(x, 1.35, z);
-    this.scene.add(obj);
-    this.powerItems.push({ type, x, z, pz: z, obj });
-  }
-
-  collectPower(px: number, py: number): PowerType | null {
-    for (let i = this.powerItems.length - 1; i >= 0; i--) {
-      const p = this.powerItems[i];
-      if (Math.abs(p.x - px) < 1.1 && p.pz <= 1.0 && p.z >= -1.0 && py < 3.5) {
+  /** touch a power-up pickup: returns its kind (and removes it) */
+  collectPickup(px: number, py: number, h: number): PowerKind | null {
+    const cy = py + h * 0.5;
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      if (Math.abs(p.z) < 1.1 && Math.abs(p.x - px) < 1.0 && Math.abs(p.y - cy) < 1.5) {
         this.scene.remove(p.obj);
-        this.powerItems.splice(i, 1);
-        return p.type;
+        this.pickups.splice(i, 1);
+        return p.kind;
       }
     }
     return null;
+  }
+
+  private maybePickup(dist: number, lane: number, z0: number) {
+    this.rowsSincePickup++;
+    if (dist < 150 || this.rowsSincePickup < 8 || Math.random() > 0.45) return;
+    const kinds = (['magnet', 'jetpack', 'hoverboard', 'bike'] as PowerKind[]).filter((k) => this.models[k]);
+    if (!kinds.length) return;
+    const kind = kinds[this.nextKind++ % kinds.length]; // rotate: every power-up shows up in turn
+    const tpl = this.models[kind]!;
+    const obj = tpl.clone(true);
+    obj.scale.multiplyScalar(kind === 'hoverboard' || kind === 'bike' ? 0.85 : 1);
+    const p: Pickup = { kind, obj, x: C.LANES[lane], y: 1.5, z: z0 - 3 };
+    obj.position.set(p.x, p.y, p.z);
+    this.scene.add(obj);
+    this.pickups.push(p);
+    this.rowsSincePickup = 0;
   }
 
   /** First obstacle that overlaps the player's box (or null). The obstacle's whole path since last frame is tested. */
@@ -282,10 +336,30 @@ export class Spawner {
     const z0 = -C.SPAWN_DIST;
     const lanes = this.shuffle([0, 1, 2]);
     let rowLen = 4;
+    let pickLane = lanes[2];
+
+    // special rows: a roof run (jump from train roof to train roof) or a walkable footbridge
+    this.rowsSinceSpecial++;
+    if (!early && dist > 90 && this.rowsSinceSpecial >= 5 && Math.random() < 0.3) {
+      const lane = lanes[0];
+      const len = this.has('br-deltic') && Math.random() < 0.6 ? this.spawnRoofRun(lane, z0) : this.spawnBridge(lane, z0);
+      if (len > 0) {
+        const others = [0, 1, 2].filter((l) => l !== lane);
+        this.rowsSinceSpecial = 0;
+        this.safeLane = lane; // after the roofs the ground of this lane is empty again
+        this.rows.push({ dist, free: others, len });
+        if (this.rows.length > 8) this.rows.shift();
+        this.maybePickup(dist, others[0], z0);
+        if (this.skyMode) this.coinLine(C.LANES[others[1]], 6.0, 8, 2.2, z0);
+        this.cursor = dist + len + Math.max(14, speed * (0.9 - 0.25 * Math.min(1, dist / 2500)));
+        return;
+      }
+    }
 
     if (early ? r < 0.5 : r < 0.16) {
       // plain coin line
       const l = lanes[0];
+      pickLane = l;
       this.coinLine(C.LANES[l], 0.9, 8, 2.2, z0);
       rowLen = 8 * 2.2;
     } else if (early ? true : r < 0.3) {
@@ -337,10 +411,13 @@ export class Spawner {
       const coinLane = freeLanes.includes(free) ? free : freeLanes[0];
       this.coinLine(C.LANES[coinLane], 0.9, Math.max(6, Math.floor(rowLen / 2.2)), 2.2, z0);
       this.safeLane = coinLane;
+      pickLane = coinLane;
       this.rows.push({ dist, free: freeLanes, len: rowLen });
       if (this.rows.length > 8) this.rows.shift();
     }
 
+    if (this.skyMode) this.coinLine(C.LANES[lanes[0]], 6.0, 8, 2.2, z0);
+    this.maybePickup(dist, pickLane, z0);
     const gap = Math.max(14, speed * (0.9 - 0.25 * diff));
     this.cursor = dist + rowLen + gap;
   }
@@ -485,7 +562,7 @@ export class Spawner {
   private lenFor(style: TrainStyle, moving: boolean) {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-    if (style === 'br' && this.has('br-deltic')) return moving ? pick([22, 44]) : pick([66, 88, 110]); // long parked trains: a long roof to run on
+    if (style === 'br' && this.has('br-deltic')) return pick([22, 44]);
     if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
     if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
     return moving ? pick([10, 12, 14]) : pick([12, 16, 20]);
@@ -617,7 +694,7 @@ export class Spawner {
     if (walk && roof && ramp) {
       const near = z + len / 2; // end of the train that faces the player
       this.addRamp(x, near, roof);
-      this.coinLine(x, roof + 0.9, Math.max(4, Math.min(30, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // coins on the roof
+      this.coinLine(x, roof + 0.9, Math.max(4, Math.min(10, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // coins on the roof
     }
   }
 
@@ -684,66 +761,21 @@ export class Spawner {
   private rampGeos = new Map<string, THREE.BufferGeometry>();
   private rampMat = new THREE.MeshLambertMaterial({ color: 0xb07a45, side: THREE.DoubleSide });
 
-  private rampMats?: THREE.Material[];
-  private makeRampMats(): THREE.Material[] {
-    // dark deck with glowing chevrons pointing up the slope and neon edges
-    const cv = document.createElement('canvas');
-    cv.width = 256;
-    cv.height = 256;
-    const g = cv.getContext('2d')!;
-    g.fillStyle = '#1b2431';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#243044';
-    for (let y = 0; y < 256; y += 16) g.fillRect(24, y, 208, 2);
-    const chevron = (y: number, col: string) => {
-      g.shadowColor = col;
-      g.shadowBlur = 14;
-      g.fillStyle = col;
-      g.beginPath();
-      g.moveTo(34, y + 70);
-      g.lineTo(128, y);
-      g.lineTo(222, y + 70);
-      g.lineTo(222, y + 100);
-      g.lineTo(128, y + 30);
-      g.lineTo(34, y + 100);
-      g.closePath();
-      g.fill();
-    };
-    chevron(10, '#25e1ff');
-    chevron(138, '#ffd23f');
-    g.shadowBlur = 0;
-    g.fillStyle = '#25e1ff';
-    g.fillRect(0, 0, 10, 256);
-    g.fillRect(246, 0, 10, 256);
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    return [new THREE.MeshBasicMaterial({ map: t }), new THREE.MeshLambertMaterial({ color: 0x2a3646, side: THREE.DoubleSide })];
-  }
-
   /** A wooden ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
-  private addRamp(x: number, near: number, roof: number) {
-    const L = RAMP_L;
-    const key = roof.toFixed(2);
+  private addRamp(x: number, near: number, roof: number, L = RAMP_L) {
+    const key = `${roof.toFixed(2)}_${L}`;
     let geo = this.rampGeos.get(key);
     if (!geo) {
       const w = 1.15;
       const A = [-w, 0, L / 2], B = [w, 0, L / 2], Cc = [-w, roof, -L / 2], D = [w, roof, -L / 2], E = [-w, 0, -L / 2], F = [w, 0, -L / 2];
       const tri = (a: number[], b: number[], c: number[]) => [...a, ...b, ...c];
       const pos = [...tri(A, B, D), ...tri(A, D, Cc), ...tri(A, Cc, E), ...tri(B, F, D), ...tri(Cc, D, F), ...tri(Cc, F, E)];
-      const vL = Math.sqrt(L * L + roof * roof) / 2.4; // one chevron pair per ~2.4 m of slope
-      const uv = [0, 0, 1, 0, 1, vL, 0, 0, 1, vL, 0, vL, ...new Array(24).fill(0)];
       geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.addGroup(0, 6, 0); // top surface: wood planks
-      geo.addGroup(6, 12, 1); // sides: steel
       geo.computeVertexNormals();
       this.rampGeos.set(key, geo);
     }
-    if (!this.rampMats) this.rampMats = this.makeRampMats();
-    const g = new THREE.Mesh(geo, this.rampMats);
+    const g = new THREE.Mesh(geo, this.rampMat);
     const z = near + L / 2;
     this.place(g, x, z);
     this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });
