@@ -10,6 +10,7 @@ class AudioManager {
   private buffers = new Map<Sfx, AudioBuffer>();
   private decoding = false;
   muted = false;
+  musicEnabled = true;
 
   constructor() {
     // download the tiny files right away: no audio context is needed for that
@@ -110,9 +111,10 @@ class AudioManager {
   start() {
     this.play('start', 0.8);
   }
-  // there is no background music any more: the start jingle plays instead
+  // This project currently has a start jingle, not a continuous background-music track.
+  setMusicEnabled(enabled: boolean) { this.musicEnabled = enabled; }
   startMusic() {
-    this.start();
+    if (this.musicEnabled) this.start();
   }
   stopMusic() {}
 }

@@ -6,7 +6,7 @@ import { Spawner } from './spawner';
 import type { Obstacle, PowerType } from './spawner';
 import { Player, CHARACTERS } from './player';
 import { audio } from './audio';
-import { loadSave, writeSave } from './save';
+import { loadSave, writeSave, type RideId, type GraphicsQuality } from './save';
 
 type State = 'menu' | 'run' | 'dead';
 
@@ -79,6 +79,7 @@ export class Game {
     this.world = new World(assets);
     this.scene.add(this.world.root);
     this.spawner = new Spawner(this.scene, assets);
+    this.spawner.setEquippedRide(this.save.equippedRide);
     this.spawner.onHorn = () => audio.horn();
     this.player = new Player(assets);
     this.player.addTo(this.scene);
@@ -95,6 +96,9 @@ export class Game {
       this.resize();
       this.clock.start();
     });
+    this.applyQuality(this.save.quality);
+    audio.setMuted(!this.save.soundEnabled);
+    audio.setMusicEnabled(this.save.musicEnabled);
     this.resize();
     this.bindInput();
     this.bindUi();
@@ -277,11 +281,24 @@ export class Game {
     $('charPrev').onclick = () => pick(-1);
     $('charNext').onclick = () => pick(1);
     const mute = $('muteBtn');
+    mute.textContent = this.save.soundEnabled ? '\u{1F50A}' : '\u{1F507}';
     mute.onclick = () => {
       audio.unlock();
-      audio.setMuted(!audio.muted);
-      mute.textContent = audio.muted ? '\u{1F507}' : '\u{1F50A}';
+      this.save.soundEnabled = !this.save.soundEnabled;
+      audio.setMuted(!this.save.soundEnabled);
+      mute.textContent = this.save.soundEnabled ? '\u{1F50A}' : '\u{1F507}';
+      const sound = document.getElementById('soundToggle') as HTMLInputElement | null;
+      if (sound) sound.checked = this.save.soundEnabled;
+      writeSave(this.save);
     };
+    this.bindMenuTabs();
+    this.bindShop();
+    const soundToggle = document.getElementById('soundToggle') as HTMLInputElement | null;
+    const musicToggle = document.getElementById('musicToggle') as HTMLInputElement | null;
+    const qualitySelect = document.getElementById('qualitySelect') as HTMLSelectElement | null;
+    if (soundToggle) { soundToggle.checked = this.save.soundEnabled; soundToggle.onchange = () => { this.save.soundEnabled = soundToggle.checked; audio.setMuted(!soundToggle.checked); $('muteBtn').textContent = soundToggle.checked ? '\u{1F50A}' : '\u{1F507}'; writeSave(this.save); }; }
+    if (musicToggle) { musicToggle.checked = this.save.musicEnabled; musicToggle.onchange = () => { this.save.musicEnabled = musicToggle.checked; audio.setMusicEnabled(musicToggle.checked); writeSave(this.save); }; }
+    if (qualitySelect) { qualitySelect.value = this.save.quality; qualitySelect.onchange = () => { this.save.quality = qualitySelect.value as GraphicsQuality; this.applyQuality(this.save.quality); writeSave(this.save); }; }
   }
 
   // -------------------------------------------------------------- state
@@ -317,6 +334,65 @@ export class Game {
   private refreshMenu() {
     $('menuBest').textContent = String(this.save.best);
     $('menuCoins').textContent = String(this.save.coins);
+    const tokens = document.getElementById('menuTokens'); if (tokens) tokens.textContent = String(this.save.tokens);
+    this.refreshShop();
+  }
+
+  private bindMenuTabs() {
+    document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => {
+      button.addEventListener('click', () => this.setMenuTab(button.dataset.menuTab || 'play'));
+    });
+  }
+
+  private setMenuTab(tab: string) {
+    document.querySelectorAll<HTMLElement>('[data-menu-panel]').forEach((panel) => panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab));
+    document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => button.classList.toggle('active', button.dataset.menuTab === tab));
+  }
+
+  private bindShop() {
+    const bind = (id: string, fn: () => void) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+    for (const ride of ['hoverboard', 'bike'] as RideId[]) {
+      bind(`buy-${ride}-coins`, () => this.buyRide(ride, 'coins'));
+      bind(`buy-${ride}-tokens`, () => this.buyRide(ride, 'tokens'));
+      bind(`equip-${ride}`, () => this.equipRide(ride));
+    }
+  }
+
+  private readonly ridePrices: Record<RideId, { coins: number; tokens: number }> = { hoverboard: { coins: 300, tokens: 3 }, bike: { coins: 500, tokens: 5 } };
+
+  private buyRide(ride: RideId, currency: 'coins' | 'tokens') {
+    if (this.save.ownedRides.includes(ride)) return;
+    const price = this.ridePrices[ride][currency];
+    if (this.save[currency] < price) return;
+    this.save[currency] -= price; this.save.ownedRides.push(ride);
+    writeSave(this.save); this.refreshMenu();
+  }
+
+  private equipRide(ride: RideId) {
+    if (!this.save.ownedRides.includes(ride)) return;
+    this.save.equippedRide = this.save.equippedRide === ride ? null : ride;
+    this.spawner.setEquippedRide(this.save.equippedRide);
+    writeSave(this.save); this.refreshMenu();
+  }
+
+  private refreshShop() {
+    const tokens = document.getElementById('shopTokens'); if (tokens) tokens.textContent = String(this.save.tokens);
+    const coins = document.getElementById('shopCoins'); if (coins) coins.textContent = String(this.save.coins);
+    for (const ride of ['hoverboard', 'bike'] as RideId[]) {
+      const owned = this.save.ownedRides.includes(ride);
+      const equipped = this.save.equippedRide === ride;
+      const status = document.getElementById(`${ride}-status`); if (status) status.textContent = equipped ? 'EQUIPPED' : owned ? 'OWNED' : 'LOCKED';
+      for (const currency of ['coins', 'tokens'] as const) { const btn = document.getElementById(`buy-${ride}-${currency}`) as HTMLButtonElement | null; if (btn) btn.disabled = owned || this.save[currency] < this.ridePrices[ride][currency]; }
+      const equip = document.getElementById(`equip-${ride}`) as HTMLButtonElement | null; if (equip) { equip.disabled = !owned; equip.textContent = equipped ? 'UNEQUIP' : 'EQUIP'; }
+    }
+  }
+
+  private applyQuality(quality: GraphicsQuality) {
+    const dpr = window.devicePixelRatio || 1;
+    const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
+    this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize();
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (fog) fog.far = quality === 'low' ? 125 : quality === 'medium' ? 155 : 175;
   }
 
   private startGame() {
@@ -469,11 +545,11 @@ export class Game {
   }
 
   // ------------------------------------------------------------ power-ups
-  private power: { type: PowerType; t: number; dur: number } | null = null;
+  private power: { type: Exclude<PowerType, 'token'>; t: number; dur: number } | null = null;
   private skyT = 0;
-  private static readonly POWER_TIME: Record<PowerType, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14 };
+  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14 };
 
-  private takePower(type: PowerType) {
+  private takePower(type: Exclude<PowerType, 'token'>) {
     audio.start();
     this.endPower(false);
     const dur = Game.POWER_TIME[type];
@@ -515,7 +591,9 @@ export class Game {
 
   private updatePower(dt: number) {
     const got = this.spawner.collectPower(this.player.x, this.player.y);
-    if (got) this.takePower(got);
+    if (got === 'token') {
+      this.save.tokens += 1; writeSave(this.save); this.refreshMenu(); audio.coin();
+    } else if (got) this.takePower(got);
     const p = this.power;
     if (!p) return;
     p.t -= dt;
@@ -545,7 +623,7 @@ export class Game {
       const cur = this.power;
       box.classList.toggle('hidden', !cur);
       if (cur) {
-        const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}' };
+            const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}' };
         $('powerIcon').textContent = icons[cur.type] ?? '';
         $('pfill').style.width = `${Math.max(0, Math.min(100, (cur.t / cur.dur) * 100))}%`;
       }

@@ -1,28 +1,49 @@
+export type RideId = 'hoverboard' | 'bike';
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
 export interface SaveData {
   best: number;
   coins: number;
   char?: string;
   charV?: number;
+  tokens: number;
+  ownedRides: RideId[];
+  equippedRide: RideId | null;
+  soundEnabled: boolean;
+  musicEnabled: boolean;
+  quality: GraphicsQuality;
 }
 const KEY = 'karachi-dash-3d-save';
+const DEFAULTS: SaveData = {
+  best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null,
+  soundEnabled: true, musicEnabled: true, quality: 'medium',
+};
 
 export function loadSave(): SaveData {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw);
-      return { best: Number(d.best) || 0, coins: Number(d.coins) || 0, char: typeof d.char === 'string' ? d.char : undefined, charV: typeof d.charV === 'number' ? d.charV : undefined };
+      const owned = Array.isArray(d.ownedRides) ? d.ownedRides.filter((v: unknown): v is RideId => v === 'hoverboard' || v === 'bike') : [];
+      const equipped = d.equippedRide === 'hoverboard' || d.equippedRide === 'bike' ? d.equippedRide : null;
+      const quality = d.quality === 'low' || d.quality === 'high' ? d.quality : 'medium';
+      return {
+        best: Number(d.best) || 0,
+        coins: Number(d.coins) || 0,
+        char: typeof d.char === 'string' ? d.char : undefined,
+        charV: typeof d.charV === 'number' ? d.charV : undefined,
+        tokens: Math.max(0, Number(d.tokens) || 0),
+        ownedRides: [...new Set(owned)],
+        equippedRide: equipped && owned.includes(equipped) ? equipped : null,
+        soundEnabled: d.soundEnabled !== false,
+        musicEnabled: d.musicEnabled !== false,
+        quality,
+      };
     }
-  } catch {
-    /* ignore */
-  }
-  return { best: 0, coins: 0 };
+  } catch { /* ignore corrupt/old saves */ }
+  return { ...DEFAULTS };
 }
 
 export function writeSave(d: SaveData) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(d));
-  } catch {
-    /* ignore */
-  }
+  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage may be unavailable */ }
 }

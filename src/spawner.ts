@@ -4,7 +4,7 @@ import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS } from './assets';
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
-export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike';
+export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'token';
 export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 /** feet this high or more count as being ON a roof: moving from one roof to a slightly taller neighbour steps up instead of crashing */
@@ -86,6 +86,8 @@ export class Spawner {
   private frontGeo = new THREE.PlaneGeometry(2.6, 3.0);
   private coinGeo: THREE.CylinderGeometry;
   private coinMats: THREE.Material[];
+  private tokenGeo = new THREE.OctahedronGeometry(0.48, 0);
+  private tokenMat = new THREE.MeshStandardMaterial({ color: 0x43e8ff, emissive: 0x087b9a, emissiveIntensity: 0.65, metalness: 0.35, roughness: 0.28 });
 
   private carVariant: THREE.Group[] = [];
   private baseCar?: THREE.Group;
@@ -142,6 +144,7 @@ export class Spawner {
     for (const p of this.powerItems) this.scene.remove(p.obj);
     this.powerItems = [];
     this.nextPower = 300 + Math.random() * 150;
+    this.nextToken = 180 + Math.random() * 90;
     this.magnetOn = false;
     this.obstacles = [];
     this.coins = [];
@@ -193,6 +196,10 @@ export class Spawner {
       this.spawnPower();
       this.nextPower = dist + 420 + Math.random() * 380;
     }
+    if (dist >= this.nextToken) {
+      this.spawnToken();
+      this.nextToken = dist + 520 + Math.random() * 260;
+    }
     for (let i = this.powerItems.length - 1; i >= 0; i--) {
       const p = this.powerItems[i];
       p.pz = p.z;
@@ -210,9 +217,13 @@ export class Spawner {
   // ------------------------------------------------------------ power-ups
   private powerItems: { type: PowerType; x: number; z: number; pz: number; obj: THREE.Group }[] = [];
   private nextPower = 330;
+  private nextToken = 190;
+  private equippedRide: 'hoverboard' | 'bike' | null = null;
   private magnetOn = false;
   private mx = 0;
   private my = 1;
+
+  setEquippedRide(ride: 'hoverboard' | 'bike' | null) { this.equippedRide = ride; }
 
   setMagnet(on: boolean, px: number, py: number) {
     this.magnetOn = on;
@@ -227,6 +238,11 @@ export class Spawner {
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
+    if (type === 'token') {
+      const group = new THREE.Group();
+      const gem = new THREE.Mesh(this.tokenGeo, this.tokenMat);
+      gem.rotation.z = Math.PI / 4; group.add(gem); return group;
+    }
     const src = this.a.powerups[type];
     if (!src) return null;
     const m = src.clone(true);
@@ -240,7 +256,8 @@ export class Spawner {
   }
 
   private spawnPower() {
-    const bag: PowerType[] = ['magnet', 'magnet', 'hoverboard', 'hoverboard', 'jetpack', 'bike', 'bike'];
+    const bag: PowerType[] = ['magnet', 'magnet', 'jetpack'];
+    if (this.equippedRide) bag.push(this.equippedRide, this.equippedRide); 
     const type = bag[Math.floor(Math.random() * bag.length)];
     const obj = this.makePowerObj(type);
     if (!obj) return;
@@ -249,6 +266,15 @@ export class Spawner {
     obj.position.set(x, 1.35, z);
     this.scene.add(obj);
     this.powerItems.push({ type, x, z, pz: z, obj });
+  }
+
+  private spawnToken() {
+    const obj = this.makePowerObj('token');
+    if (!obj) return;
+    const x = C.LANES[this.safeLane]; // the same guaranteed-open lane as the current spawn row
+    const z = -C.SPAWN_DIST + 9;
+    obj.position.set(x, 1.25, z); this.scene.add(obj);
+    this.powerItems.push({ type: 'token', x, z, pz: z, obj });
   }
 
   collectPower(px: number, py: number): PowerType | null {
