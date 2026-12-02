@@ -109,3 +109,8 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - **Train ki chhat se doosri train ki chhat par jana**: ab crash nahi hota. Agar paas wali train ki chhat thori uunchi ho to runner us par chadh jata hai (step-up, 0.9 m tak). `roofTop()` in spawner.ts.
 - **Ramp**: lakdi/neon ki jagah steel deck + peele hazard chevrons, safed kinaray.
 - **Menu ke peeche ki trains**: pehle warm-up wali trains (kuch patri se bahar, alag alag lambai) nazar aati thi. Ab 3 barabar lambi trains, har patri par ek (`menuScene()`).
+
+## Update 14
+- **Zayn (asli model)**: aap ki `zayn_mixamo_upload.fbx` (2.9 lakh triangles, 26 MB) ko UV-aware tareeqe se ~36k triangles / 2 MB mein badla, asli texture (1024px jpg) ke saath, aur skin weights purane rig se mile. Skeleton wahi Mixamo hai, is liye purani Run/Jump/Slide/Idle/Die files chalti hain. Purana (toota hua) texture khatam.
+- **Cycle**: rider ab bhagta nahi, thoda neeche baith kar pedal chalata hai (legs ghoomti hain), aage jhuka hua. Hoverboard par khara rehta hai, lane badalte waqt jhukta hai, jump kar sakta hai.
+- **Patri ke sleepers**: orange lakdi ki jagah halka, dhula hua bhura (saturation ~60% kam).
