@@ -87,6 +87,25 @@
       .big { font-size:48px; font-weight:900; font-variant-numeric:tabular-nums; }
       #pause, #over { background:#0005; }
       #newBest { color:#7dff9c; font-weight:900; }
+      .menu-brand { display:flex; align-items:center; justify-content:center; width:100%; min-height:58px; }
+      .menu-brand img { width:min(46vw,190px); max-height:72px; object-fit:contain; filter:drop-shadow(0 5px 12px #0009); }
+      .menu-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; width:100%; max-width:430px; margin:4px auto 0; pointer-events:auto; }
+      .menu-tabs button { min-height:46px; border:1px solid rgba(255,255,255,.25); border-radius:13px; background:rgba(8,20,40,.72); color:#dceeff; font-size:12px; font-weight:900; letter-spacing:.4px; }
+      .menu-tabs button.active { color:#fff; border-color:#27d9ff; background:linear-gradient(135deg,#168dbd,#245bd0); box-shadow:0 4px 16px #0879bf66; }
+      .menu-panel { width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
+      .menu-panel.hidden { display:none !important; }
+      .shop-wallet { display:flex; gap:10px; font-weight:900; color:#ffe08a; }
+      .shop-grid { width:100%; max-width:430px; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+      .shop-item { min-width:0; border:1px solid rgba(255,255,255,.22); border-radius:17px; padding:12px 9px; background:rgba(7,19,39,.88); display:flex; flex-direction:column; align-items:center; gap:7px; }
+      .shop-item strong { font-size:16px; } .shop-item small { color:#b9d5ed; }
+      .shop-item button { width:100%; min-height:38px; border:0; border-radius:11px; color:white; font-weight:900; background:linear-gradient(135deg,#178acb,#275bd3); }
+      .shop-item button:disabled { opacity:.38; }
+      .settings-card { width:min(88vw,380px); padding:15px; border-radius:18px; background:rgba(7,19,39,.9); text-align:left; }
+      .setting-row { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:48px; border-bottom:1px solid #ffffff20; font-weight:700; }
+      .setting-row:last-child { border:0; } .setting-row select { color:white; background:#183c65; border:1px solid #ffffff44; border-radius:9px; padding:8px; }
+      .setting-row input { width:22px; height:22px; accent-color:#22c9ef; }
+      .btn:disabled { opacity:.45; filter:grayscale(.5); }
+      @media (max-height:700px) { .menu-brand { min-height:38px; } .menu-brand img { max-height:48px; } .menu-tabs button { min-height:40px; } .shop-item { padding:8px 6px; } }
 
       #loading { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center;
         justify-content:center; gap:22px; background:radial-gradient(#126a80,#0b3d4c); }
@@ -174,19 +193,47 @@
     </div>
 
     <div id="menu" class="overlay">
+      <div class="menu-brand"><img src="logo.webp" alt="TRACKOO" onerror="this.insertAdjacentHTML('afterend','<div class=title>TRACKOO</div>');this.remove()"></div>
       <div class="topbar">
         <div class="chip"><span class="coinicon">&#9733;</span><b id="menuCoins">0</b></div>
         <button id="muteBtn" class="iconbtn" aria-label="Sound">&#128266;</button>
         <div class="chip"><span class="trophy">&#127942;</span><b id="menuBest">0</b></div>
       </div>
       <div class="bottom">
-        <div class="ribbon">
-          <button id="charPrev" class="arrow" aria-label="Previous character">&#9664;</button>
-          <div id="charName">...</div>
-          <button id="charNext" class="arrow" aria-label="Next character">&#9654;</button>
-        </div>
-        <button id="playBtn" class="btn play">PLAY</button>
-        <div class="sub">Swipe &larr; &rarr; change track &middot; &uarr; jump &middot; &darr; slide</div>
+        <nav class="menu-tabs" aria-label="Main menu">
+          <button class="active" data-menu-tab="play">PLAY</button>
+          <button data-menu-tab="characters">CHARACTERS</button>
+          <button data-menu-tab="shop">SHOP</button>
+          <button data-menu-tab="settings">SETTINGS</button>
+        </nav>
+        <section class="menu-panel" data-menu-panel="play">
+          <button id="playBtn" class="btn play">PLAY</button>
+          <div class="sub">Swipe &larr; &rarr; change track &middot; &uarr; jump &middot; &darr; slide</div>
+        </section>
+        <section class="menu-panel hidden" data-menu-panel="characters">
+          <div class="ribbon">
+            <button id="charPrev" class="arrow" aria-label="Previous character">&#9664;</button>
+            <div id="charName">...</div>
+            <button id="charNext" class="arrow" aria-label="Next character">&#9654;</button>
+          </div>
+          <div class="sub">Select your runner</div>
+        </section>
+        <section class="menu-panel hidden" data-menu-panel="shop">
+          <div class="shop-wallet"><span>★ <b id="shopCoins">0</b></span><span>◆ <b id="shopTokens">0</b></span></div>
+          <div class="shop-grid">
+            <div class="shop-item"><strong>HOVERBOARD</strong><small id="hoverboard-status">LOCKED</small><button id="buy-hoverboard-coins">300 COINS</button><button id="buy-hoverboard-tokens">3 TOKENS</button><button id="equip-hoverboard" disabled>EQUIP</button></div>
+            <div class="shop-item"><strong>CYCLE</strong><small id="bike-status">LOCKED</small><button id="buy-bike-coins">500 COINS</button><button id="buy-bike-tokens">5 TOKENS</button><button id="equip-bike" disabled>EQUIP</button></div>
+          </div>
+          <div class="sub">Collect cyan power tokens during runs or spend coins.</div>
+        </section>
+        <section class="menu-panel hidden" data-menu-panel="settings">
+          <div class="settings-card">
+            <label class="setting-row">Sound effects <input id="soundToggle" type="checkbox" checked></label>
+            <label class="setting-row">Music / start jingle <input id="musicToggle" type="checkbox" checked></label>
+            <label class="setting-row">Graphics quality <select id="qualitySelect"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+          </div>
+          <div class="sub">Low quality reduces rendering resolution for slower phones.</div>
+        </section>
       </div>
     </div>
 
