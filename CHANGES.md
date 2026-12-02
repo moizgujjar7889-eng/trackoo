@@ -114,3 +114,22 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - **Zayn (asli model)**: aap ki `zayn_mixamo_upload.fbx` (2.9 lakh triangles, 26 MB) ko UV-aware tareeqe se ~36k triangles / 2 MB mein badla, asli texture (1024px jpg) ke saath, aur skin weights purane rig se mile. Skeleton wahi Mixamo hai, is liye purani Run/Jump/Slide/Idle/Die files chalti hain. Purana (toota hua) texture khatam.
 - **Cycle**: rider ab bhagta nahi, thoda neeche baith kar pedal chalata hai (legs ghoomti hain), aage jhuka hua. Hoverboard par khara rehta hai, lane badalte waqt jhukta hai, jump kar sakta hai.
 - **Patri ke sleepers**: orange lakdi ki jagah halka, dhula hua bhura (saturation ~60% kam).
+
+
+## Update 15 — lightweight fixes and audit
+
+- Character selection now keeps only the currently selected character in active GPU memory; switching away disposes the previous model instead of retaining both character bundles.
+- Both supplied Mixamo characters now load the same six animation clips: Run, Jump, Slide, Idle, Die, and Stumble.
+- Temporary FBX animation models are disposed after their clips are extracted; the missing legacy `models/boy/boy.obj` fallback request was removed in favour of a procedural fallback.
+- Cycle pedal rotations are restored before each animation-mixer update to prevent bone rotation drift.
+- Hoverboard lane changes now use a more visible lean.
+- Fixed the ramp surface check so a grounded runner can climb the full ramp instead of getting stuck near its lower section.
+- Reset the train-row safety history between runs so old spawn rows cannot affect a retry.
+- Changed the sleeper tint to a washed dusty brown and converted the track rails to Lambert shading.
+- Loaded GLTF buildings, trains, trees and power-ups, plus the FBX hero, are converted to lightweight Lambert materials while preserving vertex colours and diffuse maps.
+- Trees and roadside props now use shuffle bags to reduce immediate repetition.
+- Removed adaptive resolution changes; renderer pixel ratio remains capped at 2.
+- Fixed the NEW BEST label so it appears only when the current run beats the previous best.
+- Pinned Three.js, TypeScript, Vite, Rollup and @types/three to exact package versions; Vite production minification is enabled.
+- Bumped the service-worker cache to v6 so deployed browsers fetch the updated game files.
+- GitHub Actions now runs `npm run typecheck` before `npm run build` on every deployment.
