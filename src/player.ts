@@ -99,7 +99,7 @@ export class Player {
   private dieStart = 0;
   private main?: THREE.Object3D; // the skinned character
   private baseY = 0;
-  private footOff: Partial<Record<Anim, number>> = {}; // per animation: lift so the lowest foot touches the floor
+  private footOff: Partial<Record<Anim, number>> = {}; // model-local lift; calibrated so soles sit at C.FLOOR_Y above root.y
   private lean = 0;
 
   constructor(private assets: Assets) {
@@ -118,7 +118,7 @@ export class Player {
   }
 
   charId = SETS[0].id;
-  /** height of the surface under the runner: 0 ground, more on a ramp / on a train roof (set by the game every frame) */
+  /** Root-space support height: world surface height minus C.FLOOR_Y (the model's calibrated sole offset). */
   floorY = 0;
   private procSlide = false;
   /** jetpack: height to fly at (0 = not flying) */
@@ -350,7 +350,8 @@ export class Player {
         a.setLoop(THREE.LoopRepeat, Infinity);
         a.timeScale = 1;
         a.play();
-        const N = 4;
+        // Sample more than the bind pose so an animated foot swing cannot dip below the support plane.
+        const N = 12;
         for (let i = 0; i < N; i++) {
           a.time = (i / N) * dur;
           mixer.update(0);
@@ -679,13 +680,12 @@ export class Player {
 
     const sc = THREE.MathUtils.clamp(1 - (this.y - fl) * 0.25, 0.5, 1);
     this.shadow.scale.setScalar(sc);
+    // Convert root-space floorY back to world-space for the ground shadow.
     this.shadow.position.set(this.x, fl + C.FLOOR_Y + 0.02, 0);
 
     if (this.animated) {
       // Subway-Surfers style: the runner leans forward while running, upright otherwise
-      const jetpackLean = this.rideKind === 'jetpack' && this.hover > 0 ? -0.82 : 0;
-      // Roof running stays upright; ground running keeps the subtle forward sprint lean.
-      const want = jetpackLean || (this.running && this.alive && this.current === 'run' && this.floorY < 1.2 ? -0.14 : 0);
+      const want = this.running && this.alive && this.current === 'run' ? -0.14 : 0;
       this.lean += (want - this.lean) * (1 - Math.exp(-dt * 8));
       this.visual.rotation.x = this.lean;
     }

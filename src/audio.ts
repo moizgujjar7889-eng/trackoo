@@ -48,8 +48,12 @@ class AudioManager {
     }
   }
 
-  pause() {
-    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend().catch(() => {});
+  suspend() {
+    if (this.ctx?.state === 'running') void this.ctx.suspend().catch(() => {});
+  }
+
+  resume() {
+    if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
   }
 
   setMuted(m: boolean) {

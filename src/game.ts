@@ -22,6 +22,8 @@ export class Game {
   private spawner: Spawner;
   private player: Player;
   private clock = new THREE.Clock();
+  private loopStarted = false;
+  private contextLost = false;
   private pr = 1;
   private invuln = 0;
   private stumbleT = 0;
@@ -82,29 +84,29 @@ export class Game {
     this.player.addTo(this.scene);
 
     window.addEventListener('resize', () => this.resize());
+    window.visualViewport?.addEventListener('resize', () => this.resize());
+    this.renderer.domElement.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      this.contextLost = true;
+      if (this.state === 'run' && !this.paused) this.setPaused(true);
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.resize();
+      this.clock.start();
+    });
     this.resize();
     this.bindInput();
     this.bindUi();
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.state === 'run' && !this.paused) this.setPaused(true);
-      // Reset the clock on return: background-tab time must never become a giant game step.
-      if (!document.hidden) {
-        this.clock.stop();
-        this.clock.start();
-        audio.unlock();
+      if (document.hidden) {
+        if (this.state === 'run' && !this.paused) this.setPaused(true);
+        audio.suspend();
+      } else {
         this.resize();
+        this.clock.start();
+        if (!this.paused) audio.resume();
       }
-    });
-    this.renderer.domElement.addEventListener('webglcontextlost', (event) => {
-      event.preventDefault();
-      if (this.state === 'run' && !this.paused) this.setPaused(true);
-    });
-    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
-      this.resize();
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      this.renderer.compile(this.scene, this.camera);
-      this.clock.stop();
-      this.clock.start();
     });
   }
 
@@ -139,19 +141,17 @@ export class Game {
   }
 
   run() {
+    if (this.loopStarted) return;
+    this.loopStarted = true;
     this.clock.start();
-    let frame = 0;
     const loop = () => {
-      frame = requestAnimationFrame(loop);
+      requestAnimationFrame(loop);
       const raw = this.clock.getDelta();
-      // A bounded fixed sub-step prevents animation/physics explosions after stalls or tab switches.
-      const dt = Math.min(1 / 30, Math.max(0, raw));
-      if (!this.renderer.getContext().isContextLost()) {
-        this.update(dt);
-        this.renderer.render(this.scene, this.camera);
-      }
+      const dt = THREE.MathUtils.clamp(raw, 0, 0.05);
+      if (this.contextLost || this.renderer.getContext().isContextLost()) return;
+      this.update(dt);
+      this.renderer.render(this.scene, this.camera);
     };
-    if (frame) cancelAnimationFrame(frame);
     loop();
   }
 
@@ -174,9 +174,9 @@ export class Game {
   }
 
   private resize() {
-    const w = this.host.clientWidth || window.innerWidth;
-    const h = this.host.clientHeight || window.innerHeight;
-    this.renderer.setSize(w, h);
+    const w = Math.max(1, this.host.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.host.clientHeight || window.innerHeight);
+    this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 1 ? 68 : 55;
     this.camera.updateProjectionMatrix();
@@ -362,13 +362,14 @@ export class Game {
   }
 
   private setPaused(p: boolean) {
-    if (this.state !== 'run') return;
+    if (this.state !== 'run' || this.paused === p) return;
     this.paused = p;
     this.show('pause', p);
-    // Never carry paused/background wall time into the next frame.
-    this.clock.stop();
+    // Reset the frame clock on both edges so time spent in the overlay is never
+    // integrated into gameplay when Android throttles requestAnimationFrame.
     this.clock.start();
-    if (p) audio.pause(); else audio.unlock();
+    if (p) audio.suspend();
+    else audio.resume();
   }
 
   private deadHit?: Obstacle;

@@ -8,7 +8,10 @@ export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike';
 export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 /** feet this high or more count as being ON a roof: moving from one roof to a slightly taller neighbour steps up instead of crashing */
-const roofTop = (y1: number) => Math.max(y1 - 0.9, 2.3);
+// Obstacle y1 is a world-space roof surface; Player.y is the root offset.
+// Player feet sit C.FLOOR_Y above that root, so convert once at the boundary.
+const roofRootY = (roofWorldY: number) => roofWorldY - C.FLOOR_Y;
+const roofTop = (roofWorldY: number) => Math.max(roofWorldY - 0.9, 2.3);
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
 const STYLES: TrainStyle[] = ['br', 'freight', 'br', 'freight', 'br', 'br'];
 
@@ -135,11 +138,10 @@ export class Spawner {
     this.rows = [];
   }
 
-  /** Menu backdrop: two clearly separated parked trains on different lanes. */
+  /** Tidy backdrop for the menu: three parked trains of the same length, one on each track, nothing off the rails. */
   menuScene() {
     this.reset();
-    this.addTrain(C.LANES[0], -48, 22, 'br', 0);
-    this.addTrain(C.LANES[2], -88, 22, 'freight', 0);
+    for (const x of C.LANES) this.addTrain(x, -52, 44, 'br', 0);
   }
 
   update(dz: number, dt: number, dist: number, speed: number) {
@@ -564,9 +566,12 @@ export class Spawner {
       if (style === 'br' && withArt && p.name !== 'br-box') this.addTrainArt(g, d.x / 2 + 0.03, z + (p.w * unit) / 2, p.w * unit, art);
       z += p.w * unit;
       hw = Math.max(hw, d.x / 2);
-      roofH = Math.min(roofH, 0.3 + d.y);
+      const sourceBounds = new THREE.Box3().setFromObject(src);
+      // Child meshes are placed at y=0.3; use their actual model-space top,
+      // not the bounding-box height (which assumes the source origin is at its feet).
+      roofH = Math.min(roofH, 0.3 + sourceBounds.max.y);
     }
-    if (style === 'br' && Number.isFinite(roofH)) g.userData.roof = roofH - 0.2; // flat roof height (lowest piece)
+    if (style === 'br' && Number.isFinite(roofH)) g.userData.roof = roofH; // flat collision plane at the lowest carriage roof
     g.userData.hw = THREE.MathUtils.clamp(hw, 1.0, 1.5);
     return g;
   }
@@ -617,12 +622,6 @@ export class Spawner {
   }
 
   private addTrain(x: number, z: number, len: number, style: TrainStyle, vz: number, ramp = false) {
-    // Keep same-lane train envelopes physically separated, including rows still in flight.
-    for (const existing of this.obstacles) {
-      if (existing.kind !== 'train' || Math.abs(existing.x - x) > 0.35) continue;
-      const required = (len + existing.len) * 0.5 + 2.0;
-      if (Math.abs(z - existing.z) < required) z = existing.z - required;
-    }
     const g = this.makeTrainObj(len, style);
     this.place(g, x, z);
     // hit-box width follows the model that is really drawn
@@ -775,10 +774,14 @@ export class Spawner {
       const far = o.z - o.len / 2;
       if (far > 0 || near < 0) continue;
       if (o.kind === 'ramp') {
-        const h = (o.y1 * near) / o.len; // 0 at the low end, roof height at the train
+        const rampWorldY = (o.y1 * near) / o.len; // 0 at the low end, exact roof height at the train end
+        const rampRootY = rampWorldY - C.FLOOR_Y;
         // Step onto the ramp when below or close to its surface; ignore it when jumping well above.
-        if (feetY <= h + 0.8) best = Math.max(best, h);
-      } else if (feetY >= roofTop(o.y1)) best = Math.max(best, o.y1);
+        if (feetY <= rampRootY + 0.8) best = Math.max(best, rampRootY);
+      } else {
+        const roofY = roofRootY(o.y1);
+        if (feetY >= roofY - 0.8) best = Math.max(best, roofY);
+      }
     }
     return best;
   }
