@@ -147,6 +147,7 @@ export class Player {
       this.rideObj = undefined;
     }
     this.rideMode = !!type;
+    this.rideKind = type;
     if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle')) this.play(type ? 'idle' : 'run');
     if (!type) return;
     const src = this.assets.powerups?.[type];
@@ -625,6 +626,32 @@ export class Player {
   }
 
   private rideMode = false; // riding / flying: stand still instead of running
+  private rideKind: 'hoverboard' | 'bike' | 'jetpack' | null = null;
+  private pedalT = 0;
+  private rotWorld(bone: THREE.Object3D | undefined, axisW: THREE.Vector3, ang: number) {
+    if (!bone || !bone.parent) return;
+    const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const d = new THREE.Quaternion().setFromAxisAngle(axisW, ang);
+    bone.quaternion.premultiply(pq.clone().invert().multiply(d).multiply(pq));
+  }
+  /** On the bike the rider sits lower and his legs go round like pedals (no running). */
+  private applyPedal(dt: number) {
+    const m = this.main;
+    if (!m) return;
+    const on = this.rideKind === 'bike' && this.alive && this.running && this.current === 'idle' && this.y <= this.floorY + 0.05;
+    const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y);
+    m.position.y += ((on ? base - 0.3 : base) - m.position.y) * (1 - Math.exp(-dt * 12));
+    if (!on) return;
+    this.pedalT += dt * 9;
+    const sn = Math.sin(this.pedalT);
+    const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(this.visual.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    // +angle about the lateral axis swings a leg backwards, so thighs use negative angles (forward)
+    this.rotWorld(m.getObjectByName('mixamorigLeftUpLeg'), axis, -(0.6 + 0.45 * sn));
+    this.rotWorld(m.getObjectByName('mixamorigRightUpLeg'), axis, -(0.6 - 0.45 * sn));
+    this.rotWorld(m.getObjectByName('mixamorigLeftLeg'), axis, Math.max(0.1, 0.7 - 0.5 * sn));
+    this.rotWorld(m.getObjectByName('mixamorigRightLeg'), axis, Math.max(0.1, 0.7 + 0.5 * sn));
+    this.rotWorld(m.getObjectByName('mixamorigSpine'), axis, -0.18); // leans forward over the handlebar
+  }
   private play(name: Anim, once = false, fitSeconds?: number) {
     if (!this.mixer) return;
     if (this.rideMode && name === 'run') name = 'idle';
@@ -711,6 +738,7 @@ export class Player {
         if (a) a.timeScale = THREE.MathUtils.clamp(speed / 20, 1.0, 1.5);
       }
       this.mixer.update(dt);
+      this.applyPedal(dt);
     }
     if (!this.animated) this.proceduralPose(speed);
   }
