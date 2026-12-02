@@ -71,6 +71,8 @@ function lite(root: THREE.Object3D) {
         transparent: s.transparent,
         opacity: s.opacity,
         alphaTest: s.alphaTest,
+        vertexColors: s.vertexColors,
+        depthWrite: s.depthWrite,
         side: s.side === THREE.DoubleSide ? THREE.DoubleSide : THREE.FrontSide,
       });
       cache.set(mt, c);
@@ -126,6 +128,7 @@ async function loadTrees(gl: GLTFLoader): Promise<Prepped[]> {
     for (const drop of ['Tree 2', 'Tree 1']) {
       const s = g.scene.clone(true);
       s.getObjectByName(drop)?.removeFromParent();
+      lite(s);
       const h0 = prep(s, 1).h;
       out.push(prep(s, 5.5 / h0));
     }
@@ -260,6 +263,7 @@ async function addKitParts(gl: GLTFLoader, kit: Kit, names: string[]) {
     names.map(async (n) => {
       try {
         const g = await gl.loadAsync(`models/kit/${n}.glb`);
+        lite(g.scene);
         if (isSmall(n)) {
           const w = new THREE.Group();
           g.scene.scale.setScalar(1.8);
@@ -288,7 +292,9 @@ async function addBritish(gl: GLTFLoader, kit: Kit) {
   await Promise.all(
     ['br-deltic', 'br-ic125', 'br-mk3', 'br-box'].map(async (n) => {
       try {
-        kit.parts[n] = (await gl.loadAsync(`models/trains/${n}.glb`)).scene;
+        const scene = (await gl.loadAsync(`models/trains/${n}.glb`)).scene;
+        lite(scene);
+        kit.parts[n] = scene;
       } catch (e) {
         console.warn('[Assets] train missing:', n, e);
       }
@@ -301,6 +307,7 @@ async function addPowerups(gl: GLTFLoader, a: Assets) {
     ['coin', 'magnet', 'jetpack', 'bike', 'hoverboard'].map(async (n) => {
       try {
         const g = await gl.loadAsync(`models/powerups/pu-${n}.glb`);
+        lite(g.scene);
         a.powerups[n] = g.scene;
       } catch (e) {
         console.warn('[Assets] power-up missing:', n, e);
@@ -314,6 +321,7 @@ async function addExtraBuildings(gl: GLTFLoader, out: BuildingTpl[]) {
     EXTRA_BUILDINGS.map(async ([n, kind]) => {
       try {
         const g = await gl.loadAsync(`models/extra/${n}.glb`);
+        lite(g.scene);
         out.push({ ...prep(g.scene), kind });
       } catch (e) {
         console.warn('[Assets] building missing:', n, e);
@@ -327,6 +335,7 @@ async function addCityKit(gl: GLTFLoader, out: BuildingTpl[]) {
     CITY_KIT_BUILDINGS.map(async (n) => {
       try {
         const g = await gl.loadAsync(`models/${n}.glb`);
+        lite(g.scene);
         out.push({ ...prep(g.scene), kind: 'city' });
       } catch (e) {
         console.warn('[Assets] city kit building missing:', n, e);

@@ -28,8 +28,6 @@ export class Game {
   private hitSlowT = 0; // after scraping the side of a train the runner is slowed down for a moment
   private stepT = 0;
   private camY = 0; // smoothed height of the runner: the camera rises with him on ramps / roofs
-  private slowT = 0;
-  private slowN = 0;
   private buf: 'jump' | 'slide' | null = null;
   private bufT = 0;
   private tmpPos = new THREE.Vector3();
@@ -45,6 +43,7 @@ export class Game {
   private save = loadSave();
   private shake = 0;
   private deadT = 0;
+  private newBestRun = false;
   private hudT = 0;
   private camPos = new THREE.Vector3(1.2, 1.6, 4.2);
   private camLook = new THREE.Vector3(0, 1.0, 0);
@@ -127,7 +126,6 @@ export class Game {
       requestAnimationFrame(loop);
       const raw = this.clock.getDelta();
       const dt = Math.min(0.05, raw);
-      this.adapt(raw);
       this.update(dt);
       this.renderer.render(this.scene, this.camera);
     };
@@ -150,20 +148,6 @@ export class Game {
     const t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  }
-
-  /** If the phone is struggling, lower the render resolution automatically. */
-  private adapt(raw: number) {
-    if (this.state !== 'run' || this.pr <= 1) return;
-    this.slowT += raw;
-    if (++this.slowN < 90) return;
-    if (this.slowT / this.slowN > 0.034) {
-      this.pr = Math.max(1, this.pr - 0.25); // never below 1: a blurry picture is worse than a few dropped frames
-      this.renderer.setPixelRatio(this.pr);
-      this.resize();
-    }
-    this.slowT = 0;
-    this.slowN = 0;
   }
 
   private resize() {
@@ -323,6 +307,7 @@ export class Game {
     this.score = 0;
     this.shake = 0;
     this.deadT = 0;
+    this.newBestRun = false;
     this.paused = false;
     this.buf = null;
     this.invuln = 0;
@@ -373,7 +358,10 @@ export class Game {
     audio.stopMusic();
     audio.crash();
     this.save.coins += this.coinsRun;
-    if (this.score > this.save.best) this.save.best = this.score;
+    if (this.score > this.save.best) {
+      this.save.best = this.score;
+      this.newBestRun = true;
+    }
     writeSave(this.save);
   }
 
@@ -541,7 +529,7 @@ export class Game {
     $('overScore').textContent = String(this.score);
     $('overBest').textContent = String(this.save.best);
     $('overCoins').textContent = String(this.coinsRun);
-    $('newBest').classList.toggle('hidden', this.score < this.save.best || this.score === 0);
+    $('newBest').classList.toggle('hidden', !this.newBestRun);
     this.show('hud', false);
     this.show('over', true);
   }

@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { C } from './config';
 import type { Assets } from './assets';
 
 type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble';
-const MODEL_DIR = 'models/boy/';
 
 interface CharacterSet {
   glbClips?: Partial<Record<Anim, string>>; // main is a .glb that carries its own animations: game animation -> clip name in the file
@@ -26,10 +24,10 @@ interface CharacterSet {
   flattenJump?: boolean; // remove hips rise from the jump clip (game moves the body)
 }
 
-// Ch46 (Mixamo) is tried first, then the kid, then the old Mixamo character.
+// Zayn is the default hero; K-Star is the only selectable alternative.
 const SETS: CharacterSet[] = [
   {
-    // Zayn (hero): Mixamo rig, mesh reduced to ~14k triangles. Stumble.fbx comes from K-Star's rig, so its hips are scaled.
+    // Zayn (default hero): Mixamo rig with a reduced mesh. The supplied stumble clip uses the same rig.
     id: 'zayn',
     name: 'Zayn',
     dir: 'models/zayn/',
@@ -46,6 +44,7 @@ const SETS: CharacterSet[] = [
       ['jump', 'Jump.fbx'],
       ['slide', 'Slide.fbx'],
       ['die', 'Die.fbx'],
+      ['stumble', 'Stumble.fbx'],
     ],
   },
   {
@@ -64,27 +63,16 @@ const SETS: CharacterSet[] = [
       ['jump', 'Jump.fbx'],
       ['slide', 'Slide.fbx'],
       ['die', 'Die.fbx'],
+      ['stumble', 'Stumble.fbx'],
     ],
   },
 ];
 /** Characters the menu can switch between. */
 export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
-interface CharBundle {
-  main: THREE.Object3D;
-  mixer: THREE.AnimationMixer;
-  actions: Partial<Record<Anim, THREE.AnimationAction>>;
-  footOff: Partial<Record<Anim, number>>;
-  baseY: number;
-  jumpLand: number;
-  dieStart: number;
-  procSlide: boolean;
-}
 const AIR_TIME = (2 * C.JUMP_V) / C.GRAVITY;
 
 /**
- * The player character. Loads the Ch46 Mixamo character (public/models/ch46/) with separate animation-only FBX clips;
- * falls back to the kid (public/models/kid/) and then the old Mixamo character.
- * Falls back to the static boy.obj (procedural pose) and finally to a simple capsule figure.
+ * Loads only the selected Mixamo character and its animation clips. Falls back to a simple capsule if assets are unavailable.
  */
 export class Player {
   readonly root = new THREE.Group(); // gameplay position
@@ -174,54 +162,44 @@ export class Player {
   private tilt = 0;
   /** how far towards the camera the runner is pushed when a train hits him (0 normally) */
   z = 0;
-  // characters that were loaded once stay in memory: switching back is instant
-  private bundles = new Map<string, CharBundle>();
+  /** Dispose a character model and its private GPU resources before loading the next one. */
+  private disposeModel(root?: THREE.Object3D) {
+    if (!root) return;
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry?.dispose();
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        const m = material as THREE.Material & { map?: THREE.Texture; alphaMap?: THREE.Texture; normalMap?: THREE.Texture; specularMap?: THREE.Texture };
+        m.map?.dispose();
+        m.alphaMap?.dispose();
+        m.normalMap?.dispose();
+        m.specularMap?.dispose();
+        m.dispose();
+      }
+    });
+  }
 
-  /** Switch to another character (used by the menu selector). */
+  /** Switch characters without retaining the previous character in GPU memory. */
   async select(id: string) {
+    const requested = SETS.find((set) => set.id === id && !set.hidden);
+    if (!requested) return;
     if (id === this.charId && this.main) return;
+
     this.mixer?.stopAllAction();
+    this.restorePedalPose();
+    const old = this.main;
     this.visual.clear();
-    const b = this.bundles.get(id);
-    if (b) {
-      this.main = b.main;
-      this.mixer = b.mixer;
-      this.actions = b.actions;
-      this.footOff = b.footOff;
-      this.baseY = b.baseY;
-      this.jumpLand = b.jumpLand;
-      this.dieStart = b.dieStart;
-      this.procSlide = b.procSlide;
-      this.animated = true;
-      this.charId = id;
-      this.visual.add(b.main);
-      this.current = undefined;
-      this.setMenu();
-      this.mixer?.update(0);
-      b.main.visible = true;
-      return;
-    }
+    this.disposeModel(old);
     this.main = undefined;
     this.mixer = undefined;
     this.actions = {};
     this.footOff = {};
     this.animated = false;
     this.current = undefined;
+    this.procSlide = false;
     await this.load(id);
-  }
-
-  /** Download the files of the other characters in the background (browser/service-worker cache), so a later switch is fast. */
-  prefetchOthers() {
-    const urls = SETS.filter((s) => !s.hidden && s.id !== this.charId).flatMap((s) => [s.main, ...s.clips.map(([, f]) => f)].map((f) => `${s.dir}${f}`));
-    (async () => {
-      for (const u of urls) {
-        try {
-          await fetch(u);
-        } catch {
-          /* offline or missing: ignore */
-        }
-      }
-    })();
   }
 
   async load(wanted?: string) {
@@ -301,9 +279,11 @@ export class Player {
             const animationModel = await fbx.loadAsync(`${set.dir}${file}`);
             const clip = this.pickClip(animationModel.animations);
             if (!clip || !this.mixer) {
+              this.disposeModel(animationModel);
               throw new Error(`No animation clip found in ${file}`);
             }
             register(name, clip);
+            this.disposeModel(animationModel);
             return name;
           }),
         );
@@ -313,15 +293,6 @@ export class Player {
             console.warn(`[Player] Animation failed: ${set.clips[index][1]}`, result.reason);
           }
         });
-
-        // optional side-bump animation: drop a Mixamo "Stumble" clip into the character folder as Stumble.fbx and it is used automatically
-        if (!set.glbClips) try {
-          const sm = await fbx.loadAsync(`${set.dir}Stumble.fbx`);
-          const sc = this.pickClip(sm.animations);
-          if (sc && this.mixer) register('stumble', sc);
-        } catch {
-          /* no Stumble.fbx for this character: fine */
-        }
 
         if (!this.actions.run) throw new Error('run animation missing');
 
@@ -335,16 +306,6 @@ export class Player {
         this.mixer.stopAllAction();
         this.calibrateFeet();
         console.info('[Player] Animations ready:', Object.keys(this.actions).join(', '));
-        this.bundles.set(set.id, {
-          main,
-          mixer: this.mixer!,
-          actions: this.actions,
-          footOff: this.footOff,
-          baseY: this.baseY,
-          jumpLand: this.jumpLand,
-          dieStart: this.dieStart,
-          procSlide: this.procSlide,
-        });
         this.setMenu();
         this.mixer?.update(0); // apply the first animation frame before the model becomes visible
         main.visible = true;
@@ -352,6 +313,7 @@ export class Player {
       } catch (err) {
         console.error(`[Player] Setup of ${set.dir} failed; trying next set`, err);
         this.visual.clear();
+        this.disposeModel(main!);
         this.main = undefined;
         this.footOff = {};
         this.mixer = undefined;
@@ -462,66 +424,52 @@ export class Player {
     obj.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(obj);
     const h = Math.max(0.001, box.max.y - box.min.y);
-    const s = C.VISUAL_H / h;
-    obj.scale.multiplyScalar(s);
+    const scale = C.VISUAL_H / h;
+    obj.scale.multiplyScalar(scale);
     obj.updateMatrixWorld(true);
     const box2 = new THREE.Box3().setFromObject(obj);
     obj.position.y -= box2.min.y;
+
     obj.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.frustumCulled = false;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of mats as THREE.MeshPhongMaterial[]) {
-        if (keepMaps) {
-          // textures come embedded in the FBX (diffuse only): no normal/specular, face parts keep their alpha
-          m.normalMap = null;
-          m.specularMap = null;
-          if (m.alphaMap) {
-            m.alphaMap = null;
-            m.transparent = true;
-            m.alphaTest = 0.05;
-            m.polygonOffset = true;
-            m.polygonOffsetFactor = -2;
-          }
-          if (m.map) m.color?.set(0xffffff);
-          m.specular?.set(0x111111);
-          m.shininess = 8;
-          m.needsUpdate = true;
-          continue;
-        }
-        if (forceMap) {
-          m.map = forceMap;
-          m.normalMap = null;
-          m.specularMap = null;
-          m.specular?.set(0x111111);
-          m.shininess = 8;
-        } else if (!m.map) m.map = this.assets.boy;
-        m.color?.set(0xffffff);
-        m.needsUpdate = true;
-      }
+      const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const converted = source.map((material) => {
+        const phong = material as THREE.MeshPhongMaterial;
+        const map = phong.map ?? (keepMaps ? null : forceMap ?? this.assets.boy);
+        const lambert = new THREE.MeshLambertMaterial({
+          map,
+          alphaMap: phong.alphaMap ?? null,
+          color: map ? 0xffffff : phong.color?.clone() ?? 0xffffff,
+          transparent: phong.transparent || !!phong.alphaMap,
+          opacity: phong.opacity,
+          alphaTest: phong.alphaMap ? Math.max(phong.alphaTest, 0.05) : phong.alphaTest,
+          vertexColors: phong.vertexColors,
+          depthWrite: phong.depthWrite,
+          side: phong.side,
+          polygonOffset: phong.polygonOffset,
+          polygonOffsetFactor: phong.polygonOffsetFactor,
+        });
+        material.dispose();
+        return lambert;
+      });
+      mesh.material = Array.isArray(mesh.material) ? converted : converted[0];
     });
+
     obj.visible = false; // stays hidden until its idle animation runs: no T-pose flash while the clips load
     this.visual.add(obj);
   }
 
   private async loadFallback() {
-    try {
-      const obj = await new OBJLoader().loadAsync(MODEL_DIR + 'boy.obj');
-      obj.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) mesh.material = new THREE.MeshLambertMaterial({ map: this.assets.boy });
-      });
-      this.visual.add(obj);
-      console.info('[Player] Using static boy.obj (add Mixamo FBX files for animation)');
-    } catch {
-      const mat = new THREE.MeshLambertMaterial({ color: 0xf3f1e4 });
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.7, 4, 10), mat);
-      body.position.y = 1.0;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), new THREE.MeshLambertMaterial({ color: 0xb98462 }));
-      head.position.y = 1.55;
-      this.visual.add(body, head);
-    }
+    // The project intentionally ships no extra fallback character model.
+    // Keep a tiny procedural figure so a missing FBX never triggers a dead asset request.
+    const mat = new THREE.MeshLambertMaterial({ color: 0xf3f1e4 });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.7, 4, 10), mat);
+    body.position.y = 1.0;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), new THREE.MeshLambertMaterial({ color: 0xb98462 }));
+    head.position.y = 1.55;
+    this.visual.add(body, head);
   }
 
   // ----------------------------------------------------------- controls
@@ -628,8 +576,14 @@ export class Player {
   private rideMode = false; // riding / flying: stand still instead of running
   private rideKind: 'hoverboard' | 'bike' | 'jetpack' | null = null;
   private pedalT = 0;
+  private pedalRestore = new Map<THREE.Object3D, THREE.Quaternion>();
+  private restorePedalPose() {
+    for (const [bone, quaternion] of this.pedalRestore) bone.quaternion.copy(quaternion);
+    this.pedalRestore.clear();
+  }
   private rotWorld(bone: THREE.Object3D | undefined, axisW: THREE.Vector3, ang: number) {
     if (!bone || !bone.parent) return;
+    if (!this.pedalRestore.has(bone)) this.pedalRestore.set(bone, bone.quaternion.clone());
     const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
     const d = new THREE.Quaternion().setFromAxisAngle(axisW, ang);
     bone.quaternion.premultiply(pq.clone().invert().multiply(d).multiply(pq));
@@ -715,7 +669,8 @@ export class Player {
     }
 
     this.root.position.set(this.x, this.y, this.z);
-    this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * 0.1, -0.3, 0.3);
+    const laneLean = this.rideKind === 'hoverboard' ? 0.22 : 0.1;
+    this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * laneLean, -0.38, 0.38);
     this.visual.rotation.y += (this.yawTarget - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
     // characters without a slide clip lie back while sliding (feet first)
     const tiltTarget = this.procSlide && this.current === 'slide' && this.alive ? 1.35 : 0;
@@ -737,6 +692,7 @@ export class Player {
         const a = this.actions.run;
         if (a) a.timeScale = THREE.MathUtils.clamp(speed / 20, 1.0, 1.5);
       }
+      this.restorePedalPose();
       this.mixer.update(dt);
       this.applyPedal(dt);
     }

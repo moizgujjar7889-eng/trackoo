@@ -17,7 +17,7 @@ export class World {
   private sleeperGeo = new THREE.BoxGeometry(2.3, 0.18, 0.5);
   private sleeperMat: THREE.MeshLambertMaterial;
   private railGeo = new THREE.BoxGeometry(0.14, 0.22, C.SEG_LEN);
-  private railMat = new THREE.MeshStandardMaterial({ color: 0xc3c8ce, metalness: 0.85, roughness: 0.3 });
+  private railMat = new THREE.MeshLambertMaterial({ color: 0xc3c8ce });
   private plainWall = new THREE.MeshBasicMaterial({ color: 0xd4c19a });
   private facadeMat: THREE.MeshBasicMaterial;
   private darkMat = new THREE.MeshLambertMaterial({ color: 0x3b3f45 });
@@ -61,6 +61,10 @@ export class World {
   private palmCrown!: THREE.BufferGeometry;
   private trees: Prepped[] = [];
   private props: PropTpl[] = [];
+  private treeBag: Prepped[] = [];
+  private propBag: PropTpl[] = [];
+  private lastTree?: Prepped;
+  private lastProp?: PropTpl;
 
   constructor(a: Assets) {
     this.bModel = a.buildingModel;
@@ -74,7 +78,7 @@ export class World {
     this.groundGeo = new THREE.PlaneGeometry(9.6, C.SEG_LEN);
     this.groundMat = new THREE.MeshLambertMaterial({ map: a.gravel, color: 0xb3b6ba }); // greyer stones
     this.paveGeo = new THREE.PlaneGeometry(6, C.SEG_LEN);
-    this.sleeperMat = new THREE.MeshLambertMaterial({ map: a.sleeper, color: 0xffb27a }); // warm orange wood
+    this.sleeperMat = new THREE.MeshLambertMaterial({ map: a.sleeper, color: 0xa99a83 }); // washed, dusty brown sleepers
     this.facadeMat = new THREE.MeshBasicMaterial({ map: a.building });
     this.signMat = new THREE.MeshBasicMaterial({
       map: a.sign,
@@ -217,6 +221,38 @@ export class World {
     return this.lastTpl;
   }
 
+  private nextTree(): Prepped | undefined {
+    if (!this.trees.length) return undefined;
+    if (!this.treeBag.length) {
+      this.treeBag = [...this.trees];
+      for (let i = this.treeBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.treeBag[i], this.treeBag[j]] = [this.treeBag[j], this.treeBag[i]];
+      }
+      if (this.treeBag.length > 1 && this.treeBag[this.treeBag.length - 1] === this.lastTree) {
+        [this.treeBag[0], this.treeBag[this.treeBag.length - 1]] = [this.treeBag[this.treeBag.length - 1], this.treeBag[0]];
+      }
+    }
+    this.lastTree = this.treeBag.pop();
+    return this.lastTree;
+  }
+
+  private nextProp(): PropTpl | undefined {
+    if (!this.props.length) return undefined;
+    if (!this.propBag.length) {
+      this.propBag = [...new Set(this.props)];
+      for (let i = this.propBag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.propBag[i], this.propBag[j]] = [this.propBag[j], this.propBag[i]];
+      }
+      if (this.propBag.length > 1 && this.propBag[this.propBag.length - 1] === this.lastProp) {
+        [this.propBag[0], this.propBag[this.propBag.length - 1]] = [this.propBag[this.propBag.length - 1], this.propBag[0]];
+      }
+    }
+    this.lastProp = this.propBag.pop();
+    return this.lastProp;
+  }
+
   private fillDyn(dyn: THREE.Group) {
     const L = C.SEG_LEN;
     dyn.clear(); // models/geometry are shared, nothing to dispose
@@ -265,7 +301,8 @@ export class World {
     if (this.props.length) {
       for (const s of [-1, 1]) {
         if (Math.random() < 0.4) continue;
-        const p = this.props[Math.floor(Math.random() * this.props.length)];
+        const p = this.nextProp();
+        if (!p) continue;
         const o = p.obj.clone(true);
         if (p.vehicle) {
           o.position.set(s * 7.7, 0.03, (Math.random() - 0.5) * 12);
@@ -283,7 +320,7 @@ export class World {
       for (const z of [-6, 6]) {
         if (Math.random() < 0.25) continue;
         // some slots get a real tree model instead of a palm
-        const tpl = this.trees.length && Math.random() < 0.5 ? this.trees[Math.floor(Math.random() * this.trees.length)] : undefined;
+        const tpl = this.trees.length && Math.random() < 0.5 ? this.nextTree() : undefined;
         const p = tpl ? tpl.obj.clone(true) : this.makePalm();
         if (tpl) p.scale.setScalar(0.85 + Math.random() * 0.35);
         p.position.set(s * 6.3, 0, z + (Math.random() - 0.5) * 3);

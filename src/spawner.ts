@@ -132,6 +132,7 @@ export class Spawner {
     this.coins = [];
     this.cursor = 45;
     this.safeLane = 1;
+    this.rows = [];
   }
 
   /** Tidy backdrop for the menu: three parked trains of the same length, one on each track, nothing off the rails. */
@@ -457,7 +458,7 @@ export class Spawner {
         let c = cache.get(mt);
         if (!c) {
           c = mt.clone();
-          if (c.name === 'Cream') (c as THREE.MeshStandardMaterial).color.set(red ? 0xc23b2e : 0x1f8a4c);
+          if (c.name === 'Cream') (c as THREE.MeshLambertMaterial).color.set(red ? 0xc23b2e : 0x1f8a4c);
           cache.set(mt, c);
         }
         return c;
@@ -768,7 +769,8 @@ export class Spawner {
       if (far > 0 || near < 0) continue;
       if (o.kind === 'ramp') {
         const h = (o.y1 * near) / o.len; // 0 at the low end, roof height at the train
-        if (feetY >= h - 0.8) best = Math.max(best, h);
+        // Step onto the ramp when below or close to its surface; ignore it when jumping well above.
+        if (feetY <= h + 0.8) best = Math.max(best, h);
       } else if (feetY >= roofTop(o.y1)) best = Math.max(best, o.y1);
     }
     return best;
