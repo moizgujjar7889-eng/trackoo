@@ -4,9 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0b3d4c" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="description" content="Trackoo - Karachi endless runner. Dodge trains, grab power-ups, run on the rooftops." />
     <link rel="icon" type="image/png" href="pwa-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -40,18 +37,13 @@
 
       .overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
         gap:14px; padding:24px; text-align:center; }
-      #menu { justify-content:flex-start; padding: max(16px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); gap:10px;
-        background:linear-gradient(180deg,rgba(3,12,28,.30) 0%,rgba(3,12,28,.04) 34%,rgba(3,12,28,.24) 57%,rgba(3,8,22,.94) 100%); }
-      #menu .bottom { margin-top:auto; padding:18px 16px 16px; display:flex; flex-direction:column; align-items:center; gap:13px; width:min(100%,460px);
-        border:1px solid #bdeaff44; border-radius:28px; background:linear-gradient(145deg,rgba(10,30,54,.88),rgba(4,13,29,.91));
-        box-shadow:0 18px 55px #0008,inset 0 1px 0 #ffffff24; backdrop-filter:blur(14px); }
-      .menuTag { margin-top:-4px; padding:7px 13px; border:1px solid #bcecff55; border-radius:999px; background:#061b31aa; color:#bdeeff;
-        font-size:10px; font-weight:900; letter-spacing:2.4px; text-shadow:0 2px 8px #000; }
-      .menuHint { color:#d5eaff; opacity:.78; font-size:12px; letter-spacing:.4px; }
-      .menuDivider { width:54px; height:3px; border-radius:3px; background:linear-gradient(90deg,#34d7ff,#ffc857); box-shadow:0 0 14px #34d7ff66; }
-      .topbar { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:5px 2px; }
-      .chip { display:flex; align-items:center; gap:8px; min-width:104px; padding:4px 16px 4px 6px; border-radius:999px;
-        background:linear-gradient(145deg,#153653dd,#07182ddd); border:1px solid #bdeaff66; box-shadow:0 7px 22px #0005,inset 0 1px 0 #ffffff20;
+      #menu { justify-content:flex-start; padding-top:max(14px, env(safe-area-inset-top)); gap:8px;
+        background:linear-gradient(#0006 0%, #0000 22%, #0000 60%, #000b 100%); }
+      #menu .bottom { margin-top:auto; padding-bottom:max(26px, env(safe-area-inset-bottom));
+        display:flex; flex-direction:column; align-items:center; gap:14px; width:100%; }
+      .topbar { width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+      .chip { display:flex; align-items:center; gap:8px; min-width:112px; padding:4px 18px 4px 6px; border-radius:999px;
+        background:linear-gradient(#2c5384,#16304f); border:2px solid #ffffff66; box-shadow:0 4px 0 #0a1c33, 0 6px 12px #0006;
         font-weight:900; font-size:22px; color:#ffe08a; font-variant-numeric:tabular-nums; }
       .chip .trophy { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:19px;
         background:linear-gradient(#ff9b3d,#e2571b); border:2px solid #fff7; }
@@ -59,7 +51,7 @@
         background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 4px 0 #0d4a9e, 0 6px 12px #0006; }
       .iconbtn:active { transform:translateY(3px); box-shadow:0 1px 0 #0d4a9e; }
       .title { font-size:clamp(40px,11vw,64px); font-weight:900; letter-spacing:1px; color:var(--gold); text-shadow:0 4px 0 #b3261e, 0 7px 14px #0008; }
-      .logo { width:min(48vw,220px); height:auto; max-height:22vh; object-fit:contain; filter:drop-shadow(0 8px 22px #000c); pointer-events:none; animation:float 3.2s ease-in-out infinite; }
+      .logo { width:min(34vw,150px); height:auto; filter:drop-shadow(0 6px 10px #0009); pointer-events:none; animation:float 3.2s ease-in-out infinite; }
       @keyframes float { 0%,100% { transform:translateY(0) } 50% { transform:translateY(-6px) } }
       .sub { opacity:.9; font-size:13px; letter-spacing:.5px; text-shadow:0 2px 6px #000c; }
       .btn { pointer-events:auto; border:3px solid #fff; border-radius:20px; padding:14px 40px; font-size:26px;
@@ -67,18 +59,23 @@
         background:linear-gradient(#4cd964,#1e9e3a); box-shadow:0 5px 0 #11702a, 0 8px 18px #0006; }
       .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #11702a; }
       .btn.alt { background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 5px 0 #0d4a9e, 0 8px 18px #0006; font-size:20px; padding:10px 28px; }
-      .btn.play { position:relative; overflow:hidden; width:min(100%,310px); font-size:30px; padding:14px 40px; border-radius:18px; letter-spacing:3px;
-        color:#041b2b; text-shadow:0 1px 0 #ffffff80; border:1px solid #d6fbff; background:linear-gradient(105deg,#b8f4ff,#36d5ed 48%,#9df5c7);
-        box-shadow:0 5px 0 #087b91,0 12px 28px #16cde955; animation:pulse 1.8s ease-in-out infinite; }
+      .btn.play { position:relative; overflow:hidden; font-size:38px; padding:12px 74px; border-radius:26px; text-shadow:0 3px 0 #11702a;
+        animation:pulse 1.4s ease-in-out infinite; }
       .btn.play::after { content:''; position:absolute; top:0; left:-60%; width:40%; height:100%; background:linear-gradient(100deg,#fff0,#fff8,#fff0);
         transform:skewX(-20deg); animation:shine 2.6s ease-in-out infinite; }
+      .btn.play.wait { animation:none; filter:grayscale(.6) brightness(.8); pointer-events:none; font-size:28px; }
+      #power { position:absolute; right:max(14px, env(safe-area-inset-right)); top:calc(max(14px, env(safe-area-inset-top)) + 132px);
+        display:flex; align-items:center; gap:8px; padding:4px 12px 4px 8px; border-radius:999px; background:rgba(22,48,79,.9); border:2px solid #ffffff66; }
+      #power .pbar { width:84px; height:10px; border-radius:6px; background:#0008; overflow:hidden; }
+      #power .pbar i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#ffd75a,#ff7a1a); }
+      #powerIcon { font-size:26px; }
       @keyframes pulse { 0%,100% { transform:scale(1) } 50% { transform:scale(1.05) } }
       @keyframes shine { 0%,55% { left:-60% } 100% { left:130% } }
       .ribbon { display:flex; align-items:center; gap:10px; }
-      #charName { min-width:170px; padding:10px 22px; font-size:18px; font-weight:900; letter-spacing:1.4px; border-radius:14px; color:#eafaff;
-        background:linear-gradient(145deg,#173b59,#0a1e36); border:1px solid #75dff4aa; box-shadow:inset 0 1px 0 #ffffff20,0 8px 18px #0005; }
-      .arrow { pointer-events:auto; width:42px; height:42px; border-radius:50%; border:1px solid #a7eaff; cursor:pointer; font-size:16px; color:#e9fbff;
-        background:linear-gradient(145deg,#1d6384,#12334f); box-shadow:0 5px 14px #0005; }
+      #charName { min-width:170px; padding:9px 20px; font-size:22px; font-weight:900; border-radius:14px; color:#5a2d00; text-shadow:0 1px 0 #fff8;
+        background:linear-gradient(#ffd75a,#ff9f1c); border:3px solid #fff; box-shadow:0 4px 0 #b5620a, 0 6px 12px #0006; }
+      .arrow { pointer-events:auto; width:46px; height:46px; border-radius:50%; border:3px solid #fff; cursor:pointer; font-size:18px; color:#fff;
+        background:linear-gradient(#3aa0ff,#1769d6); box-shadow:0 4px 0 #0d4a9e; }
       .arrow:active { transform:translateY(3px); box-shadow:0 1px 0 #0d4a9e; }
       .stats { display:flex; gap:12px; }
       .stat { background:rgba(22,48,79,.9); border-radius:14px; padding:8px 16px; min-width:110px; }
@@ -90,35 +87,6 @@
       .big { font-size:48px; font-weight:900; font-variant-numeric:tabular-nums; }
       #pause, #over { background:#0005; }
       #newBest { color:#7dff9c; font-weight:900; }
-      #powerBar { position:absolute; left:14px; top:calc(max(14px, env(safe-area-inset-top)) + 70px); display:flex; flex-direction:column; gap:8px; }
-      .pu { display:flex; align-items:center; gap:8px; padding:5px 12px 5px 8px; border-radius:14px; background:rgba(22,48,79,.92); border:2px solid #ffffff2a; box-shadow:0 4px 12px #0005; animation:popin .25s ease-out; }
-      .pu span { font-size:22px; line-height:1; }
-      .pu i { display:block; width:74px; height:8px; border-radius:6px; overflow:hidden; background:#0007; }
-      .pu b { display:block; height:100%; width:100%; background:linear-gradient(90deg,#ffc857,#ff6b4a); }
-      .pu[data-k=magnet] b { background:linear-gradient(90deg,#ff5d5d,#ffd166); }
-      .pu[data-k=jetpack] b { background:linear-gradient(90deg,#34d7ff,#7dff9c); }
-      .pu[data-k=ride] b { background:linear-gradient(90deg,#b388ff,#34d7ff); }
-      @keyframes popin { from { transform:scale(.6); opacity:0 } to { transform:scale(1); opacity:1 } }
-      @keyframes fadein { from { opacity:0 } to { opacity:1 } }
-      .overlay:not(.hidden) { animation:fadein .25s ease-out; }
-      #over .card:not(.hidden), #pause .card { animation:popin .28s cubic-bezier(.2,1.4,.4,1); }
-      .legend { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; font-size:12px; color:#cfe8ff; opacity:.9; }
-      .legend span { background:#ffffff14; border-radius:999px; padding:3px 9px; white-space:nowrap; }
-      .loadpct { font-weight:900; letter-spacing:1px; font-size:15px; opacity:.9; margin-top:-10px; }
-      #loading { transition:opacity .35s; }
-      #loading.fade { opacity:0; pointer-events:none; }
-      .btn, .arrow, .iconbtn, #pauseBtn { touch-action:manipulation; }
-      .btn:focus-visible, .arrow:focus-visible, .iconbtn:focus-visible, #pauseBtn:focus-visible { outline:3px solid #fff; outline-offset:3px; }
-      @media (orientation:landscape) and (max-height:520px) {
-        #menu { flex-direction:row; flex-wrap:wrap; align-content:center; justify-content:center; gap:8px 18px; overflow:auto; }
-        #menu .topbar { order:0; }
-        #menu .bottom { margin-top:0; width:min(100%,420px); }
-        .logo { max-height:30vh; width:auto; }
-        .legend { display:none; }
-        .card { padding:14px 22px; gap:8px; } .card h2 { font-size:24px; } .big { font-size:36px; }
-      }
-      @media (max-height:650px) { .logo { width:min(34vw,150px); max-height:16vh; } #menu .bottom { gap:8px; padding:11px; } .menuTag { padding:5px 10px; } }
-      @media (prefers-reduced-motion: reduce) { .logo,.btn.play,.btn.play::after { animation:none !important; } }
 
       #loading { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center;
         justify-content:center; gap:22px; background:radial-gradient(#126a80,#0b3d4c); }
@@ -129,17 +97,78 @@
       .loadtrack { width:min(70vw,320px); height:14px; background:#0006; border-radius:8px; overflow:hidden; border:2px solid #fff4; }
       #loadbar { height:100%; width:0; background:linear-gradient(90deg,var(--gold),var(--red)); transition:width .15s; box-shadow:0 0 12px var(--gold); }
     </style>
+    <style>
+      /* ===== modern look: glass panels, neon accents, soft vignette ===== */
+      :root { --glass:rgba(12,20,36,.55); --edge:rgba(255,255,255,.2); --acc:#25e1ff; --acc2:#2a7bff; }
+      html, body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }
+      #app canvas { filter:saturate(1.14) contrast(1.05); }
+      #vignette { position:fixed; inset:0; pointer-events:none; z-index:1;
+        background:radial-gradient(ellipse at 50% 46%, transparent 56%, rgba(0,10,26,.45) 100%); }
+      #hud, .overlay { z-index:2; }
+      /* HUD */
+      #pauseBtn { width:50px; height:50px; border-radius:50%; background:var(--glass); border:1px solid var(--edge);
+        backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 6px 20px #0006; gap:6px; }
+      #pauseBtn i { width:6px; height:19px; background:#fff; border-radius:3px; }
+      .pill { background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge);
+        border-radius:18px; box-shadow:0 6px 20px #0005; }
+      #score { font-size:27px; letter-spacing:3px; padding:6px 18px; text-shadow:0 0 14px rgba(37,225,255,.7); }
+      .coinpill { font-size:24px; padding:4px 16px 4px 6px; }
+      .coinicon { width:32px; height:32px; font-size:18px; }
+      #power { left:50%; right:auto; top:calc(max(14px, env(safe-area-inset-top)) + 2px); transform:translateX(-50%);
+        background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge); box-shadow:0 6px 20px #0005; }
+      #power .pbar { width:110px; height:8px; }
+      #power .pbar i { background:linear-gradient(90deg,var(--acc),#7a5cff); box-shadow:0 0 10px var(--acc); }
+      /* menu */
+      #menu { padding:max(14px, env(safe-area-inset-top)) 18px 0 18px; justify-content:flex-start;
+        background:linear-gradient(rgba(0,10,25,.4) 0%, transparent 16%, transparent 50%, rgba(0,10,25,.55) 100%); }
+      .chip { background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge);
+        box-shadow:0 6px 20px #0005; border-radius:18px; padding:5px 16px 5px 6px; min-width:100px; color:#fff; font-size:21px; }
+      .chip .trophy { background:linear-gradient(135deg,#ffb020,#ff6a3d); border:0; }
+      .iconbtn { width:46px; height:46px; background:var(--glass); border:1px solid var(--edge); backdrop-filter:blur(12px);
+        -webkit-backdrop-filter:blur(12px); box-shadow:0 6px 20px #0005; font-size:21px; }
+      #menu .bottom { margin:auto -18px 0 -18px; width:calc(100% + 36px); gap:14px; align-items:center;
+        padding:18px 22px calc(20px + env(safe-area-inset-bottom)); background:rgba(8,16,32,.62);
+        backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4);
+        border-top:1px solid var(--edge); border-radius:30px 30px 0 0; box-shadow:0 -10px 40px #0007; }
+      .ribbon { width:100%; max-width:340px; justify-content:space-between; }
+      #charName { flex:1; min-width:0; background:none; border:0; box-shadow:none; color:#fff; font-size:22px; font-weight:800;
+        letter-spacing:.6px; padding:4px 8px; text-shadow:0 2px 10px #0008; }
+      .arrow { width:44px; height:44px; background:rgba(255,255,255,.1); border:1px solid var(--edge); box-shadow:none; font-size:15px; }
+      .btn { border:0; border-radius:18px; background:linear-gradient(135deg,var(--acc),var(--acc2)); text-shadow:0 2px 8px #0005;
+        box-shadow:0 8px 24px rgba(42,123,255,.45), inset 0 1px 0 #fff6; }
+      .btn:active { transform:translateY(2px) scale(.99); box-shadow:0 3px 10px rgba(42,123,255,.4); }
+      .btn.alt { background:rgba(255,255,255,.12); border:1px solid var(--edge); box-shadow:none; }
+      .btn.play { width:100%; max-width:340px; font-size:30px; letter-spacing:4px; padding:15px 20px; border-radius:20px; }
+      .btn.play.wait { background:linear-gradient(135deg,#667,#556); box-shadow:none; font-size:22px; letter-spacing:2px; }
+      .sub { font-size:12px; opacity:.75; letter-spacing:.4px; }
+      /* pause / game over */
+      #pause, #over { background:rgba(0,8,20,.45); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+      .card { background:rgba(12,20,36,.78); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+        border:1px solid var(--edge); border-radius:28px; box-shadow:0 24px 70px #000a; }
+      .card h2 { letter-spacing:3px; }
+      .stat { background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:16px; }
+      #loading { background:radial-gradient(ellipse at 50% 40%, #14566b, #071e2b); }
+      #loadbar { background:linear-gradient(90deg,var(--acc),#7a5cff); box-shadow:0 0 14px var(--acc); }
+      /* ===== v12: next-gen menu polish ===== */
+      #menu .bottom { background:linear-gradient(180deg,rgba(14,26,52,.72),rgba(6,12,26,.88)); border-top:1px solid rgba(37,225,255,.35); }
+      #charName { background:rgba(255,255,255,.07); border:1px solid var(--edge); border-radius:16px; padding:10px 8px; font-size:24px; }
+      .arrow { width:48px; height:48px; background:linear-gradient(135deg,rgba(37,225,255,.25),rgba(42,123,255,.25)); border:1px solid rgba(37,225,255,.5); }
+      .btn.play { box-shadow:0 10px 34px rgba(42,123,255,.6), 0 0 0 2px rgba(255,255,255,.25) inset, inset 0 1px 0 #fff8; }
+      .chip { border-color:rgba(37,225,255,.35); }
+      @media (prefers-reduced-motion: reduce) { .btn.play, .logo { animation:none; } }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="vignette"></div>
 
     <div id="hud" class="hidden">
       <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
-      <div id="powerBar"></div>
       <div id="hudRight">
         <div class="pill" id="score">000000</div>
         <div class="pill coinpill"><span class="coinicon">★</span><span id="coins">0</span></div>
       </div>
+      <div id="power" class="hidden"><span id="powerIcon"></span><div class="pbar"><i id="pfill"></i></div></div>
     </div>
 
     <div id="menu" class="overlay">
@@ -148,18 +177,13 @@
         <button id="muteBtn" class="iconbtn" aria-label="Sound">&#128266;</button>
         <div class="chip"><span class="trophy">&#127942;</span><b id="menuBest">0</b></div>
       </div>
-      <img class="logo" src="logo.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
-      <div class="menuTag">KARACHI • ENDLESS RUNNER</div>
       <div class="bottom">
-        <div class="menuDivider"></div>
         <div class="ribbon">
           <button id="charPrev" class="arrow" aria-label="Previous character">&#9664;</button>
           <div id="charName">...</div>
           <button id="charNext" class="arrow" aria-label="Next character">&#9654;</button>
         </div>
         <button id="playBtn" class="btn play">PLAY</button>
-        <div class="menuHint">CHOOSE YOUR RUNNER</div>
-        <div class="legend"><span>&#129522; Magnet</span><span>&#128640; Jetpack</span><span>&#128761;/&#128690; Ride: shield + x2</span></div>
         <div class="sub">Swipe &larr; &rarr; change track &middot; &uarr; jump &middot; &darr; slide</div>
       </div>
     </div>
@@ -189,13 +213,12 @@
     <div id="loading">
       <img class="loadlogo" src="logo.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
       <div class="loadtrack"><div id="loadbar"></div></div>
-      <div class="loadpct" id="loadpct">0%</div>
       <div class="loadtip" id="loadtip">Ramp se train ki chhat par chadho!</div>
     </div>
 
     <script>
       (function () {
-        var tips = ['Power-ups: magnet, jetpack, hoverboard aur bike dhoondo!', 'Hoverboard ek takkar bacha leta hai.', 'Jetpack mein aasman ke coins jama karo!', 'Ramp se train ki chhat par chadho!', 'Coins jama karo, naye characters kholo.', 'Train ke saamne se takrana khatarnak hai!', 'Jump se barrier paar karo, slide se neeche se niklo.'];
+        var tips = ['Ramp se train ki chhat par chadho!', 'Coins jama karo, naye characters kholo.', 'Train ke saamne se takrana khatarnak hai!', 'Jump se barrier paar karo, slide se neeche se niklo.'];
         var tip = document.getElementById('loadtip');
         if (tip) tip.textContent = tips[Math.floor(Math.random() * tips.length)];
         function show(m) {
