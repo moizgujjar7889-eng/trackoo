@@ -97,9 +97,63 @@
       .loadtrack { width:min(70vw,320px); height:14px; background:#0006; border-radius:8px; overflow:hidden; border:2px solid #fff4; }
       #loadbar { height:100%; width:0; background:linear-gradient(90deg,var(--gold),var(--red)); transition:width .15s; box-shadow:0 0 12px var(--gold); }
     </style>
+    <style>
+      /* ===== modern look: glass panels, neon accents, soft vignette ===== */
+      :root { --glass:rgba(12,20,36,.55); --edge:rgba(255,255,255,.2); --acc:#25e1ff; --acc2:#2a7bff; }
+      html, body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }
+      #app canvas { filter:saturate(1.14) contrast(1.05); }
+      #vignette { position:fixed; inset:0; pointer-events:none; z-index:1;
+        background:radial-gradient(ellipse at 50% 46%, transparent 56%, rgba(0,10,26,.45) 100%); }
+      #hud, .overlay { z-index:2; }
+      /* HUD */
+      #pauseBtn { width:50px; height:50px; border-radius:50%; background:var(--glass); border:1px solid var(--edge);
+        backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 6px 20px #0006; gap:6px; }
+      #pauseBtn i { width:6px; height:19px; background:#fff; border-radius:3px; }
+      .pill { background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge);
+        border-radius:18px; box-shadow:0 6px 20px #0005; }
+      #score { font-size:27px; letter-spacing:3px; padding:6px 18px; text-shadow:0 0 14px rgba(37,225,255,.7); }
+      .coinpill { font-size:24px; padding:4px 16px 4px 6px; }
+      .coinicon { width:32px; height:32px; font-size:18px; }
+      #power { left:50%; right:auto; top:calc(max(14px, env(safe-area-inset-top)) + 2px); transform:translateX(-50%);
+        background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge); box-shadow:0 6px 20px #0005; }
+      #power .pbar { width:110px; height:8px; }
+      #power .pbar i { background:linear-gradient(90deg,var(--acc),#7a5cff); box-shadow:0 0 10px var(--acc); }
+      /* menu */
+      #menu { padding:max(14px, env(safe-area-inset-top)) 18px 0 18px; justify-content:flex-start;
+        background:linear-gradient(rgba(0,10,25,.4) 0%, transparent 16%, transparent 50%, rgba(0,10,25,.55) 100%); }
+      .chip { background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge);
+        box-shadow:0 6px 20px #0005; border-radius:18px; padding:5px 16px 5px 6px; min-width:100px; color:#fff; font-size:21px; }
+      .chip .trophy { background:linear-gradient(135deg,#ffb020,#ff6a3d); border:0; }
+      .iconbtn { width:46px; height:46px; background:var(--glass); border:1px solid var(--edge); backdrop-filter:blur(12px);
+        -webkit-backdrop-filter:blur(12px); box-shadow:0 6px 20px #0005; font-size:21px; }
+      #menu .bottom { margin:auto -18px 0 -18px; width:calc(100% + 36px); gap:14px; align-items:center;
+        padding:18px 22px calc(20px + env(safe-area-inset-bottom)); background:rgba(8,16,32,.62);
+        backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4);
+        border-top:1px solid var(--edge); border-radius:30px 30px 0 0; box-shadow:0 -10px 40px #0007; }
+      .ribbon { width:100%; max-width:340px; justify-content:space-between; }
+      #charName { flex:1; min-width:0; background:none; border:0; box-shadow:none; color:#fff; font-size:22px; font-weight:800;
+        letter-spacing:.6px; padding:4px 8px; text-shadow:0 2px 10px #0008; }
+      .arrow { width:44px; height:44px; background:rgba(255,255,255,.1); border:1px solid var(--edge); box-shadow:none; font-size:15px; }
+      .btn { border:0; border-radius:18px; background:linear-gradient(135deg,var(--acc),var(--acc2)); text-shadow:0 2px 8px #0005;
+        box-shadow:0 8px 24px rgba(42,123,255,.45), inset 0 1px 0 #fff6; }
+      .btn:active { transform:translateY(2px) scale(.99); box-shadow:0 3px 10px rgba(42,123,255,.4); }
+      .btn.alt { background:rgba(255,255,255,.12); border:1px solid var(--edge); box-shadow:none; }
+      .btn.play { width:100%; max-width:340px; font-size:30px; letter-spacing:4px; padding:15px 20px; border-radius:20px; }
+      .btn.play.wait { background:linear-gradient(135deg,#667,#556); box-shadow:none; font-size:22px; letter-spacing:2px; }
+      .sub { font-size:12px; opacity:.75; letter-spacing:.4px; }
+      /* pause / game over */
+      #pause, #over { background:rgba(0,8,20,.45); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+      .card { background:rgba(12,20,36,.78); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+        border:1px solid var(--edge); border-radius:28px; box-shadow:0 24px 70px #000a; }
+      .card h2 { letter-spacing:3px; }
+      .stat { background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:16px; }
+      #loading { background:radial-gradient(ellipse at 50% 40%, #14566b, #071e2b); }
+      #loadbar { background:linear-gradient(90deg,var(--acc),#7a5cff); box-shadow:0 0 14px var(--acc); }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="vignette"></div>
 
     <div id="hud" class="hidden">
       <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
@@ -116,7 +170,6 @@
         <button id="muteBtn" class="iconbtn" aria-label="Sound">&#128266;</button>
         <div class="chip"><span class="trophy">&#127942;</span><b id="menuBest">0</b></div>
       </div>
-      <img class="logo" src="logo.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
       <div class="bottom">
         <div class="ribbon">
           <button id="charPrev" class="arrow" aria-label="Previous character">&#9664;</button>

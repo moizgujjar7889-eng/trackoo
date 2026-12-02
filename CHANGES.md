@@ -92,3 +92,11 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - Menu: logo chhota, camera peeche + upar (logo character ke sir par nahi). PLAY "LOADING..." jab tak trains na aa jayein.
 - Ramp: lakri ke takhte + peeli/kaali patti, steel side. Khadi trains ab 44 ya 66 m lambi. Pull aur gantry aur uunche (deck 12.8 m, beam 16.8 m).
 - Awazein: sirf coin, takkar/girna, start, button click. Jump/slide/lane/qadmon ki awaz band.
+
+## Update 11
+- **2 characters, Mixamo animations ke saath**: Zayn (hero) aur K-Star. Zayn ki mesh 2.3 lakh vertices thi, ab ~14 hazaar triangles (FBX ke andar hi kam ki gayi, skeleton aur Mixamo clips waise hi). Har character ~3.4MB, sirf select karne par load. Purane 4 characters hata diye (public 30MB -> 16MB).
+- Menu mein logo nahi. Menu/HUD/pause/game over naye modern (glass) look mein, halka vignette aur rang thora gehra.
+- Hoverboard / cycle / jetpack pakarte hi character bhagna band karke idle pose mein aata hai (sawari). Hoverboard 20 s, cycle 14 s, jetpack 7 s: is dauran takkar se nuksan nahi, aur ye cheezein beech mein gayab nahi hoti (aakhri 2 s mein sirf blink).
+- Jetpack ab 10 m ooncha (pull ke neeche se guzarta hai), aasman mein coins uski uunchai par.
+- Khadi trains ab 66 / 88 / 110 m lambi, chhat par 30 tak coins. Ramp: dark deck, chamakte chevron (cyan/peela).
+- Menu pehle khulta hai; character baad mein aata hai; PLAY tab khulta hai jab character + trains load ho jayein.
