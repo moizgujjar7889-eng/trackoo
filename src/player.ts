@@ -15,7 +15,7 @@ interface CharacterSet {
   name: string; // shown in the menu
   hidden?: boolean; // fallback only, not selectable in the menu
   keepMaps?: boolean; // FBX carries its own (embedded) textures: do not force a texture on it
-  slideHipScale?: number; // clip borrowed from another character: scale hips height to this skeleton
+  hipScale?: Partial<Record<Anim, number>>; // clip borrowed from another character: scale its hips height to this skeleton
   dir: string;
   main: string; // skinned character file
   mainHasRun: boolean; // true: main file also holds the run clip
@@ -29,28 +29,17 @@ interface CharacterSet {
 // Ch46 (Mixamo) is tried first, then the kid, then the old Mixamo character.
 const SETS: CharacterSet[] = [
   {
+    // Zayn (hero): Mixamo rig, mesh reduced to ~14k triangles. Stumble.fbx comes from K-Star's rig, so its hips are scaled.
     id: 'zayn',
     name: 'Zayn',
     dir: 'models/zayn/',
-    main: 'hero.glb',
-    glbClips: { run: 'Run', idle: 'Idle', jump: 'Jump', die: 'Death (fall back)', stumble: 'Hit reaction (light)', fall: 'Fall loop' },
-    procSlide: true,
-    mainHasRun: false,
-    keepMaps: true,
-    jumpLand: 1,
-    dieStart: 0,
-    clips: [],
-  },
-  {
-    id: 'ch46',
-    name: 'Ch46',
-    dir: 'models/ch46/',
     main: 'Character.fbx',
     mainHasRun: false,
-    texture: 'diffuse.jpg',
+    keepMaps: true,
     jumpLand: 0.73,
-    dieStart: 1.0,
+    dieStart: 0.5,
     flattenJump: true,
+    hipScale: { stumble: 1.096 },
     clips: [
       ['run', 'Run.fbx'],
       ['idle', 'Idle.fbx'],
@@ -60,51 +49,14 @@ const SETS: CharacterSet[] = [
     ],
   },
   {
-    id: 'ch03',
-    name: 'Ch03',
-    dir: 'models/ch03/',
+    id: 'kstar',
+    name: 'K-Star',
+    dir: 'models/kstar/',
     main: 'Character.fbx',
     mainHasRun: false,
     keepMaps: true,
-    jumpLand: 0.7,
-    dieStart: 1.9,
-    flattenJump: true,
-    slideHipScale: 1.19, // Ch03's own Running_Slide.fbx had no animation: Granny's slide is used on Ch03's skeleton
-    clips: [
-      ['run', 'Run.fbx'],
-      ['idle', 'Idle.fbx'],
-      ['jump', 'Jump.fbx'],
-      ['slide', 'Slide.fbx'],
-      ['die', 'Die.fbx'],
-    ],
-  },
-  {
-    id: 'granny',
-    name: 'Sporty Granny',
-    dir: 'models/granny/',
-    main: 'Character.fbx',
-    mainHasRun: false,
-    keepMaps: true,
-    jumpLand: 0.78,
-    dieStart: 1.9,
-    flattenJump: true,
-    clips: [
-      ['run', 'Run.fbx'],
-      ['idle', 'Idle.fbx'],
-      ['jump', 'Jump.fbx'],
-      ['slide', 'Slide.fbx'],
-      ['die', 'Die.fbx'],
-    ],
-  },
-  {
-    id: 'eve',
-    name: 'Eve',
-    dir: 'models/eve/',
-    main: 'Character.fbx',
-    mainHasRun: false,
-    keepMaps: true,
-    jumpLand: 0.77,
-    dieStart: 0.9,
+    jumpLand: 0.73,
+    dieStart: 0.5,
     flattenJump: true,
     clips: [
       ['run', 'Run.fbx'],
@@ -184,6 +136,9 @@ export class Player {
   /** jetpack: height to fly at (0 = not flying) */
   hover = 0;
   private rideObj?: THREE.Object3D;
+  setRideVisible(v: boolean) {
+    if (this.rideObj) this.rideObj.visible = v;
+  }
 
   /** Show a power-up on the runner: hoverboard / bike under the feet, jetpack on the back. null removes it. */
   setRide(type: 'hoverboard' | 'bike' | 'jetpack' | null) {
@@ -191,6 +146,8 @@ export class Player {
       this.rideObj.removeFromParent();
       this.rideObj = undefined;
     }
+    this.rideMode = !!type;
+    if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle')) this.play(type ? 'idle' : 'run');
     if (!type) return;
     const src = this.assets.powerups?.[type];
     if (!src) return;
@@ -310,7 +267,8 @@ export class Player {
           clip.name = name;
           // Mixamo clips can carry forward root motion; keep the body in place.
           this.pruneTracks(clip, main);
-          if (name === 'slide' && set.slideHipScale) this.scaleHips(clip, set.slideHipScale);
+          const hs = set.hipScale?.[name];
+          if (hs) this.scaleHips(clip, hs);
           this.lockRoot(clip, name !== 'idle', name === 'jump' && !!set.flattenJump);
           this.actions[name] = this.mixer!.clipAction(clip);
         };
@@ -666,8 +624,10 @@ export class Player {
     this.play('run');
   }
 
+  private rideMode = false; // riding / flying: stand still instead of running
   private play(name: Anim, once = false, fitSeconds?: number) {
     if (!this.mixer) return;
+    if (this.rideMode && name === 'run') name = 'idle';
     const a = this.actions[name];
     if (!a) return;
     if (this.current === name && !once) return;

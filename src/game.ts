@@ -12,6 +12,8 @@ type State = 'menu' | 'run' | 'dead';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
+const JET_HEIGHT = 10; // jetpack flight height: below the footbridges (12.8 m), so you fly under them
+
 export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -90,12 +92,17 @@ export class Game {
   }
 
   async init() {
-    await this.player.load(this.save.char);
-    this.showCharName();
     this.spawner.reset();
     this.refreshMenu();
     this.setReady(false);
+    // the menu opens right away; the character appears as soon as its files arrive
+    $('charName').textContent = 'Loading...';
+    this.playerLoad = this.player.load(this.save.char).then(() => {
+      this.showCharName();
+      this.refreshMenu();
+    });
   }
+  private playerLoad: Promise<void> = Promise.resolve();
 
   private ready = false;
   private setReady(r: boolean) {
@@ -106,7 +113,8 @@ export class Game {
   }
 
   /** The second loading stage (trains, power-ups) is done: build the materials once, then PLAY opens. */
-  onAssetsReady() {
+  async onAssetsReady() {
+    await this.playerLoad;
     this.spawner.prewarm();
     this.renderer.compile(this.scene, this.camera);
     this.setReady(true);
@@ -319,8 +327,6 @@ export class Game {
     this.invuln = 0;
     this.stumbleT = 0;
     this.hitSlowT = 0;
-    this.shield = false;
-    this.shieldT = 0;
     this.player.setMenu();
     this.player.startRun();
     this.state = 'run';
@@ -379,7 +385,7 @@ export class Game {
       const base = Math.min(C.MAX_SPEED, C.BASE_SPEED + this.elapsed * C.RAMP);
       this.hitSlowT = Math.max(0, this.hitSlowT - dt);
       const slowF = this.hitSlowT > 0 ? 0.45 + 0.55 * (1 - this.hitSlowT / 1.4) : 1; // drops to 45% then speeds back up
-      this.speed = base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? 1.25 : this.power?.type === 'jetpack' ? 1.12 : 1);
+      this.speed = base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? 1.2 : this.power?.type === 'jetpack' ? 1.12 : 1);
       const dz = this.speed * dt;
       this.dist += dz;
       this.world.update(dz);
@@ -407,14 +413,8 @@ export class Game {
       this.invuln = Math.max(0, this.invuln - dt);
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
-      if (hit && this.shield) {
-        // hoverboard: it takes the hit instead of the runner
-        this.shield = false;
-        this.shieldT = 0;
-        if (this.power?.type !== 'bike') this.player.setRide(null);
-        this.invuln = 1.6;
-        this.shake = 0.4;
-        audio.thud();
+      if (hit && (this.power?.type === 'hoverboard' || this.power?.type === 'bike')) {
+        this.breakRide(); // the board / bike takes the hit instead of the runner (Subway Surfers rule)
       } else if (hit) {
         // Subway Surfers rule: scraping the SIDE of something while changing lane = stumble (go back, keep running).
         // Running into the FRONT of a train / barrier, or a second hit within 5 s, ends the run.
@@ -454,71 +454,69 @@ export class Game {
 
   // ------------------------------------------------------------ power-ups
   private power: { type: PowerType; t: number; dur: number } | null = null;
-  private shield = false; // hoverboard: absorbs one hit
-  private shieldT = 0;
   private skyT = 0;
+  private static readonly POWER_TIME: Record<PowerType, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14 };
 
   private takePower(type: PowerType) {
     audio.start();
-    if (type === 'hoverboard') {
-      this.shield = true;
-      this.shieldT = 25;
-      if (this.power?.type !== 'bike') this.player.setRide('hoverboard');
-      return;
-    }
     this.endPower(false);
-    this.power = { type, t: type === 'magnet' ? 12 : type === 'jetpack' ? 7 : 10, dur: type === 'magnet' ? 12 : type === 'jetpack' ? 7 : 10 };
+    const dur = Game.POWER_TIME[type];
+    this.power = { type, t: dur, dur };
     if (type === 'jetpack') {
       this.player.setRide('jetpack');
-      this.player.hover = 7;
+      this.player.hover = JET_HEIGHT;
       this.skyT = 0;
-    } else if (type === 'bike') this.player.setRide('bike');
+    } else if (type === 'hoverboard' || type === 'bike') this.player.setRide(type);
   }
 
-  /** @param silent true when the run starts / ends (no landing protection needed) */
+  /** Hoverboard / bike absorbs one crash: it breaks, the runner hops to a free lane (if any) and is safe for a moment. */
+  private breakRide() {
+    const h = this.player.hitHeight;
+    this.endPower(false);
+    for (const d of [-1, 1]) {
+      const nl = this.player.lane + d;
+      if (nl < 0 || nl >= C.LANES.length) continue;
+      if (!this.spawner.collides(C.LANES[nl], this.player.y, h)) {
+        if (d < 0) this.player.moveLeft();
+        else this.player.moveRight();
+        break;
+      }
+    }
+    this.invuln = Math.max(this.invuln, 2.5); // enough to get clear of a train front
+    this.shake = 0.45;
+    audio.thud();
+  }
+
+  /** @param silent true when a run starts / ends (no landing protection needed) */
   private endPower(silent: boolean) {
     const p = this.power;
     this.power = null;
     this.spawner.setMagnet(false, 0, 0);
-    if (!p) {
-      if (silent) {
-        this.player.hover = 0;
-        this.player.setRide(null);
-      }
-      return;
-    }
-    if (p.type === 'jetpack') {
-      this.player.hover = 0;
-      if (!silent) this.invuln = Math.max(this.invuln, 1.5); // safe landing
-    }
-    if (p.type === 'bike' && !silent) this.invuln = Math.max(this.invuln, 1.0);
-    this.player.setRide(silent || !this.shield ? null : 'hoverboard');
+    this.player.hover = 0;
+    this.player.setRide(null);
+    if (p && !silent && p.type !== 'magnet') this.invuln = Math.max(this.invuln, p.type === 'jetpack' ? 1.6 : 1.0); // safe landing
   }
 
   private updatePower(dt: number) {
     const got = this.spawner.collectPower(this.player.x, this.player.y);
     if (got) this.takePower(got);
     const p = this.power;
-    if (p) {
-      p.t -= dt;
-      if (p.type === 'magnet') this.spawner.setMagnet(true, this.player.x, this.player.y + 0.9);
-      else if (p.type === 'jetpack') {
-        this.invuln = Math.max(this.invuln, 0.3);
+    if (!p) return;
+    p.t -= dt;
+    if (p.type === 'magnet') this.spawner.setMagnet(true, this.player.x, this.player.y + 0.9);
+    else {
+      if (p.type === 'jetpack') this.invuln = Math.max(this.invuln, 0.3); // only the jetpack (flying above everything) is untouchable
+      if (p.type === 'jetpack') {
         this.skyT -= dt;
         if (this.skyT <= 0) {
-          this.skyT = 0.3;
-          this.spawner.addSkyCoin(this.player.x); // coins in the sky while flying
+          this.skyT = 0.28;
+          this.spawner.addSkyCoin(this.player.x, JET_HEIGHT + 0.9); // coins up in the sky
         }
-      } else if (p.type === 'bike') this.invuln = Math.max(this.invuln, 0.3);
-      if (p.t <= 0) this.endPower(false);
-    }
-    if (this.shield) {
-      this.shieldT -= dt;
-      if (this.shieldT <= 0) {
-        this.shield = false;
-        if (this.power?.type !== 'bike') this.player.setRide(null);
       }
+      // it only blinks in the last 2 seconds as a warning, it never disappears before that
+      this.player.setRideVisible(p.t > 2 || Math.floor(p.t * 6) % 2 === 0);
     }
+    if (p.t <= 0) this.endPower(false);
   }
 
   private updateHud(force = false) {
@@ -528,7 +526,7 @@ export class Game {
     if (force) $('score').textContent = '000000';
     const box = document.getElementById('power');
     if (box) {
-      const cur = this.power ?? (this.shield ? { type: 'hoverboard' as PowerType, t: this.shieldT, dur: 25 } : null);
+      const cur = this.power;
       box.classList.toggle('hidden', !cur);
       if (cur) {
         const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}' };

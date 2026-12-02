@@ -200,8 +200,8 @@ export class Spawner {
   }
 
   /** a coin high up in the sky (used while the jetpack is on) */
-  addSkyCoin(x: number) {
-    this.addCoin(x, 7.9, -C.SPAWN_DIST * 0.55);
+  addSkyCoin(x: number, y: number) {
+    this.addCoin(x, y, -C.SPAWN_DIST * 0.55);
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
@@ -485,7 +485,7 @@ export class Spawner {
   private lenFor(style: TrainStyle, moving: boolean) {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-    if (style === 'br' && this.has('br-deltic')) return moving ? pick([22, 44]) : pick([44, 66, 66]);
+    if (style === 'br' && this.has('br-deltic')) return moving ? pick([22, 44]) : pick([66, 88, 110]); // long parked trains: a long roof to run on
     if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
     if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
     return moving ? pick([10, 12, 14]) : pick([12, 16, 20]);
@@ -617,7 +617,7 @@ export class Spawner {
     if (walk && roof && ramp) {
       const near = z + len / 2; // end of the train that faces the player
       this.addRamp(x, near, roof);
-      this.coinLine(x, roof + 0.9, Math.max(4, Math.min(10, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // coins on the roof
+      this.coinLine(x, roof + 0.9, Math.max(4, Math.min(30, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // coins on the roof
     }
   }
 
@@ -686,35 +686,40 @@ export class Spawner {
 
   private rampMats?: THREE.Material[];
   private makeRampMats(): THREE.Material[] {
+    // dark deck with glowing chevrons pointing up the slope and neon edges
     const cv = document.createElement('canvas');
     cv.width = 256;
     cv.height = 256;
     const g = cv.getContext('2d')!;
-    const cols = ['#9c6a3a', '#a8743f', '#8f5d31', '#b07c45'];
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = cols[i % cols.length];
-      g.fillRect(0, i * 32, 256, 32);
-      g.fillStyle = '#00000030';
-      for (let k = 0; k < 6; k++) g.fillRect(((i * 53 + k * 41) % 240) + 4, i * 32 + 6 + ((k * 7) % 18), 40 + (k * 13) % 50, 2);
-      g.fillStyle = '#3a220f';
-      g.fillRect(0, i * 32, 256, 3); // gap between planks
-      g.fillStyle = '#d9b36a';
-      g.fillRect(10, i * 32 + 14, 4, 4);
-      g.fillRect(242, i * 32 + 14, 4, 4); // nails
-    }
-    g.fillStyle = '#ffcc00';
-    g.fillRect(0, 0, 14, 256);
-    g.fillRect(242, 0, 14, 256); // yellow edge stripes
-    g.fillStyle = '#1b1b1b';
-    for (let y = 0; y < 256; y += 32) {
-      g.fillRect(0, y, 14, 16);
-      g.fillRect(242, y, 14, 16);
-    }
+    g.fillStyle = '#1b2431';
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#243044';
+    for (let y = 0; y < 256; y += 16) g.fillRect(24, y, 208, 2);
+    const chevron = (y: number, col: string) => {
+      g.shadowColor = col;
+      g.shadowBlur = 14;
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(34, y + 70);
+      g.lineTo(128, y);
+      g.lineTo(222, y + 70);
+      g.lineTo(222, y + 100);
+      g.lineTo(128, y + 30);
+      g.lineTo(34, y + 100);
+      g.closePath();
+      g.fill();
+    };
+    chevron(10, '#25e1ff');
+    chevron(138, '#ffd23f');
+    g.shadowBlur = 0;
+    g.fillStyle = '#25e1ff';
+    g.fillRect(0, 0, 10, 256);
+    g.fillRect(246, 0, 10, 256);
     const t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
-    return [new THREE.MeshLambertMaterial({ map: t }), new THREE.MeshLambertMaterial({ color: 0x37424f, side: THREE.DoubleSide })];
+    return [new THREE.MeshBasicMaterial({ map: t }), new THREE.MeshLambertMaterial({ color: 0x2a3646, side: THREE.DoubleSide })];
   }
 
   /** A wooden ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
@@ -727,7 +732,7 @@ export class Spawner {
       const A = [-w, 0, L / 2], B = [w, 0, L / 2], Cc = [-w, roof, -L / 2], D = [w, roof, -L / 2], E = [-w, 0, -L / 2], F = [w, 0, -L / 2];
       const tri = (a: number[], b: number[], c: number[]) => [...a, ...b, ...c];
       const pos = [...tri(A, B, D), ...tri(A, D, Cc), ...tri(A, Cc, E), ...tri(B, F, D), ...tri(Cc, D, F), ...tri(Cc, F, E)];
-      const vL = Math.sqrt(L * L + roof * roof) / 1.2; // plank rows along the slope
+      const vL = Math.sqrt(L * L + roof * roof) / 2.4; // one chevron pair per ~2.4 m of slope
       const uv = [0, 0, 1, 0, 1, vL, 0, 0, 1, vL, 0, vL, ...new Array(24).fill(0)];
       geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
