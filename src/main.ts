@@ -1,39 +1,33 @@
-import { loadAssets } from './assets';
+import { loadAssets, loadRest, loadLater } from './assets';
 import { Game } from './game';
 
-// Trackoo entry point: load assets (progress bar) -> create the game -> hide the loading screen.
-const host = document.getElementById('app') as HTMLElement;
-const loading = document.getElementById('loading');
-const bar = document.getElementById('loadbar');
-const pct = document.getElementById('loadpct');
+const loading = document.getElementById('loading')!;
+const bar = document.getElementById('loadbar')!;
 
-function progress(p: number) {
-  const v = Math.round(Math.min(1, Math.max(0, p)) * 100);
-  if (bar) bar.style.width = `${v}%`;
-  if (pct) pct.textContent = `${v}%`;
-}
-
-async function boot() {
-  try {
-    const assets = await loadAssets(progress);
-    const game = new Game(host, assets);
-    await game.init();
-    game.run();
-    progress(1);
-    loading?.classList.add('fade');
-    window.setTimeout(() => loading?.classList.add('hidden'), 350);
-  } catch (err) {
-    console.error('[Trackoo] boot failed', err);
-    // index.html shows a friendly error card for unhandled errors / rejections
-    throw err;
-  }
-}
-
-void boot();
-
-// offline support (production build only: the dev server must not be cached)
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// offline support: a service worker caches the game after the first visit
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('[SW] register failed', e));
   });
 }
+
+(async () => {
+  try {
+    const assets = await loadAssets((p) => {
+      bar.style.width = Math.round(p * 100) + '%';
+    });
+    const game = new Game(document.getElementById('app')!, assets);
+    await game.init();
+    loading.classList.add('hidden');
+    game.run();
+    // stage 2 (trains, power-ups) opens PLAY; stage 3 (trees, street props, more buildings) loads while you play
+    loadRest(assets)
+      .then(() => game.onAssetsReady())
+      .then(() => loadLater(assets))
+      .catch((e) => console.warn('[Assets] background loading problem', e));
+  } catch (e) {
+    console.error(e);
+    const stack = String((e as Error)?.stack ?? '').split('\n').slice(0, 6).join('\n');
+    loading.innerHTML = `<p style="padding:24px;color:#fff;font:16px sans-serif">Load error: ${String(e)}</p><pre style="padding:0 24px;color:#cfe;font:11px monospace;white-space:pre-wrap">${stack}</pre>`;
+  }
+})();

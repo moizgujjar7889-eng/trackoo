@@ -4,8 +4,8 @@ export const C = {
   OUTER_X: 5.2, // x of the decorative outer tracks
 
   SEG_LEN: 24,
-  SEG_COUNT: 7,
-  SPAWN_DIST: 110,
+  SEG_COUNT: 8,
+  SPAWN_DIST: 140,
 
   BASE_SPEED: 20,
   MAX_SPEED: 42,
