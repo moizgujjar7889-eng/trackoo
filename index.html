@@ -149,6 +149,13 @@
       .stat { background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:16px; }
       #loading { background:radial-gradient(ellipse at 50% 40%, #14566b, #071e2b); }
       #loadbar { background:linear-gradient(90deg,var(--acc),#7a5cff); box-shadow:0 0 14px var(--acc); }
+      /* ===== v12: next-gen menu polish ===== */
+      #menu .bottom { background:linear-gradient(180deg,rgba(14,26,52,.72),rgba(6,12,26,.88)); border-top:1px solid rgba(37,225,255,.35); }
+      #charName { background:rgba(255,255,255,.07); border:1px solid var(--edge); border-radius:16px; padding:10px 8px; font-size:24px; }
+      .arrow { width:48px; height:48px; background:linear-gradient(135deg,rgba(37,225,255,.25),rgba(42,123,255,.25)); border:1px solid rgba(37,225,255,.5); }
+      .btn.play { box-shadow:0 10px 34px rgba(42,123,255,.6), 0 0 0 2px rgba(255,255,255,.25) inset, inset 0 1px 0 #fff8; }
+      .chip { border-color:rgba(37,225,255,.35); }
+      @media (prefers-reduced-motion: reduce) { .btn.play, .logo { animation:none; } }
     </style>
   </head>
   <body>

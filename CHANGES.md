@@ -100,3 +100,7 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - Jetpack ab 10 m ooncha (pull ke neeche se guzarta hai), aasman mein coins uski uunchai par.
 - Khadi trains ab 66 / 88 / 110 m lambi, chhat par 30 tak coins. Ramp: dark deck, chamakte chevron (cyan/peela).
 - Menu pehle khulta hai; character baad mein aata hai; PLAY tab khulta hai jab character + trains load ho jayein.
+
+## Update 12
+- **Hoverboard / Cycle**: ab Subway Surfers ki tarah ek takkar bachate hain. Takkar par board/cycle toot jati hai, runner khali lane par hat jata hai (agar ho) aur 2.5 s safe rehta hai. Pehle poori muddat (20 s / 14 s) kuch bhi nahi lagta tha, isi liye train se takra kar game over nahi hota tha. Jetpack waisa hi (hawa mein, takkar nahi).
+- Menu ka glass/neon polish (index.html aakhri style block).
