@@ -84,23 +84,28 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - **Trains stylish**: British trains par truck-art patti (phool + TRACKOO) canvas se bani hai, 3 rang (hara / laal / neela).
 - Update 8 (T-pose, slide ki awaz, khali ghar, pull, train ki chhat) bhi isi mein shamil.
 
-## Update 10
-- **Hero Zayn** (default character): `public/models/zayn/hero.glb` — asal model 2.9 lakh triangles / 17MB tha, ab ~14 hazaar triangles / 1.2MB, skeleton + animations (Run, Jump, Idle, Death, Hit reaction, Fall) saath. Slide ke liye us ke paas clip nahi tha: Fall clip + peeche jhukna (procedural). Mixamo par Zayn upload karke asli slide clip mil sakti hai.
-- **Tez loading**: 3 stages. Menu ~2MB mein khulta hai (4 texture + 6 ghar + hero). PLAY ke liye trains/power-ups (stage 2), baqi (trees, props, ghar) game chalte hue background mein. Purane characters sirf select karne par load hote hain (prefetch band). Fazool files hata di (30MB public).
-- **Power-ups** (`public/models/powerups`): Magnet (12 s, coins khinchte hain), Hoverboard (1 hit shield), Jetpack (7 s, aasman mein coins, safe landing), Cycle/Scooter (10 s, tez + takkar se bacha). Rasta: har ~450-800 m par aik item.
-- **Graphics**: antialias on, pixel ratio 2 tak, kabhi 1 se neeche nahi (blur ki wajah tha adaptive resolution 0.75). Door ka manzar: 8 segment (192 m), fog 85-175 (halka), camera far 195, spawn 140 m.
-- Menu: logo chhota, camera peeche + upar (logo character ke sir par nahi). PLAY "LOADING..." jab tak trains na aa jayein.
-- Ramp: lakri ke takhte + peeli/kaali patti, steel side. Khadi trains ab 44 ya 66 m lambi. Pull aur gantry aur uunche (deck 12.8 m, beam 16.8 m).
-- Awazein: sirf coin, takkar/girna, start, button click. Jump/slide/lane/qadmon ki awaz band.
+
+## TRACKOO hybrid performance + ZAYN update (2026-11-30)
+- Added the supplied animated ZAYN GLB as the default character for fresh saves. Embedded Run, Jump, Idle, Death, Fall Loop and Hit Reaction clips are mapped to the player controller. The supplied GLB has no dedicated Slide clip yet, so the slide hitbox/gameplay remains but ZAYN's slide animation still needs a proper clip.
+- Reduced the skyline download set to a curated commercial/industrial building mix and parallelized those model requests.
+- Removed startup prefetching of all unselected character packs; other characters load only when selected.
+- Added staged loading progress, mobile pixel-ratio cap, adaptive resolution behavior, restrained hybrid lighting/tone mapping, and a premium glass-panel menu treatment.
+- Bumped service-worker cache to v4 so deployed devices can refresh the updated character and assets.
+- Existing lane, jump, slide, score, coin, collision, pause, save and character-selection logic was retained.
+
+## Update 10 (review + repair, 2026-12-02)
+- **Sab se bara bug**: `src/main.ts` asli game ki jagah ek chhota prototype (`KarachiDashGame`, laal dibbe) chala raha tha aur `index.html` ka menu/HUD usse connect hi nahi tha. `main.ts` ab dobara asli `Game` ko boot karta hai (loading bar + % + service worker). Prototype files (`src/game/`, `src/systems/`, `src/world/`, `src/ui/`) hata di.
+- **Size**: `zayn.glb` 17.6 MB / 295k triangles -> 3.2 MB / ~41k triangles, texture JPEG 1024. Faltu files hata di: `k-star` (22 MB, 8 FBX), `boy.obj`, `tex/train.glb`, `tex/building.glb`, granny ki duplicate animations (ab `models/shared/`). PNG textures -> WebP (sign 1.3 MB -> 0.26 MB, train front 2 MB -> 0.26 MB). `ch46` texture 2048 -> 1024. Minify on. Pehli dafa download ~33 MB se ~18 MB.
+- **Naye characters**: `K-Star` (sirf 1 FBX 2.3 MB, animations shared library se) aur `ZAYN NEON` (wahi Zayn GLB, neela skin texture 0.35 MB - koi extra model download nahi).
+- **Zayn ki Slide animation**: ab shared Mixamo slide Zayn ke skeleton par retarget hoti hai (pehle slide ka koi clip nahi tha).
+- **Power-ups** (aap ke GLB models): Magnet (coins khinchte hain, 12s), Jetpack (6s udna + aasman ke coins), Hoverboard (1 takkar bacha leta hai, 20s), Bike (12s, speed + double distance score). HUD par timer bars.
+- Coin ab aap ka Dollar-sign GLB (362 triangles, 1 draw call).
+- "NEW BEST!" ab sirf asli naye record par aata hai.
+- UI: power-up bar, menu mein legend, fade/pop animations, landscape layout, loading %, focus outlines, service worker cache v5.
 
 ## Update 11
-- **2 characters, Mixamo animations ke saath**: Zayn (hero) aur K-Star. Zayn ki mesh 2.3 lakh vertices thi, ab ~14 hazaar triangles (FBX ke andar hi kam ki gayi, skeleton aur Mixamo clips waise hi). Har character ~3.4MB, sirf select karne par load. Purane 4 characters hata diye (public 30MB -> 16MB).
-- Menu mein logo nahi. Menu/HUD/pause/game over naye modern (glass) look mein, halka vignette aur rang thora gehra.
-- Hoverboard / cycle / jetpack pakarte hi character bhagna band karke idle pose mein aata hai (sawari). Hoverboard 20 s, cycle 14 s, jetpack 7 s: is dauran takkar se nuksan nahi, aur ye cheezein beech mein gayab nahi hoti (aakhri 2 s mein sirf blink).
-- Jetpack ab 10 m ooncha (pull ke neeche se guzarta hai), aasman mein coins uski uunchai par.
-- Khadi trains ab 66 / 88 / 110 m lambi, chhat par 30 tak coins. Ramp: dark deck, chamakte chevron (cyan/peela).
-- Menu pehle khulta hai; character baad mein aata hai; PLAY tab khulta hai jab character + trains load ho jayein.
-
-## Update 12
-- **Hoverboard / Cycle**: ab Subway Surfers ki tarah ek takkar bachate hain. Takkar par board/cycle toot jati hai, runner khali lane par hat jata hai (agar ho) aur 2.5 s safe rehta hai. Pehle poori muddat (20 s / 14 s) kuch bhi nahi lagta tha, isi liye train se takra kar game over nahi hota tha. Jetpack waisa hi (hawa mein, takkar nahi).
-- Menu ka glass/neon polish (index.html aakhri style block).
+- **K-Star pehla character** (default). Pehli dafa download ~33 MB -> ~8 MB (K-Star model 2.3 -> 1.0 MB: embedded texture PNG -> JPEG; saari assets parallel download; unused passenger/q-train/extra buildings hata di). K-Star ke animation clips (4 MB) menu aane ke baad background mein aate hain.
+- **Roof run**: 2-3 train ek ke peeche ek, chat par chadho, gap par jump karo (coin arc batata hai kab), agli chat par bhaagte raho.
+- **Bridge**: chadhne wala footbridge (lamba ramp, deck 4.2 m, coins). Neeche wali lane khali.
+- **Ride special**: bike + hoverboard ab ek hi special: speed +12%, distance score x2, ek takkar free (shield), 15 sec.
+- Ch03 character hata diya (apni slide animation nahi thi). Mixed unused files hata di.
