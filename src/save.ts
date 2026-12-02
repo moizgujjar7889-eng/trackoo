@@ -33,7 +33,7 @@ export function loadSave(): SaveData {
         char: typeof d.char === 'string' ? d.char : undefined,
         charV: typeof d.charV === 'number' ? d.charV : undefined,
         tokens: Math.max(0, Number(d.tokens) || 0),
-        ownedRides: [...new Set(owned)],
+        ownedRides: Array.from(new Set<RideId>(owned)),
         equippedRide: equipped && owned.includes(equipped) ? equipped : null,
         soundEnabled: d.soundEnabled !== false,
         musicEnabled: d.musicEnabled !== false,
@@ -41,7 +41,7 @@ export function loadSave(): SaveData {
       };
     }
   } catch { /* ignore corrupt/old saves */ }
-  return { ...DEFAULTS };
+  return { ...DEFAULTS, ownedRides: [...DEFAULTS.ownedRides] };
 }
 
 export function writeSave(d: SaveData) {
