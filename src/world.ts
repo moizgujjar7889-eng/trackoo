@@ -15,9 +15,9 @@ export class World {
   private sandMat = new THREE.MeshLambertMaterial({ color: 0xd8c39a });
   private paveMat = new THREE.MeshLambertMaterial({ color: 0x9a8f80 });
   private sleeperGeo = new THREE.BoxGeometry(2.3, 0.18, 0.5);
-  private sleeperMat: THREE.MeshLambertMaterial;
+  private sleeperMat: THREE.MeshStandardMaterial;
   private railGeo = new THREE.BoxGeometry(0.14, 0.22, C.SEG_LEN);
-  private railMat = new THREE.MeshLambertMaterial({ color: 0xc3c8ce });
+  private railMat = new THREE.MeshStandardMaterial({ color: 0x9da6af, metalness: 0.78, roughness: 0.28 });
   private plainWall = new THREE.MeshBasicMaterial({ color: 0xd4c19a });
   private facadeMat: THREE.MeshBasicMaterial;
   private darkMat = new THREE.MeshLambertMaterial({ color: 0x3b3f45 });
@@ -78,7 +78,7 @@ export class World {
     this.groundGeo = new THREE.PlaneGeometry(9.6, C.SEG_LEN);
     this.groundMat = new THREE.MeshLambertMaterial({ map: a.gravel, color: 0xb3b6ba }); // greyer stones
     this.paveGeo = new THREE.PlaneGeometry(6, C.SEG_LEN);
-    this.sleeperMat = new THREE.MeshLambertMaterial({ map: a.sleeper, color: 0xa99a83 }); // washed, dusty brown sleepers
+    this.sleeperMat = new THREE.MeshStandardMaterial({ color: 0x42484d, roughness: 0.94, metalness: 0.02 }); // charcoal-grey concrete sleepers
     this.facadeMat = new THREE.MeshBasicMaterial({ map: a.building });
     this.signMat = new THREE.MeshBasicMaterial({
       map: a.sign,

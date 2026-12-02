@@ -683,7 +683,9 @@ export class Player {
 
     if (this.animated) {
       // Subway-Surfers style: the runner leans forward while running, upright otherwise
-      const want = this.running && this.alive && this.current === 'run' ? -0.14 : 0;
+      const jetpackLean = this.rideKind === 'jetpack' && this.hover > 0 ? -0.82 : 0;
+      // Roof running stays upright; ground running keeps the subtle forward sprint lean.
+      const want = jetpackLean || (this.running && this.alive && this.current === 'run' && this.floorY < 1.2 ? -0.14 : 0);
       this.lean += (want - this.lean) * (1 - Math.exp(-dt * 8));
       this.visual.rotation.x = this.lean;
     }

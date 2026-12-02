@@ -87,6 +87,24 @@ export class Game {
     this.bindUi();
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'run' && !this.paused) this.setPaused(true);
+      // Reset the clock on return: background-tab time must never become a giant game step.
+      if (!document.hidden) {
+        this.clock.stop();
+        this.clock.start();
+        audio.unlock();
+        this.resize();
+      }
+    });
+    this.renderer.domElement.addEventListener('webglcontextlost', (event) => {
+      event.preventDefault();
+      if (this.state === 'run' && !this.paused) this.setPaused(true);
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.resize();
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.compile(this.scene, this.camera);
+      this.clock.stop();
+      this.clock.start();
     });
   }
 
@@ -122,13 +140,18 @@ export class Game {
 
   run() {
     this.clock.start();
+    let frame = 0;
     const loop = () => {
-      requestAnimationFrame(loop);
+      frame = requestAnimationFrame(loop);
       const raw = this.clock.getDelta();
-      const dt = Math.min(0.05, raw);
-      this.update(dt);
-      this.renderer.render(this.scene, this.camera);
+      // A bounded fixed sub-step prevents animation/physics explosions after stalls or tab switches.
+      const dt = Math.min(1 / 30, Math.max(0, raw));
+      if (!this.renderer.getContext().isContextLost()) {
+        this.update(dt);
+        this.renderer.render(this.scene, this.camera);
+      }
     };
+    if (frame) cancelAnimationFrame(frame);
     loop();
   }
 
@@ -342,7 +365,10 @@ export class Game {
     if (this.state !== 'run') return;
     this.paused = p;
     this.show('pause', p);
-    if (!p) this.clock.getDelta();
+    // Never carry paused/background wall time into the next frame.
+    this.clock.stop();
+    this.clock.start();
+    if (p) audio.pause(); else audio.unlock();
   }
 
   private deadHit?: Obstacle;

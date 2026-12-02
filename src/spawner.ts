@@ -135,10 +135,11 @@ export class Spawner {
     this.rows = [];
   }
 
-  /** Tidy backdrop for the menu: three parked trains of the same length, one on each track, nothing off the rails. */
+  /** Menu backdrop: two clearly separated parked trains on different lanes. */
   menuScene() {
     this.reset();
-    for (const x of C.LANES) this.addTrain(x, -52, 44, 'br', 0);
+    this.addTrain(C.LANES[0], -48, 22, 'br', 0);
+    this.addTrain(C.LANES[2], -88, 22, 'freight', 0);
   }
 
   update(dz: number, dt: number, dist: number, speed: number) {
@@ -616,6 +617,12 @@ export class Spawner {
   }
 
   private addTrain(x: number, z: number, len: number, style: TrainStyle, vz: number, ramp = false) {
+    // Keep same-lane train envelopes physically separated, including rows still in flight.
+    for (const existing of this.obstacles) {
+      if (existing.kind !== 'train' || Math.abs(existing.x - x) > 0.35) continue;
+      const required = (len + existing.len) * 0.5 + 2.0;
+      if (Math.abs(z - existing.z) < required) z = existing.z - required;
+    }
     const g = this.makeTrainObj(len, style);
     this.place(g, x, z);
     // hit-box width follows the model that is really drawn
