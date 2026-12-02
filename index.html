@@ -142,9 +142,11 @@
       .btn.play.wait { background:linear-gradient(135deg,#667,#556); box-shadow:none; font-size:22px; letter-spacing:2px; }
       .sub { font-size:12px; opacity:.75; letter-spacing:.4px; }
       /* pause / game over */
-      #pause, #over { background:rgba(0,8,20,.45); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+      #pause, #over { background:rgba(0,8,20,.58); backdrop-filter:none; -webkit-backdrop-filter:none; }
       .card { background:rgba(12,20,36,.78); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
         border:1px solid var(--edge); border-radius:28px; box-shadow:0 24px 70px #000a; }
+      /* Avoid Android Chromium backdrop-filter compositing over the WebGL canvas in game overlays. */
+      #pause .card, #over .card { background:rgba(12,20,36,.94); backdrop-filter:none; -webkit-backdrop-filter:none; }
       .card h2 { letter-spacing:3px; }
       .stat { background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:16px; }
       #loading { background:radial-gradient(ellipse at 50% 40%, #14566b, #071e2b); }
