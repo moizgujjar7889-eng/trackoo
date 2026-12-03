@@ -213,3 +213,10 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - Continuous background music: not present in the source assets; the existing setting controls the start jingle only.
 
 Do not treat this archive as a production-verified release until dependency installation, typecheck/build, and the device checklist pass.
+
+## v17
+- Coins: the supplied 3D dollar coin (src/coinGeo.ts, baked from the glb, no texture); spins around the vertical axis. 2x pickup = supplied star, power token = supplied jewel, hoverboard = supplied skateboard.
+- Trains you can run on are now Kenney subway/bullet cars (same flat roof height on every car, so feet stay on top). The grey British/Quaternius trains and their files were removed.
+- Jetpack turned so both tanks sit across the back.
+- Menu/HUD/pause/game-over restyled (CSS only); coin icon is now a $ coin.
+- Deleted ~42 MB of unused models, textures and docs. Service-worker cache bumped to v8.

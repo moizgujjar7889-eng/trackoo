@@ -196,6 +196,64 @@
       @keyframes uiFade { from { opacity:0; } to { opacity:1; } }
       @media (max-width:360px) { #power { top:calc(max(14px, env(safe-area-inset-top)) + 124px); } }
     </style>
+    <style>
+      /* ===== v17: premium menu (CSS only: no images, no backdrop-filter so Android keeps 60 fps) ===== */
+      :root { --gold1:#ffe27a; --gold2:#f0a81c; --gold3:#b9680a; --ink:#06101f; --acc:#27e0ff; --acc2:#3a6bff; --pink:#a45cff; }
+      .coinicon { font-weight:900; color:#7a4300; font-size:20px; text-shadow:0 1px 0 #fff9;
+        background:radial-gradient(circle at 34% 28%, var(--gold1), var(--gold2) 58%, var(--gold3));
+        border:2px solid #ffd45a; box-shadow:0 2px 8px #0006, inset 0 -3px 5px #8a4b0066, inset 0 2px 3px #fff8; }
+      .chip, .pill { background:linear-gradient(180deg,rgba(26,42,76,.82),rgba(10,18,38,.86)); border:1px solid rgba(120,200,255,.32);
+        box-shadow:0 8px 22px #0006, inset 0 1px 0 #ffffff22; }
+      .chip b, .chip { font-weight:800; letter-spacing:.5px; font-variant-numeric:tabular-nums; }
+      .iconbtn { background:linear-gradient(180deg,rgba(26,42,76,.82),rgba(10,18,38,.86)); border-color:rgba(120,200,255,.32); }
+      #menu .bottom { gap:12px; padding-top:14px; border-radius:32px 32px 0 0; border-top:1px solid rgba(39,224,255,.55);
+        background:linear-gradient(180deg,rgba(16,30,62,.9),rgba(5,10,24,.96));
+        box-shadow:0 -14px 44px #000a, 0 -1px 0 rgba(39,224,255,.25), inset 0 1px 0 #ffffff1a; }
+      #menu .bottom::before { content:""; align-self:center; width:44px; height:4px; border-radius:2px; background:#ffffff33; flex:none; }
+      /* tabs: segmented control */
+      .menu-tabs { padding:5px; gap:4px; border-radius:18px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.1); max-width:440px; }
+      .menu-tabs button { min-height:42px; border:0; border-radius:13px; background:transparent; color:#9fb8d8; font-size:10px; letter-spacing:.8px;
+        transition:background .2s, color .2s, box-shadow .2s, transform .12s; }
+      .menu-tabs button:active { transform:scale(.96); }
+      .menu-tabs button.active { color:#fff; background:linear-gradient(135deg,var(--acc),var(--acc2) 70%,var(--pink));
+        box-shadow:0 4px 18px rgba(58,107,255,.55), inset 0 1px 0 #ffffff66; text-shadow:0 1px 6px #0006; }
+      .menu-panel:not(.hidden) { animation:panelIn .32s ease-out both; }
+      @keyframes panelIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+      /* PLAY */
+      .btn.play { position:relative; overflow:hidden; border-radius:22px; font-weight:900; letter-spacing:6px; font-size:32px; padding:16px 20px;
+        background:linear-gradient(180deg,#5cf0ff 0%,#2a9bff 48%,#2d5bff 100%);
+        box-shadow:0 12px 34px rgba(42,123,255,.65), 0 0 0 1px rgba(255,255,255,.35) inset, inset 0 -5px 10px #0b2a9a66; animation:playGlow 2.4s ease-in-out infinite; }
+      .btn.play::after { content:""; position:absolute; top:0; bottom:0; width:38%; left:-60%; transform:skewX(-20deg);
+        background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent); animation:shine 3.2s ease-in-out infinite; }
+      .btn.play.wait { animation:none; } .btn.play.wait::after { display:none; }
+      @keyframes playGlow { 0%,100% { box-shadow:0 12px 30px rgba(42,123,255,.5), 0 0 0 1px rgba(255,255,255,.35) inset, inset 0 -5px 10px #0b2a9a66; }
+        50% { box-shadow:0 14px 44px rgba(39,224,255,.85), 0 0 0 1px rgba(255,255,255,.5) inset, inset 0 -5px 10px #0b2a9a66; } }
+      @keyframes shine { 0%,55% { left:-60%; } 100% { left:140%; } }
+      .sub { color:#a9c3e6; opacity:1; font-size:12px; letter-spacing:.5px; }
+      /* characters */
+      .ribbon { max-width:360px; gap:10px; }
+      #charName { background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04)); border:1px solid rgba(120,200,255,.35); border-radius:18px;
+        font-size:24px; font-weight:900; letter-spacing:2px; text-transform:uppercase; }
+      .arrow { border-radius:16px; transition:transform .12s; } .arrow:active { transform:scale(.92); }
+      /* shop / missions / settings cards */
+      .shop-wallet { padding:6px 16px; border-radius:14px; background:rgba(0,0,0,.35); border:1px solid rgba(255,208,90,.35); font-size:16px; }
+      .shop-grid { gap:10px; }
+      .shop-item, .mission-card, .settings-card { background:linear-gradient(180deg,rgba(22,38,72,.92),rgba(8,16,36,.94)); border:1px solid rgba(120,200,255,.28);
+        border-radius:20px; box-shadow:0 10px 24px #0006, inset 0 1px 0 #ffffff1c; }
+      .shop-item strong { letter-spacing:1.4px; }
+      .shop-item button { border-radius:12px; font-size:12px; letter-spacing:.5px; box-shadow:inset 0 1px 0 #fff5; }
+      .shop-item button:active:not(:disabled) { transform:scale(.97); }
+      .mission-card strong { color:var(--gold1); letter-spacing:1.5px; }
+      .mission-progress { margin-top:6px; padding:4px 10px; display:inline-block; border-radius:10px; background:rgba(39,224,255,.14); color:#8cf0ff; font-weight:800; }
+      .setting-row { border-bottom:1px solid rgba(255,255,255,.1); }
+      /* pause / game over */
+      .card { border:1px solid rgba(120,200,255,.35); background:linear-gradient(180deg,rgba(22,38,72,.96),rgba(7,14,32,.98)); box-shadow:0 26px 70px #000b, inset 0 1px 0 #ffffff22; }
+      .card h2 { letter-spacing:4px; text-shadow:0 0 18px rgba(39,224,255,.55); }
+      .big { background:linear-gradient(180deg,#fff,#9be9ff); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 0 14px rgba(39,224,255,.5)); }
+      #newBest { color:var(--gold1); text-shadow:0 0 14px rgba(255,200,60,.8); letter-spacing:3px; font-weight:900; }
+      @media (prefers-reduced-motion: reduce) { .btn.play, .btn.play::after, .menu-panel:not(.hidden) { animation:none; } }
+      @media (max-height:700px) { .btn.play { font-size:26px; padding:12px 16px; } #menu .bottom { gap:8px; } }
+    </style>
   </head>
   <body>
     <div id="app"></div>
@@ -205,14 +263,14 @@
       <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
       <div id="hudRight">
         <div class="pill" id="score">000000</div>
-        <div class="pill coinpill"><span class="coinicon">★</span><span id="coins">0</span></div>
+        <div class="pill coinpill"><span class="coinicon">$</span><span id="coins">0</span></div>
       </div>
       <div id="power" class="hidden"><span id="powerIcon"></span><div class="pbar"><i id="pfill"></i></div></div>
     </div>
 
     <div id="menu" class="overlay">
       <div class="topbar">
-        <div class="chip"><span class="coinicon">&#9733;</span><b id="menuCoins">0</b></div>
+        <div class="chip"><span class="coinicon">$</span><b id="menuCoins">0</b></div>
         <button id="muteBtn" class="iconbtn" aria-label="Sound">&#128266;</button>
         <div class="chip"><span class="trophy">&#127942;</span><b id="menuBest">0</b></div>
       </div>
@@ -237,7 +295,7 @@
           <div class="sub">3D RUNNER PREVIEW · Select your hero</div>
         </section>
         <section class="menu-panel hidden" data-menu-panel="shop">
-          <div class="shop-wallet"><span>★ <b id="shopCoins">0</b></span><span>◆ <b id="shopTokens">0</b></span></div>
+          <div class="shop-wallet"><span>$ <b id="shopCoins">0</b></span><span>◆ <b id="shopTokens">0</b></span></div>
           <div class="shop-grid">
             <div class="shop-item"><strong>HOVERBOARD</strong><small id="hoverboard-status">LOCKED</small><button id="buy-hoverboard-coins">300 COINS</button><button id="buy-hoverboard-tokens">3 TOKENS</button><button id="equip-hoverboard" disabled>EQUIP</button></div>
             <div class="shop-item"><strong>CYCLE</strong><small id="bike-status">LOCKED</small><button id="buy-bike-coins">500 COINS</button><button id="buy-bike-tokens">5 TOKENS</button><button id="equip-bike" disabled>EQUIP</button></div>
