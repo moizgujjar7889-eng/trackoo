@@ -133,3 +133,83 @@ low_poly_town (1M tris, 68 MB), bombardier (380k tris), train_car_56 (229k tris,
 - Pinned Three.js, TypeScript, Vite, Rollup and @types/three to exact package versions; Vite production minification is enabled.
 - Bumped the service-worker cache to v6 so deployed browsers fetch the updated game files.
 - GitHub Actions now runs `npm run typecheck` before `npm run build` on every deployment.
+
+## Update 16
+- Default hero dobara Zayn (save version 3: purana chuna hua K-Star reset ho jata hai; CHARACTERS tab se badal sakte hain).
+- Menu se logo hata diya. Loading screen ab fade out hoti hai, phir menu (upar ki bar, phir neeche ke tabs) aur HUD/pause/game-over cards halke se fade-in hote hain, achanak nazar nahi aate.
+- Train ki chhat: paon ab chhat ke andar nahi dhanste (0.05 ki clearance). Ek chhat se doosri chhat par jump, aur 1.2 m tak uunchi chhat par chadhna crash nahi hai (pehle 0.9). Zameen se jump kar ke train par nahi chadh sakte (wo ramp se hota hai).
+- Service worker cache v7.
+
+
+## v15 repair pass (2026-12-03)
+
+- `src/save.ts`: explicitly narrow persisted ride IDs to `RideId[]` before de-duplicating. This addresses the CI-reported `unknown[]` → `RideId[]` type error.
+- `src/player.ts`: Zayn is now a required hero asset. The loader validates that `Character.fbx` contains a skinned mesh and diffuse map, and that Idle/Run/Jump/Slide/Die/Stumble clips bind to the same rig. It no longer silently switches to K-Star or a procedural capsule if Zayn fails; startup shows the existing load-error screen.
+- `src/game.ts`: migrate older save versions to Zayn and await hero loading before hiding the loader, so a failed Zayn load is visible instead of leaving a misleading playable menu.
+- `src/spawner.ts`: coins spin around their face normal (rather than turning edge-on), both faces render double-sided, and roof support only engages inside a bounded step-height window. This prevents a high jump from being snapped down onto a roof and keeps the roof/runner root-space conversion consistent.
+- `src/assets.ts`: imported train meshes use unlit basic materials, avoiding lighting-dependent dark train surfaces at the elevated jetpack camera angle.
+- `index.html`: remove CSS canvas filtering and all backdrop blurs over the WebGL canvas to avoid Android Chromium compositor interactions. The pause/game-over overlays were already blur-free; this extends the workaround to HUD panels and menu glass layers.
+
+### Verification status
+
+- TypeScript syntax transpilation: passed for every `src/*.ts` file.
+- `npm run typecheck`: **not verified** — dependencies are not installed in this environment; TypeScript stops at missing `vite/client`.
+- `npm run build`: **not verified** — Vite is not installed. `npm install` timed out and offline installation could not find cached packages.
+- Android/WebGL visual behavior, FBX texture appearance, roof landing, and in-game animation playback: **not verified** on a real device/browser.
+
+## Update 17 — v15 gameplay and visual repair pass (2026-12-03)
+
+### Changed files
+
+- `src/player.ts`
+  - Jetpack pose now applies cached local quaternion offsets to the live mixer pose each frame, rather than blending every frame back to a fixed bind pose. This avoids cumulative rotation drift and lets the landing blend return to the active Run/Idle animation.
+  - Added support for both `mixamorigBone` and `mixamorig:Bone` naming.
+  - Expanded the procedural flight pose to pitch the torso forward, sweep shoulders/arms forward, bend elbows, and trail the legs.
+  - Lowered the bike rider slightly and retained a forward riding lean. The existing per-frame pedal-pose restore remains in place.
+  - Added a gentle rotation to the live 3D menu character preview; no second renderer or extra character instance is created.
+  - Removed a duplicate AnimationMixer construction.
+- `src/spawner.ts`
+  - Coin InstancedMesh now uses one double-sided, unlit MeshBasicMaterial for all cylinder faces. This removes the material-array cap path implicated in black coin faces while preserving instancing.
+  - Roof support now remains active through a roof jump apex and permits roof-to-roof landing only when the player already has roof/ramp support (or is using the jetpack). A ground jump still cannot acquire a roof; the ramp remains the ground-to-roof route.
+  - Added a lightweight shared-geometry 2× score pickup; no per-pickup GPU geometry/material allocations.
+  - Train-side unlit materials are fog-independent.
+- `src/game.ts`
+  - Replaced the 2D scene background texture with a color fallback plus a lightweight, camera-following vertex-color sky dome. The dome is unlit and fog-independent so elevated jetpack views keep a sky background.
+  - Passes previous support state into roof detection and retains roof support while the jetpack is above a roof, allowing a smooth roof landing when flight ends.
+  - Added a first-run tutorial gate, one daily coin mission (30 coins, 150-coin reward), an alternating weekly 2× coin event, a 2× score power-up, and mystery-box purchase handling.
+  - Weekly event coins are doubled; the 2× pickup doubles score for 10 seconds. Neither grants collision immunity.
+- `src/save.ts`
+  - Persists tutorial completion and daily mission date/progress/reward state. Older saves receive safe defaults.
+- `src/assets.ts`
+  - Imported unlit train meshes no longer receive scene fog.
+- `index.html`
+  - Added MISSIONS tab, daily mission/weekly event panel, mystery-box control, and first-run tutorial overlay.
+  - Added mobile tab sizing/scroll handling and moved the power timer below the score/coin stack to avoid HUD overlap.
+  - Kept the menu free of a logo; the loading screen may still show the existing logo asset.
+
+### Protected assets and dependency policy
+
+- `public/models/zayn/Character.fbx`, `Run.fbx`, `Idle.fbx`, `Jump.fbx`, `Slide.fbx`, `Die.fbx`, and `Stumble.fbx` are byte-for-byte unchanged from the v15 repaired baseline (SHA-256 comparison performed).
+- No model, animation, texture, audio, or other binary asset was added or replaced.
+- `package.json` was not changed; existing direct dependency versions remain exact/pinned. No new npm package was introduced. The source archive has no `package-lock.json`.
+
+### Verification status
+
+**Verified by source/static checks**
+
+- All 9 `src/*.ts` files transpile with global TypeScript 5.8.3 and report zero syntax diagnostics.
+- HTML IDs are unique; all required non-optional static IDs referenced from `src/game.ts` exist.
+- Zayn's seven protected FBX files listed above match the v15 repaired baseline byte-for-byte.
+- Code inspection confirms the coin renderer remains an InstancedMesh and the pixel-ratio cap remains 2.
+
+**Not verified / blocked**
+
+- `npm run typecheck`: NOT PASS / BLOCKED — dependencies are absent; TypeScript reports missing `vite/client` definitions.
+- `npm run build`: NOT PASS / BLOCKED — `vite` executable is absent.
+- `npm ci`: BLOCKED — the source archive has no lockfile.
+- `npm install --ignore-scripts --no-audit --no-fund`: timed out in this environment; no dependencies were installed.
+- Android Chrome/WebView rendering, jetpack sky/coin/train appearance, Zayn flight-pose appearance, cycle pedal pose, board lean/jump, collision timing, roof/ramp transitions, mission/shop save behavior, and pause/resume: **verify nahi hua** on a physical device/browser.
+- 60 FPS and actual mobile memory/performance: **verify nahi hua**; no device profiler was available.
+- Continuous background music: not present in the source assets; the existing setting controls the start jingle only.
+
+Do not treat this archive as a production-verified release until dependency installation, typecheck/build, and the device checklist pass.

@@ -89,8 +89,8 @@
       #newBest { color:#7dff9c; font-weight:900; }
       .menu-brand { display:flex; align-items:center; justify-content:center; width:100%; min-height:58px; }
       .menu-brand img { width:min(46vw,190px); max-height:72px; object-fit:contain; filter:drop-shadow(0 5px 12px #0009); }
-      .menu-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; width:100%; max-width:430px; margin:4px auto 0; pointer-events:auto; }
-      .menu-tabs button { min-height:46px; border:1px solid rgba(255,255,255,.25); border-radius:13px; background:rgba(8,20,40,.72); color:#dceeff; font-size:12px; font-weight:900; letter-spacing:.4px; }
+      .menu-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:7px; width:100%; max-width:430px; margin:4px auto 0; pointer-events:auto; }
+      .menu-tabs button { min-height:46px; font-size:10px; border:1px solid rgba(255,255,255,.25); border-radius:13px; background:rgba(8,20,40,.72); color:#dceeff; font-weight:900; letter-spacing:.4px; }
       .menu-tabs button.active { color:#fff; border-color:#27d9ff; background:linear-gradient(135deg,#168dbd,#245bd0); box-shadow:0 4px 16px #0879bf66; }
       .menu-panel { width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
       .menu-panel.hidden { display:none !important; }
@@ -104,6 +104,13 @@
       .setting-row { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:48px; border-bottom:1px solid #ffffff20; font-weight:700; }
       .setting-row:last-child { border:0; } .setting-row select { color:white; background:#183c65; border:1px solid #ffffff44; border-radius:9px; padding:8px; }
       .setting-row input { width:22px; height:22px; accent-color:#22c9ef; }
+      .mission-card { width:min(88vw,380px); padding:16px; border:1px solid var(--edge); border-radius:18px; background:rgba(7,19,39,.9); text-align:left; }
+      .mission-card strong { display:block; margin-bottom:8px; color:#7eeaff; }
+      .mission-progress { font-size:22px; font-weight:900; margin:8px 0; }
+      #tutorial { z-index:5; background:rgba(0,8,20,.82); }
+      #tutorial .card { width:min(90vw,390px); }
+      #tutorial .card p { line-height:1.6; color:#d7e8f7; }
+      @media (max-width:360px) { .menu-tabs { gap:4px; } .menu-tabs button { font-size:9px; letter-spacing:0; } #score { font-size:22px; padding:6px 10px; } #power { top:calc(max(14px, env(safe-area-inset-top)) + 124px); } }
       .btn:disabled { opacity:.45; filter:grayscale(.5); }
       @media (max-height:700px) { .menu-brand { min-height:38px; } .menu-brand img { max-height:48px; } .menu-tabs button { min-height:40px; } .shop-item { padding:8px 6px; } }
 
@@ -120,34 +127,34 @@
       /* ===== modern look: glass panels, neon accents, soft vignette ===== */
       :root { --glass:rgba(12,20,36,.55); --edge:rgba(255,255,255,.2); --acc:#25e1ff; --acc2:#2a7bff; }
       html, body { font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }
-      #app canvas { filter:saturate(1.14) contrast(1.05); }
+      #app canvas { filter:none; }
       #vignette { position:fixed; inset:0; pointer-events:none; z-index:1;
         background:radial-gradient(ellipse at 50% 46%, transparent 56%, rgba(0,10,26,.45) 100%); }
       #hud, .overlay { z-index:2; }
       /* HUD */
       #pauseBtn { width:50px; height:50px; border-radius:50%; background:var(--glass); border:1px solid var(--edge);
-        backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); box-shadow:0 6px 20px #0006; gap:6px; }
+        backdrop-filter:none; -webkit-backdrop-filter:none; box-shadow:0 6px 20px #0006; gap:6px; }
       #pauseBtn i { width:6px; height:19px; background:#fff; border-radius:3px; }
-      .pill { background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge);
+      .pill { background:var(--glass); backdrop-filter:none; -webkit-backdrop-filter:none; border:1px solid var(--edge);
         border-radius:18px; box-shadow:0 6px 20px #0005; }
       #score { font-size:27px; letter-spacing:3px; padding:6px 18px; text-shadow:0 0 14px rgba(37,225,255,.7); }
       .coinpill { font-size:24px; padding:4px 16px 4px 6px; }
       .coinicon { width:32px; height:32px; font-size:18px; }
-      #power { left:50%; right:auto; top:calc(max(14px, env(safe-area-inset-top)) + 2px); transform:translateX(-50%);
-        background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge); box-shadow:0 6px 20px #0005; }
+      #power { right:14px; left:auto; top:calc(max(14px, env(safe-area-inset-top)) + 112px); transform:none;
+        background:var(--glass); backdrop-filter:none; -webkit-backdrop-filter:none; border:1px solid var(--edge); box-shadow:0 6px 20px #0005; }
       #power .pbar { width:110px; height:8px; }
       #power .pbar i { background:linear-gradient(90deg,var(--acc),#7a5cff); box-shadow:0 0 10px var(--acc); }
       /* menu */
       #menu { padding:max(14px, env(safe-area-inset-top)) 18px 0 18px; justify-content:flex-start;
         background:linear-gradient(rgba(0,10,25,.4) 0%, transparent 16%, transparent 50%, rgba(0,10,25,.55) 100%); }
-      .chip { background:var(--glass); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid var(--edge);
+      .chip { background:var(--glass); backdrop-filter:none; -webkit-backdrop-filter:none; border:1px solid var(--edge);
         box-shadow:0 6px 20px #0005; border-radius:18px; padding:5px 16px 5px 6px; min-width:100px; color:#fff; font-size:21px; }
       .chip .trophy { background:linear-gradient(135deg,#ffb020,#ff6a3d); border:0; }
-      .iconbtn { width:46px; height:46px; background:var(--glass); border:1px solid var(--edge); backdrop-filter:blur(12px);
-        -webkit-backdrop-filter:blur(12px); box-shadow:0 6px 20px #0005; font-size:21px; }
-      #menu .bottom { margin:auto -18px 0 -18px; width:calc(100% + 36px); gap:14px; align-items:center;
+      .iconbtn { width:46px; height:46px; background:var(--glass); border:1px solid var(--edge); backdrop-filter:none;
+        -webkit-backdrop-filter:none; box-shadow:0 6px 20px #0005; font-size:21px; }
+      #menu .bottom { margin:auto -18px 0 -18px; width:calc(100% + 36px); max-height:72vh; overflow-y:auto; overscroll-behavior:contain; gap:14px; align-items:center;
         padding:18px 22px calc(20px + env(safe-area-inset-bottom)); background:rgba(8,16,32,.62);
-        backdrop-filter:blur(18px) saturate(1.4); -webkit-backdrop-filter:blur(18px) saturate(1.4);
+        backdrop-filter:none; -webkit-backdrop-filter:none;
         border-top:1px solid var(--edge); border-radius:30px 30px 0 0; box-shadow:0 -10px 40px #0007; }
       .ribbon { width:100%; max-width:340px; justify-content:space-between; }
       #charName { flex:1; min-width:0; background:none; border:0; box-shadow:none; color:#fff; font-size:22px; font-weight:800;
@@ -161,11 +168,11 @@
       .btn.play.wait { background:linear-gradient(135deg,#667,#556); box-shadow:none; font-size:22px; letter-spacing:2px; }
       .sub { font-size:12px; opacity:.75; letter-spacing:.4px; }
       /* pause / game over */
-      #pause, #over { background:rgba(0,8,20,.58); backdrop-filter:none; -webkit-backdrop-filter:none; }
-      .card { background:rgba(12,20,36,.78); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+      #pause, #over, #tutorial { background:rgba(0,8,20,.58); backdrop-filter:none; -webkit-backdrop-filter:none; }
+      .card { background:rgba(12,20,36,.78); backdrop-filter:none; -webkit-backdrop-filter:none;
         border:1px solid var(--edge); border-radius:28px; box-shadow:0 24px 70px #000a; }
       /* Avoid Android Chromium backdrop-filter compositing over the WebGL canvas in game overlays. */
-      #pause .card, #over .card { background:rgba(12,20,36,.94); backdrop-filter:none; -webkit-backdrop-filter:none; }
+      #pause .card, #over .card, #tutorial .card { background:rgba(12,20,36,.94); backdrop-filter:none; -webkit-backdrop-filter:none; }
       .card h2 { letter-spacing:3px; }
       .stat { background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:16px; }
       #loading { background:radial-gradient(ellipse at 50% 40%, #14566b, #071e2b); }
@@ -177,6 +184,17 @@
       .btn.play { box-shadow:0 10px 34px rgba(42,123,255,.6), 0 0 0 2px rgba(255,255,255,.25) inset, inset 0 1px 0 #fff8; }
       .chip { border-color:rgba(37,225,255,.35); }
       @media (prefers-reduced-motion: reduce) { .btn.play, .logo { animation:none; } }
+      /* v15: nothing pops in; the loader fades away, then menu and HUD fade in one after another */
+      #loading { transition:opacity .5s ease; }
+      #loading.fade { opacity:0; pointer-events:none; }
+      #menu .topbar, #menu .bottom { opacity:0; }
+      body.ready #menu .topbar { animation:uiIn .55s .12s ease-out both; }
+      body.ready #menu .bottom { animation:uiIn .55s .3s ease-out both; }
+      @keyframes uiIn { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+      body.ready #hud:not(.hidden) { animation:uiFade .4s ease-out both; }
+      body.ready #pause:not(.hidden) .card, body.ready #over:not(.hidden) .card, body.ready #tutorial:not(.hidden) .card { animation:uiIn .4s ease-out both; }
+      @keyframes uiFade { from { opacity:0; } to { opacity:1; } }
+      @media (max-width:360px) { #power { top:calc(max(14px, env(safe-area-inset-top)) + 124px); } }
     </style>
   </head>
   <body>
@@ -193,7 +211,6 @@
     </div>
 
     <div id="menu" class="overlay">
-      <div class="menu-brand"><img src="logo.webp" alt="TRACKOO" onerror="this.insertAdjacentHTML('afterend','<div class=title>TRACKOO</div>');this.remove()"></div>
       <div class="topbar">
         <div class="chip"><span class="coinicon">&#9733;</span><b id="menuCoins">0</b></div>
         <button id="muteBtn" class="iconbtn" aria-label="Sound">&#128266;</button>
@@ -204,6 +221,7 @@
           <button class="active" data-menu-tab="play">PLAY</button>
           <button data-menu-tab="characters">CHARACTERS</button>
           <button data-menu-tab="shop">SHOP</button>
+          <button data-menu-tab="missions">MISSIONS</button>
           <button data-menu-tab="settings">SETTINGS</button>
         </nav>
         <section class="menu-panel" data-menu-panel="play">
@@ -216,7 +234,7 @@
             <div id="charName">...</div>
             <button id="charNext" class="arrow" aria-label="Next character">&#9654;</button>
           </div>
-          <div class="sub">Select your runner</div>
+          <div class="sub">3D RUNNER PREVIEW · Select your hero</div>
         </section>
         <section class="menu-panel hidden" data-menu-panel="shop">
           <div class="shop-wallet"><span>★ <b id="shopCoins">0</b></span><span>◆ <b id="shopTokens">0</b></span></div>
@@ -224,7 +242,13 @@
             <div class="shop-item"><strong>HOVERBOARD</strong><small id="hoverboard-status">LOCKED</small><button id="buy-hoverboard-coins">300 COINS</button><button id="buy-hoverboard-tokens">3 TOKENS</button><button id="equip-hoverboard" disabled>EQUIP</button></div>
             <div class="shop-item"><strong>CYCLE</strong><small id="bike-status">LOCKED</small><button id="buy-bike-coins">500 COINS</button><button id="buy-bike-tokens">5 TOKENS</button><button id="equip-bike" disabled>EQUIP</button></div>
           </div>
+          <button id="mysteryBtn" class="btn alt" style="font-size:14px;padding:10px 18px">MYSTERY BOX · 250 COINS</button>
+          <div id="mysteryResult" class="sub" aria-live="polite"></div>
           <div class="sub">Collect cyan power tokens during runs or spend coins.</div>
+        </section>
+        <section class="menu-panel hidden" data-menu-panel="missions">
+          <div class="mission-card"><strong>DAILY MISSION</strong><div>Collect 30 coins in any run</div><div class="mission-progress" id="missionProgress">0/30 coins</div><small id="missionStatus">REWARD · 150 COINS</small></div>
+          <div class="mission-card"><strong>WEEKLY EVENT</strong><div id="weeklyEvent">WEEKLY EVENT</div><small>Earn double coins during event weeks</small></div>
         </section>
         <section class="menu-panel hidden" data-menu-panel="settings">
           <div class="settings-card">
@@ -236,6 +260,8 @@
         </section>
       </div>
     </div>
+
+    <div id="tutorial" class="overlay hidden"><div class="card"><h2>HOW TO PLAY</h2><p>Swipe left/right to change lanes.<br>Swipe up to jump over barriers.<br>Swipe down to slide under signs.<br>Use ramps to reach train roofs. Avoid oncoming trains!</p><button id="tutorialBtn" class="btn">GOT IT · PLAY</button></div></div>
 
     <div id="pause" class="overlay hidden">
       <div class="card">

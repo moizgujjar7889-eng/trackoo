@@ -22,3 +22,15 @@ Syntax check pass hai, game chala kar nahi dekha. Aap `npm install && npm run ty
 2. Roof-run: gap par jump kar ke dusri chat par landing.
 3. Jetpack/ride/magnet models ki direction (agar ulta ho to `src/assets.ts` mein `specs` mein yaw).
 4. Loading 3-4 sec: ye aap ke internet par depend karta hai (8 MB). Dusri baar service worker se foran khulta hai.
+
+
+## Source review and repair findings (2026-12-03)
+
+1. **Pause / black rendering:** `Game.setPaused()` only changes the pause state, overlay visibility, audio state, and restarts the clock. The RAF loop continues rendering while paused and does not mutate `scene.background` or `scene.fog`; the jetpack path also does not replace either. The scene sky is assigned once in the constructor. Therefore the inspected TypeScript does not support the theory that jetpack code deliberately removes the sky or turns off fog. The concrete Android-specific compositing risk was CSS `filter` on `#app canvas` plus several `backdrop-filter` layers above the WebGL canvas. Those filters are now disabled. **Android device rendering remains verify nahi hua.**
+2. **Black coin faces:** the coin cylinder is rotated so its face normal points along Z, but the per-frame rotation was around Y. That turns the face edge-on and exposes the dark reverse/side. Coin spin now uses the Z axis and both cap materials are double-sided.
+3. **Dark trains in elevated view:** imported train materials were converted to Lambert materials by `lite()`, making their appearance depend on scene lighting. Train imports now use `MeshBasicMaterial`; buildings and props retain their existing Lambert treatment. **Visual brightness on the target phone remains verify nahi hua.**
+4. **Roof snapping / foot penetration:** `Player.y` and `Player.floorY` are root-space offsets; the character sole is calibrated at `C.FLOOR_Y` above that root, and train `y1` is the world-space roof. The existing conversion `roofWorldY - C.FLOOR_Y` is the correct boundary conversion. The actual bug was that `surfaceAt()` accepted every `feetY` above the roof-step threshold, including a high jump, and snapped the runner down onto the roof. It now accepts only a bounded step-height interval. **Roof-to-roof jumps and ramp landings remain verify nahi hua.**
+5. **Zayn silently replaced:** `Player.load()` sorted other characters as fallbacks and ended with a procedural capsule fallback. A failed Zayn FBX could therefore show another hero without a visible asset error. The loader now loads only the requested hero, validates the skinned mesh/diffuse map and the six required animation clips, and throws a visible startup error instead of substituting another model.
+6. **CI type error:** persisted ride IDs are now explicitly narrowed to `RideId[]` before constructing the unique list.
+
+Existing menu tabs, shop controls, settings controls, power-token save fields, ride ownership/equipment, and audio toggles were already present in the supplied source; this repair pass did not duplicate or rewrite them.
