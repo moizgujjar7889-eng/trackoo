@@ -1,5 +1,5 @@
 // Trackoo service worker: after the first online visit the whole game works offline.
-const CACHE = 'trackoo-v7';
+const CACHE = 'trackoo-v8';
 self.addEventListener('install', (e) => {
   self.skipWaiting();
 });
