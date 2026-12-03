@@ -18,7 +18,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     });
     const game = new Game(document.getElementById('app')!, assets);
     await game.init();
-    loading.classList.add('hidden');
+    document.body.classList.add('ready');
+    loading.classList.add('fade');
+    setTimeout(() => loading.classList.add('hidden'), 520);
     game.run();
     // stage 2 (trains, power-ups) opens PLAY; stage 3 (trees, street props, more buildings) loads while you play
     loadRest(assets)

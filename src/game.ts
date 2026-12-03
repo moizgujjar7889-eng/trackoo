@@ -34,6 +34,7 @@ export class Game {
   private bufT = 0;
   private tmpPos = new THREE.Vector3();
   private tmpLook = new THREE.Vector3();
+  private skyDome: THREE.Mesh;
 
   private state: State = 'menu';
   private paused = false;
@@ -43,6 +44,7 @@ export class Game {
   private coinsRun = 0;
   private score = 0;
   private save = loadSave();
+  private readonly weeklyDoubleCoins = Math.floor(Date.now() / 604800000) % 2 === 0;
   private shake = 0;
   private deadT = 0;
   private newBestRun = false;
@@ -51,9 +53,10 @@ export class Game {
   private camLook = new THREE.Vector3(0, 1.0, 0);
 
   constructor(private host: HTMLElement, assets: Assets) {
-    if (this.save.charV !== 2) {
-      this.save.char = undefined; // everybody starts with the new hero
-      this.save.charV = 2;
+    if (this.save.charV !== 4) {
+      this.save.char = 'zayn'; // migrate older saves to Zayn as the default hero
+      this.save.charV = 4;
+      writeSave(this.save);
     }
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.pr = Math.min(window.devicePixelRatio || 1, 2);
@@ -67,7 +70,9 @@ export class Game {
     for (const t of Object.values(assets)) if (t instanceof THREE.Texture) t.anisotropy = maxAniso;
 
     const sky = new THREE.Color(0xc4e2ff);
-    this.scene.background = this.makeSky();
+    this.scene.background = new THREE.Color(0x70b8f4);
+    this.skyDome = this.makeSkyDome();
+    this.scene.add(this.skyDome);
     this.scene.fog = new THREE.Fog(sky, 85, 175);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c8a8, 2.7), new THREE.AmbientLight(0xffffff, 1.1));
     const sun = new THREE.DirectionalLight(0xfff0d0, 4.0);
@@ -120,10 +125,11 @@ export class Game {
     this.setReady(false);
     // the menu opens right away; the character appears as soon as its files arrive
     $('charName').textContent = 'Loading...';
-    this.playerLoad = this.player.load(this.save.char).then(() => {
+    this.playerLoad = this.player.load(this.save.char ?? 'zayn').then(() => {
       this.showCharName();
       this.refreshMenu();
     });
+    await this.playerLoad;
   }
   private playerLoad: Promise<void> = Promise.resolve();
 
@@ -161,20 +167,24 @@ export class Game {
 
   // -------------------------------------------------------------- setup
 
-  private makeSky() {
-    const cv = document.createElement('canvas');
-    cv.width = 4;
-    cv.height = 256;
-    const c = cv.getContext('2d')!;
-    const g = c.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, '#2f8cf0');
-    g.addColorStop(0.5, '#7cc3f8');
-    g.addColorStop(1, '#d6ebff');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 4, 256);
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+  private makeSkyDome() {
+    const geometry = new THREE.SphereGeometry(190, 24, 12);
+    const positions = geometry.getAttribute('position');
+    const colors: number[] = [];
+    const horizon = new THREE.Color(0xd8edff);
+    const zenith = new THREE.Color(0x2587e8);
+    const c = new THREE.Color();
+    for (let i = 0; i < positions.count; i++) {
+      const y = THREE.MathUtils.clamp((positions.getY(i) / 190 + 0.08) / 1.08, 0, 1);
+      c.copy(horizon).lerp(zenith, y * y * (3 - 2 * y));
+      colors.push(c.r, c.g, c.b);
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, depthTest: false });
+    const dome = new THREE.Mesh(geometry, material);
+    dome.frustumCulled = false;
+    dome.renderOrder = -1000;
+    return dome;
   }
 
   private resize() {
@@ -253,8 +263,9 @@ export class Game {
     $('playBtn').onclick = () => {
       if (this.picking || !this.ready) return; // character / trains still loading
       audio.unlock();
-      this.startGame();
+      this.requestStartGame();
     };
+    $('tutorialBtn')?.addEventListener('click', () => { this.save.tutorialSeen = true; writeSave(this.save); this.show('tutorial', false); this.startGame(); });
     $('retryBtn').onclick = () => this.startGame();
     $('homeBtn').onclick = () => this.toMenu();
     $('pauseBtn').onclick = () => this.setPaused(true);
@@ -293,6 +304,7 @@ export class Game {
     };
     this.bindMenuTabs();
     this.bindShop();
+    document.getElementById('mysteryBtn')?.addEventListener('click', () => this.buyMysteryBox());
     const soundToggle = document.getElementById('soundToggle') as HTMLInputElement | null;
     const musicToggle = document.getElementById('musicToggle') as HTMLInputElement | null;
     const qualitySelect = document.getElementById('qualitySelect') as HTMLSelectElement | null;
@@ -336,6 +348,7 @@ export class Game {
     $('menuCoins').textContent = String(this.save.coins);
     const tokens = document.getElementById('menuTokens'); if (tokens) tokens.textContent = String(this.save.tokens);
     this.refreshShop();
+    this.ensureDailyMission();
   }
 
   private bindMenuTabs() {
@@ -358,6 +371,53 @@ export class Game {
     }
   }
 
+  private requestStartGame() {
+    if (!this.save.tutorialSeen) { this.show('tutorial', true); return; }
+    this.startGame();
+  }
+
+  private buyMysteryBox() {
+    const cost = 250;
+    if (this.save.coins < cost) return;
+    this.save.coins -= cost;
+    let message: string;
+    if (Math.random() < 0.2) { this.save.tokens += 1; message = 'LUCKY! +1 POWER TOKEN'; }
+    else { const prize = 150 + Math.floor(Math.random() * 301); this.save.coins += prize; message = `MYSTERY BOX: +${prize} COINS`; }
+    const result = document.getElementById('mysteryResult');
+    if (result) result.textContent = message;
+    writeSave(this.save); this.refreshMenu();
+  }
+
+  private ensureDailyMission() {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (this.save.missionDate !== today) {
+      this.save.missionDate = today;
+      this.save.missionProgress = 0;
+      this.save.missionClaimed = false;
+      writeSave(this.save);
+    }
+    const progress = Math.min(30, this.save.missionProgress);
+    const label = document.getElementById('missionProgress');
+    if (label) label.textContent = `${progress}/30 coins`;
+    const reward = document.getElementById('missionStatus');
+    if (reward) reward.textContent = this.save.missionClaimed ? 'COMPLETED · +150 COINS' : 'REWARD · 150 COINS';
+    const event = document.getElementById('weeklyEvent');
+    if (event) event.textContent = this.weeklyDoubleCoins ? 'WEEKLY EVENT · 2× COINS' : 'WEEKLY EVENT · NORMAL';
+  }
+
+  private progressDailyMission(amount: number) {
+    if (amount <= 0 || this.save.missionClaimed) return;
+    this.save.missionProgress = Math.min(30, this.save.missionProgress + amount);
+    if (this.save.missionProgress >= 30) {
+      this.save.missionClaimed = true;
+      this.save.coins += 150;
+    }
+    writeSave(this.save);
+    this.ensureDailyMission();
+    this.refreshMenu();
+  }
+
   private readonly ridePrices: Record<RideId, { coins: number; tokens: number }> = { hoverboard: { coins: 300, tokens: 3 }, bike: { coins: 500, tokens: 5 } };
 
   private buyRide(ride: RideId, currency: 'coins' | 'tokens') {
@@ -378,6 +438,8 @@ export class Game {
   private refreshShop() {
     const tokens = document.getElementById('shopTokens'); if (tokens) tokens.textContent = String(this.save.tokens);
     const coins = document.getElementById('shopCoins'); if (coins) coins.textContent = String(this.save.coins);
+    const mystery = document.getElementById('mysteryBtn') as HTMLButtonElement | null;
+    if (mystery) mystery.disabled = this.save.coins < 250;
     for (const ride of ['hoverboard', 'bike'] as RideId[]) {
       const owned = this.save.ownedRides.includes(ride);
       const equipped = this.save.equippedRide === ride;
@@ -418,6 +480,7 @@ export class Game {
     this.show('menu', false);
     this.show('over', false);
     this.show('pause', false);
+    this.show('tutorial', false);
     this.show('hud', true);
     this.updateHud(true);
     audio.unlock();
@@ -433,6 +496,7 @@ export class Game {
     this.show('hud', false);
     this.show('over', false);
     this.show('pause', false);
+    this.show('tutorial', false);
     this.show('menu', true);
     this.refreshMenu();
   }
@@ -482,7 +546,8 @@ export class Game {
       this.dist += dz;
       this.world.update(dz);
       this.spawner.update(dz, dt, this.dist, this.speed);
-      this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y);
+      const previousSupport = this.player.floorY > 0 ? this.player.floorY : (this.player.hover > 0 ? 1 : 0);
+      this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, previousSupport);
       this.player.update(dt, this.speed);
       this.updatePower(dt);
       if (this.buf) {
@@ -498,10 +563,12 @@ export class Game {
       const h = this.player.hitHeight;
       const got = this.spawner.collect(this.player.x, this.player.y, h);
       if (got > 0) {
-        this.coinsRun += got;
+        this.progressDailyMission(got);
+        this.coinsRun += got * (this.weeklyDoubleCoins ? 2 : 1);
         audio.coin();
       }
-      this.score = Math.floor(this.dist) + this.coinsRun * 10;
+      const scoreMultiplier = this.power?.type === 'double' ? 2 : 1;
+      this.score = (Math.floor(this.dist) + this.coinsRun * 10) * scoreMultiplier;
       this.invuln = Math.max(0, this.invuln - dt);
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
@@ -547,7 +614,7 @@ export class Game {
   // ------------------------------------------------------------ power-ups
   private power: { type: Exclude<PowerType, 'token'>; t: number; dur: number } | null = null;
   private skyT = 0;
-  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14 };
+  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14, double: 10 };
 
   private takePower(type: Exclude<PowerType, 'token'>) {
     audio.start();
@@ -586,7 +653,7 @@ export class Game {
     this.spawner.setMagnet(false, 0, 0);
     this.player.hover = 0;
     this.player.setRide(null);
-    if (p && !silent && p.type !== 'magnet') this.invuln = Math.max(this.invuln, p.type === 'jetpack' ? 1.6 : 1.0); // safe landing
+    if (p && !silent && p.type !== 'magnet' && p.type !== 'double') this.invuln = Math.max(this.invuln, p.type === 'jetpack' ? 1.6 : 1.0); // safe landing
   }
 
   private updatePower(dt: number) {
@@ -623,7 +690,7 @@ export class Game {
       const cur = this.power;
       box.classList.toggle('hidden', !cur);
       if (cur) {
-            const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}' };
+            const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}', double: '2×' };
         $('powerIcon').textContent = icons[cur.type] ?? '';
         $('pfill').style.width = `${Math.max(0, Math.min(100, (cur.t / cur.dur) * 100))}%`;
       }
@@ -668,5 +735,6 @@ export class Game {
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.5;
     }
     this.camera.lookAt(this.camLook);
+    this.skyDome.position.copy(this.camera.position);
   }
 }

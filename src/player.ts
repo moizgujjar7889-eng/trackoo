@@ -102,7 +102,7 @@ export class Player {
   private footOff: Partial<Record<Anim, number>> = {}; // model-local lift; calibrated so soles sit at C.FLOOR_Y above root.y
   private lean = 0;
   private jetpackBlend = 0;
-  private jetpackBones: { bone: THREE.Bone; base: THREE.Quaternion; target: THREE.Quaternion }[] = [];
+  private jetpackBones: { bone: THREE.Bone; offset: THREE.Quaternion }[] = [];
 
   constructor(private assets: Assets) {
     this.root.add(this.visual);
@@ -208,8 +208,8 @@ export class Player {
 
   async load(wanted?: string) {
     const fbx = new FBXLoader();
-    // the wanted character goes first, the others are only fallbacks
-    const order = [...SETS].sort((a, b) => Number(b.id === wanted) - Number(a.id === wanted));
+    // Load only the requested hero; never silently substitute a different character.
+    const order = [SETS.find((set) => set.id === wanted) ?? SETS[0]];
 
     for (const set of order) {
       let main: THREE.Group;
@@ -220,10 +220,24 @@ export class Player {
           main = g.scene as THREE.Group;
           glbAnims = g.animations;
         } else main = await fbx.loadAsync(`${set.dir}${set.main}`);
+        if (set.id === 'zayn') {
+          let hasSkinnedMesh = false;
+          let hasDiffuseMap = false;
+          main.traverse((node) => {
+            const mesh = node as THREE.Mesh;
+            if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) hasSkinnedMesh = true;
+            if (mesh.isMesh) {
+              const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              if (materials.some((material) => !!(material as THREE.MeshStandardMaterial).map)) hasDiffuseMap = true;
+            }
+          });
+          if (!hasSkinnedMesh) throw new Error('Zayn Character.fbx has no skinned mesh');
+          if (!hasDiffuseMap) throw new Error('Zayn Character.fbx has no diffuse texture map');
+        }
         console.info(`[Player] Loaded character: ${set.dir}${set.main}`);
       } catch (err) {
-        console.warn(`[Player] Character set ${set.dir} unavailable, trying next`, err);
-        continue;
+        console.error(`[Player] Required character ${set.name} failed to load`, err);
+        throw new Error(`Required character ${set.name} could not be loaded: ${String(err)}`);
       }
 
       try {
@@ -251,6 +265,7 @@ export class Player {
           clip.name = name;
           // Mixamo clips can carry forward root motion; keep the body in place.
           this.pruneTracks(clip, main);
+          if (clip.tracks.length === 0) throw new Error(`${name} animation has no tracks matching the selected character rig`);
           const hs = set.hipScale?.[name];
           if (hs) this.scaleHips(clip, hs);
           this.lockRoot(clip, name !== 'idle', name === 'jump' && !!set.flattenJump);
@@ -300,6 +315,11 @@ export class Player {
         });
 
         if (!this.actions.run) throw new Error('run animation missing');
+        if (set.id === 'zayn') {
+          const required: Anim[] = ['idle', 'run', 'jump', 'slide', 'die', 'stumble'];
+          const missing = required.filter((name) => !this.actions[name]);
+          if (missing.length) throw new Error(`Zayn animation files missing or incompatible: ${missing.join(', ')}`);
+        }
 
         this.animated = !!this.actions.run;
         // bind every clip once now, otherwise the first jump/slide hitches while three.js sets it up
@@ -316,7 +336,7 @@ export class Player {
         main.visible = true;
         return;
       } catch (err) {
-        console.error(`[Player] Setup of ${set.dir} failed; trying next set`, err);
+        console.error(`[Player] Setup of required character ${set.dir} failed`, err);
         this.visual.clear();
         this.disposeModel(main!);
         this.main = undefined;
@@ -329,36 +349,45 @@ export class Player {
       }
     }
 
-    // Nothing worked: static boy.obj / capsule fallback
-    await this.loadFallback();
-    this.setMenu();
+    throw new Error(`Required character ${wanted ?? SETS[0].id} is unavailable`);
   }
 
   /** Cache bind-pose quaternions and construct a forward-flight pose without accumulating rotations. */
   private captureJetpackPose(root: THREE.Object3D) {
     this.jetpackBones = [];
     const add = (name: string, axis: THREE.Vector3, angle: number) => {
-      const bone = root.getObjectByName(name) as THREE.Bone | undefined;
-      if (!bone || !(bone as THREE.Bone).isBone) return;
-      const base = bone.quaternion.clone();
-      const target = base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
-      this.jetpackBones.push({ bone, base, target });
+      const short = name.replace(/^mixamorig:?/, '');
+      const candidates = [name, `mixamorig:${short}`, `mixamorig${short}`];
+      let bone: THREE.Bone | undefined;
+      for (const candidate of candidates) {
+        const found = root.getObjectByName(candidate) as THREE.Bone | undefined;
+        if (found?.isBone) { bone = found; break; }
+      }
+      if (!bone) return;
+      const offset = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+      const existing = this.jetpackBones.find((item) => item.bone === bone);
+      if (existing) existing.offset.multiply(offset);
+      else this.jetpackBones.push({ bone, offset });
     };
     const X = new THREE.Vector3(1, 0, 0);
     const Y = new THREE.Vector3(0, 1, 0);
-    // Mixamo local axes: torso pitches toward +Z; legs trail behind; arms sweep forward.
-    add('mixamorigSpine', X, 0.38);
-    add('mixamorigSpine1', X, 0.28);
-    add('mixamorigSpine2', X, 0.18);
+    const Z = new THREE.Vector3(0, 0, 1);
+    // Cached bind-pose offsets: chest pitched forward, shoulders swept forward,
+    // elbows slightly bent, and thighs/shins trailing behind the flight direction.
+    add('mixamorigSpine', X, 0.48);
+    add('mixamorigSpine1', X, 0.34);
+    add('mixamorigSpine2', X, 0.22);
     add('mixamorigNeck', X, -0.12);
-    add('mixamorigLeftArm', Y, 1.05);
-    add('mixamorigRightArm', Y, -1.05);
-    add('mixamorigLeftForeArm', X, -0.42);
-    add('mixamorigRightForeArm', X, -0.42);
-    add('mixamorigLeftUpLeg', X, 0.48);
-    add('mixamorigRightUpLeg', X, 0.48);
-    add('mixamorigLeftLeg', X, -0.25);
-    add('mixamorigRightLeg', X, -0.25);
+    add('mixamorigLeftArm', Z, -0.82);
+    add('mixamorigRightArm', Z, 0.82);
+    add('mixamorigLeftArm', Y, 0.38);
+    add('mixamorigRightArm', Y, -0.38);
+    add('mixamorigLeftForeArm', X, -0.58);
+    add('mixamorigRightForeArm', X, -0.58);
+    add('mixamorigLeftUpLeg', X, 0.62);
+    add('mixamorigRightUpLeg', X, 0.62);
+    add('mixamorigLeftLeg', X, -0.42);
+    add('mixamorigRightLeg', X, -0.42);
   }
 
   private applyJetpackPose(dt: number) {
@@ -369,7 +398,11 @@ export class Player {
       return;
     }
     for (const item of this.jetpackBones) {
-      item.bone.quaternion.copy(item.base).slerp(item.target, this.jetpackBlend);
+      // Mixer writes the current animation pose first. Apply a blended local offset
+      // to that pose, never to last frame's result, so it cannot accumulate drift
+      // and blends back into the live Run/Idle clip smoothly on landing.
+      const offset = new THREE.Quaternion().identity().slerp(item.offset, this.jetpackBlend);
+      item.bone.quaternion.multiply(offset);
     }
   }
 
@@ -641,7 +674,7 @@ export class Player {
     if (!m) return;
     const on = this.rideKind === 'bike' && this.alive && this.running && this.current === 'idle' && this.y <= this.floorY + 0.05;
     const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y);
-    m.position.y += ((on ? base - 0.3 : base) - m.position.y) * (1 - Math.exp(-dt * 12));
+    m.position.y += ((on ? base - 0.38 : base) - m.position.y) * (1 - Math.exp(-dt * 12));
     if (!on) return;
     this.pedalT += dt * 9;
     const sn = Math.sin(this.pedalT);
@@ -718,7 +751,8 @@ export class Player {
     this.root.position.set(this.x, this.y, this.z);
     const laneLean = this.rideKind === 'hoverboard' ? 0.22 : 0.1;
     this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * laneLean, -0.38, 0.38);
-    this.visual.rotation.y += (this.yawTarget - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
+    const menuYaw = this.running ? this.yawTarget : this.yawTarget + Math.sin(this.t * 0.65) * 0.14;
+    this.visual.rotation.y += (menuYaw - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
     // characters without a slide clip lie back while sliding (feet first)
     const tiltTarget = this.procSlide && this.current === 'slide' && this.alive ? 1.35 : 0;
     this.tilt += (tiltTarget - this.tilt) * (1 - Math.exp(-dt * 16));
@@ -733,7 +767,8 @@ export class Player {
       // Subway-Surfers style: the runner leans forward while running, upright otherwise
       const want = this.running && this.alive && this.current === 'run' ? -0.14 : 0;
       this.lean += (want - this.lean) * (1 - Math.exp(-dt * 8));
-      this.visual.rotation.x = this.lean;
+      const bikeLean = this.rideKind === 'bike' && this.alive ? -0.16 : 0;
+      this.visual.rotation.x = this.lean + bikeLean;
     }
     if (this.mixer) {
       if (this.current === 'run') {

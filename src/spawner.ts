@@ -4,14 +4,16 @@ import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS } from './assets';
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
-export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'token';
+export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'token';
 export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 /** feet this high or more count as being ON a roof: moving from one roof to a slightly taller neighbour steps up instead of crashing */
 // Obstacle y1 is a world-space roof surface; Player.y is the root offset.
 // Player feet sit C.FLOOR_Y above that root, so convert once at the boundary.
 const roofRootY = (roofWorldY: number) => roofWorldY - C.FLOOR_Y;
-const roofTop = (roofWorldY: number) => Math.max(roofWorldY - 0.9, 2.3);
+const ROOF_STEP = 1.2; // a roof up to this much higher than the feet is stepped onto, never a crash
+const ROOF_CLEAR = 0.05; // feet rest a hair above the roof so they never sink into it
+const roofTop = (roofWorldY: number) => Math.max(roofRootY(roofWorldY) - ROOF_STEP, 2.3);
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
 const STYLES: TrainStyle[] = ['br', 'freight', 'br', 'freight', 'br', 'br'];
 
@@ -85,9 +87,11 @@ export class Spawner {
   private bogieGeo = new THREE.BoxGeometry(2.1, 0.45, 2.6);
   private frontGeo = new THREE.PlaneGeometry(2.6, 3.0);
   private coinGeo: THREE.CylinderGeometry;
-  private coinMats: THREE.Material[];
+  private coinMat: THREE.MeshBasicMaterial;
   private tokenGeo = new THREE.OctahedronGeometry(0.48, 0);
   private tokenMat = new THREE.MeshStandardMaterial({ color: 0x43e8ff, emissive: 0x087b9a, emissiveIntensity: 0.65, metalness: 0.35, roughness: 0.28 });
+  private doubleGeo = new THREE.TorusGeometry(0.38, 0.09, 8, 20);
+  private doubleMat = new THREE.MeshBasicMaterial({ color: 0x55e8ff, side: THREE.DoubleSide, fog: false });
 
   private carVariant: THREE.Group[] = [];
   private baseCar?: THREE.Group;
@@ -101,19 +105,17 @@ export class Spawner {
     this.baseCar = a.trainModel;
     this.kit = a.kit;
     a.sideGreen.wrapS = a.sideRed.wrapS = THREE.RepeatWrapping;
-    this.matGreen = new THREE.MeshBasicMaterial({ map: a.sideGreen, side: THREE.DoubleSide });
-    this.matRed = new THREE.MeshBasicMaterial({ map: a.sideRed, side: THREE.DoubleSide });
-    this.matFront = new THREE.MeshBasicMaterial({ map: a.front, transparent: true, alphaTest: 0.5 });
-    this.matContainer = new THREE.MeshBasicMaterial({ map: a.container });
-    this.matStripe = new THREE.MeshBasicMaterial({ map: a.stripe });
+    this.matGreen = new THREE.MeshBasicMaterial({ map: a.sideGreen, side: THREE.DoubleSide, fog: false });
+    this.matRed = new THREE.MeshBasicMaterial({ map: a.sideRed, side: THREE.DoubleSide, fog: false });
+    this.matFront = new THREE.MeshBasicMaterial({ map: a.front, transparent: true, alphaTest: 0.5, fog: false });
+    this.matContainer = new THREE.MeshBasicMaterial({ map: a.container, fog: false });
+    this.matStripe = new THREE.MeshBasicMaterial({ map: a.stripe, fog: false });
     this.coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 24);
     this.coinGeo.rotateX(Math.PI / 2); // cap now faces +Z (towards camera)
-    this.coinMats = [
-      new THREE.MeshBasicMaterial({ color: 0xd68a00 }),
-      new THREE.MeshBasicMaterial({ map: a.coin }),
-      new THREE.MeshBasicMaterial({ map: a.coin }),
-    ];
-    this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMats, this.coinCapacity);
+    // One unlit, double-sided material on every cylinder group avoids black
+    // cap faces on Android WebGL implementations with InstancedMesh material arrays.
+    this.coinMat = new THREE.MeshBasicMaterial({ map: a.coin, color: 0xffffff, side: THREE.DoubleSide, fog: false });
+    this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMat, this.coinCapacity);
     this.coinInstances.name = 'TrackooCoinInstances';
     this.coinInstances.count = 0;
     this.coinInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -243,6 +245,13 @@ export class Spawner {
       const gem = new THREE.Mesh(this.tokenGeo, this.tokenMat);
       gem.rotation.z = Math.PI / 4; group.add(gem); return group;
     }
+    if (type === 'double') {
+      const group = new THREE.Group();
+      const ringA = new THREE.Mesh(this.doubleGeo, this.doubleMat);
+      const ringB = new THREE.Mesh(this.doubleGeo, this.doubleMat);
+      ringA.position.x = -0.22; ringB.position.x = 0.22;
+      group.add(ringA, ringB); return group;
+    }
     const src = this.a.powerups[type];
     if (!src) return null;
     const m = src.clone(true);
@@ -256,7 +265,7 @@ export class Spawner {
   }
 
   private spawnPower() {
-    const bag: PowerType[] = ['magnet', 'magnet', 'jetpack'];
+    const bag: PowerType[] = ['magnet', 'magnet', 'jetpack', 'double'];
     if (this.equippedRide) bag.push(this.equippedRide, this.equippedRide); 
     const type = bag[Math.floor(Math.random() * bag.length)];
     const obj = this.makePowerObj(type);
@@ -839,7 +848,7 @@ export class Spawner {
   }
 
   /** Height of the surface under the runner (z = 0): the ground, a ramp, or the roof of a parked train */
-  surfaceAt(px: number, feetY: number): number {
+  surfaceAt(px: number, feetY: number, previousSupport = 0): number {
     let best = 0;
     for (const o of this.obstacles) {
       if (o.kind !== 'ramp' && !o.walk) continue;
@@ -853,8 +862,15 @@ export class Spawner {
         // Step onto the ramp when below or close to its surface; ignore it when jumping well above.
         if (feetY <= rampRootY + 0.8) best = Math.max(best, rampRootY);
       } else {
+        // A roof is reachable from another roof, but never by jumping directly
+        // from track level. The ramp is the only ground-to-roof transition.
+        if (previousSupport <= 0.05) continue;
         const roofY = roofRootY(o.y1);
-        if (feetY >= roofY - 0.8) best = Math.max(best, roofY);
+        const stepLow = Math.max(roofY - ROOF_STEP, 2.3);
+        // Keep the roof as the active support while jumping above it; this lets
+        // the player land on the next roof instead of losing roof context at the apex.
+        const stepHigh = roofY + 12.0;
+        if (feetY >= stepLow && feetY <= stepHigh) best = Math.max(best, roofY + ROOF_CLEAR);
       }
     }
     return best;
@@ -961,7 +977,9 @@ export class Spawner {
 
   private writeCoin(c: Coin) {
     this.coinDummy.position.set(c.x, c.y, c.z);
-    this.coinDummy.rotation.set(0, c.rotation, 0);
+    // The coin's cylinder axis is Z after rotateX(PI/2); spin around that axis
+    // so its star face never turns edge-on or shows a dark back during flight.
+    this.coinDummy.rotation.set(0, 0, c.rotation);
     this.coinDummy.scale.setScalar(1);
     this.coinDummy.updateMatrix();
     this.coinInstances.setMatrixAt(c.slot, this.coinDummy.matrix);
@@ -984,7 +1002,7 @@ export class Spawner {
       last.slot = slot;
       this.coins[slot] = last;
       this.coinDummy.position.set(last.x, last.y, last.z);
-      this.coinDummy.rotation.set(0, last.rotation, 0);
+      this.coinDummy.rotation.set(0, 0, last.rotation);
       this.coinDummy.scale.setScalar(1);
       this.coinDummy.updateMatrix();
       this.coinInstances.setMatrixAt(slot, this.coinDummy.matrix);

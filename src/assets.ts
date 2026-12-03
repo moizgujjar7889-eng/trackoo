@@ -58,14 +58,14 @@ const CITY_KIT_BUILDINGS: string[] = [
 export interface PropTpl extends Prepped {
   vehicle: boolean;
 }
-function lite(root: THREE.Object3D) {
+function lite(root: THREE.Object3D, unlit = false) {
   // cheap Lambert materials instead of PBR (faster on phones); colour + texture are kept
   const cache = new Map<THREE.Material, THREE.Material>();
   const conv = (mt: THREE.Material): THREE.Material => {
     let c = cache.get(mt);
     if (!c) {
       const s = mt as THREE.MeshStandardMaterial;
-      c = new THREE.MeshLambertMaterial({
+      const params = {
         map: s.map ?? null,
         color: s.color ? s.color.clone() : new THREE.Color(0xffffff),
         transparent: s.transparent,
@@ -74,7 +74,9 @@ function lite(root: THREE.Object3D) {
         vertexColors: s.vertexColors,
         depthWrite: s.depthWrite,
         side: s.side === THREE.DoubleSide ? THREE.DoubleSide : THREE.FrontSide,
-      });
+        fog: !unlit,
+      };
+      c = unlit ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
       cache.set(mt, c);
     }
     return c;
@@ -263,7 +265,7 @@ async function addKitParts(gl: GLTFLoader, kit: Kit, names: string[]) {
     names.map(async (n) => {
       try {
         const g = await gl.loadAsync(`models/kit/${n}.glb`);
-        lite(g.scene);
+        lite(g.scene, n.startsWith('train-'));
         if (isSmall(n)) {
           const w = new THREE.Group();
           g.scene.scale.setScalar(1.8);
@@ -293,7 +295,7 @@ async function addBritish(gl: GLTFLoader, kit: Kit) {
     ['br-deltic', 'br-ic125', 'br-mk3', 'br-box'].map(async (n) => {
       try {
         const scene = (await gl.loadAsync(`models/trains/${n}.glb`)).scene;
-        lite(scene);
+        lite(scene, true);
         kit.parts[n] = scene;
       } catch (e) {
         console.warn('[Assets] train missing:', n, e);
