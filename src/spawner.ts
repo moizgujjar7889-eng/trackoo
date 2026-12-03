@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { C } from './config';
 import type { Assets, Kit } from './assets';
-import { PASS_STYLES, LOCOS, CARS } from './assets';
+import { PASS_STYLES, LOCOS, CARS, WALK_FAMILIES } from './assets';
+import { makeCoinGeometry } from './coinGeo';
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
 export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'token';
@@ -86,7 +87,7 @@ export class Spawner {
   private underGeo = new THREE.BoxGeometry(2.2, 0.5, 1);
   private bogieGeo = new THREE.BoxGeometry(2.1, 0.45, 2.6);
   private frontGeo = new THREE.PlaneGeometry(2.6, 3.0);
-  private coinGeo: THREE.CylinderGeometry;
+  private coinGeo: THREE.BufferGeometry;
   private coinMat: THREE.MeshBasicMaterial;
   private tokenGeo = new THREE.OctahedronGeometry(0.48, 0);
   private tokenMat = new THREE.MeshStandardMaterial({ color: 0x43e8ff, emissive: 0x087b9a, emissiveIntensity: 0.65, metalness: 0.35, roughness: 0.28 });
@@ -110,11 +111,8 @@ export class Spawner {
     this.matFront = new THREE.MeshBasicMaterial({ map: a.front, transparent: true, alphaTest: 0.5, fog: false });
     this.matContainer = new THREE.MeshBasicMaterial({ map: a.container, fog: false });
     this.matStripe = new THREE.MeshBasicMaterial({ map: a.stripe, fog: false });
-    this.coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 24);
-    this.coinGeo.rotateX(Math.PI / 2); // cap now faces +Z (towards camera)
-    // One unlit, double-sided material on every cylinder group avoids black
-    // cap faces on Android WebGL implementations with InstancedMesh material arrays.
-    this.coinMat = new THREE.MeshBasicMaterial({ map: a.coin, color: 0xffffff, side: THREE.DoubleSide, fog: false });
+    this.coinGeo = makeCoinGeometry(); // the supplied 3D dollar coin (vertex colours, no texture)
+    this.coinMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
     this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMat, this.coinCapacity);
     this.coinInstances.name = 'TrackooCoinInstances';
     this.coinInstances.count = 0;
@@ -240,12 +238,12 @@ export class Spawner {
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
-    if (type === 'token') {
+    if (type === 'token' && !this.a.powerups['token']) {
       const group = new THREE.Group();
       const gem = new THREE.Mesh(this.tokenGeo, this.tokenMat);
       gem.rotation.z = Math.PI / 4; group.add(gem); return group;
     }
-    if (type === 'double') {
+    if (type === 'double' && !this.a.powerups['double']) {
       const group = new THREE.Group();
       const ringA = new THREE.Mesh(this.doubleGeo, this.doubleMat);
       const ringB = new THREE.Mesh(this.doubleGeo, this.doubleMat);
@@ -255,6 +253,7 @@ export class Spawner {
     const src = this.a.powerups[type];
     if (!src) return null;
     const m = src.clone(true);
+    if (type === 'double') m.rotation.y = Math.PI / 2; // the supplied star lies in the Z-Y plane: turn its face to the camera
     const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
     m.scale.multiplyScalar(1.3 / Math.max(size.x, size.y, size.z, 1e-3));
     const b = new THREE.Box3().setFromObject(m);
@@ -580,7 +579,7 @@ export class Spawner {
   private lenFor(style: TrainStyle, moving: boolean) {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-    if (style === 'br' && this.has('br-deltic')) return moving ? pick([22, 44]) : pick([66, 88, 110]); // long parked trains: a long roof to run on
+    if (style === 'br') return (moving ? pick([5, 8]) : pick([8, 11, 14])) * U; // whole cars, long roofs to run on
     if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
     if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
     return moving ? pick([10, 12, 14]) : pick([12, 16, 20]);
@@ -594,15 +593,11 @@ export class Spawner {
     const rnd = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
     const ok = (names: string[]) => names.filter((n) => k.parts[n]);
 
-    if (style === 'br' && this.has('br-deltic')) {
-      // rear -> front: carriages (all the same kind) then the locomotive; natural lengths (no stretching)
-      const locos = ok(['br-deltic', 'br-ic125']);
-      const cars = ok(['br-mk3', 'br-box']);
-      const loco = rnd(locos);
-      const car = rnd(cars);
-      const n = car ? Math.max(0, Math.round((len - this.dims(loco).z) / this.dims(car).z)) : 0;
-      for (let i = 0; i < n; i++) pieces.push({ name: car, w: this.dims(car).z });
-      pieces.push({ name: loco, w: this.dims(loco).z });
+    if (style === 'br') {
+      // Walkable passenger train (kept the old name 'br'): Kenney subway / bullet cars, all with the same flat roof
+      const fam = rnd(WALK_FAMILIES.filter((f) => k.parts[`train-electric-${f}-a`]));
+      const n = Math.max(2, Math.round(len / U));
+      for (let i = 0; i < n && fam; i++) pieces.push({ name: `train-electric-${fam}-${i === n - 1 ? 'a' : i === 0 ? 'c' : 'b'}`, w: 1 });
     } else if (style === 'hs' && this.has('x-hs')) {
       const n = Math.max(1, Math.round(len / U - 3));
       const cars = ok(['train-electric-bullet-b', 'train-electric-bullet-c']);
@@ -633,8 +628,6 @@ export class Spawner {
     let z = -len / 2;
     let hw = 0;
     let roofH = Infinity;
-    const withArt = Math.random() < 0.75; // most British trains get a painted truck-art stripe
-    const art = Math.floor(Math.random() * 3);
     for (const p of pieces) {
       const src = k.parts[p.name];
       if (!src) {
@@ -646,7 +639,6 @@ export class Spawner {
       c.scale.z = (p.w * unit) / d.z;
       c.position.set(0, 0.3, z + (p.w * unit) / 2);
       g.add(c);
-      if (style === 'br' && withArt && p.name !== 'br-box') this.addTrainArt(g, d.x / 2 + 0.03, z + (p.w * unit) / 2, p.w * unit, art);
       z += p.w * unit;
       hw = Math.max(hw, d.x / 2);
       const sourceBounds = new THREE.Box3().setFromObject(src);
@@ -977,9 +969,8 @@ export class Spawner {
 
   private writeCoin(c: Coin) {
     this.coinDummy.position.set(c.x, c.y, c.z);
-    // The coin's cylinder axis is Z after rotateX(PI/2); spin around that axis
-    // so its star face never turns edge-on or shows a dark back during flight.
-    this.coinDummy.rotation.set(0, 0, c.rotation);
+    // the coin face looks towards the camera (+Z); it spins around the vertical axis
+    this.coinDummy.rotation.set(0, c.rotation, 0);
     this.coinDummy.scale.setScalar(1);
     this.coinDummy.updateMatrix();
     this.coinInstances.setMatrixAt(c.slot, this.coinDummy.matrix);
@@ -1002,7 +993,7 @@ export class Spawner {
       last.slot = slot;
       this.coins[slot] = last;
       this.coinDummy.position.set(last.x, last.y, last.z);
-      this.coinDummy.rotation.set(0, 0, last.rotation);
+      this.coinDummy.rotation.set(0, last.rotation, 0);
       this.coinDummy.scale.setScalar(1);
       this.coinDummy.updateMatrix();
       this.coinInstances.setMatrixAt(slot, this.coinDummy.matrix);

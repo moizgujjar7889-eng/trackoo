@@ -35,7 +35,10 @@ export const PASS_STYLES = ['city', 'subway', 'bullet']; // 'double' has no colo
 export const LOCOS = ['locomotive-a', 'locomotive-b', 'locomotive-c', 'diesel-a'];
 export const CARS = ['box', 'container-red', 'container-green', 'container-blue', 'tank', 'coal'];
 const HOUSES = 'abcdefghijkl'.split('').map((c) => `building-type-${c}`);
-const KIT_TRAIN_PARTS = [...LOCOS.map((n) => `train-${n}`), ...CARS.map((n) => `train-carriage-${n}`)];
+// 'subway' and 'bullet' cars all have one flat roof height each, so the runner's feet rest exactly on top of them.
+export const WALK_FAMILIES = ['subway', 'bullet'];
+const WALK_PARTS = WALK_FAMILIES.flatMap((f) => ['a', 'b', 'c'].map((x) => `train-electric-${f}-${x}`));
+const KIT_TRAIN_PARTS = [...LOCOS.map((n) => `train-${n}`), ...CARS.map((n) => `train-carriage-${n}`), ...WALK_PARTS];
 // Models added later come straight from the Kenney pack (1.8x smaller than the ones already in the game)
 const isSmallKit = (n: string) => /double|diesel-box|locomotive-passenger|tank-large/.test(n) || n === 'train-carriage-flatbed';
 // Extra single models (public/models/extra/)
@@ -177,7 +180,6 @@ export interface Assets {
   sleeper: THREE.Texture;
   sign: THREE.Texture;
   boy: THREE.Texture;
-  coin: THREE.Texture;
   stripe: THREE.Texture;
   trainModel?: THREE.Group; // old fallback models (no longer shipped)
   buildingModel?: THREE.Group;
@@ -200,40 +202,6 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
-}
-
-/** Gold coin face with a star (like the reference screenshot) */
-function makeCoin() {
-  return canvasTex(256, 256, (c) => {
-    const g = c.createRadialGradient(110, 100, 20, 128, 128, 128);
-    g.addColorStop(0, '#fff3a0');
-    g.addColorStop(0.6, '#ffc61a');
-    g.addColorStop(1, '#d68a00');
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(128, 128, 126, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = '#b86e00';
-    c.lineWidth = 10;
-    c.beginPath();
-    c.arc(128, 128, 104, 0, Math.PI * 2);
-    c.stroke();
-    c.fillStyle = '#ffe35a';
-    c.strokeStyle = '#c07800';
-    c.lineWidth = 6;
-    c.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? 74 : 32;
-      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-      const x = 128 + Math.cos(a) * r;
-      const y = 132 + Math.sin(a) * r;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    }
-    c.closePath();
-    c.fill();
-    c.stroke();
-  });
 }
 
 /** Red/white warning stripes for barriers */
@@ -289,27 +257,12 @@ async function addHouses(gl: GLTFLoader, kit: Kit, out: BuildingTpl[], names: st
   }
 }
 
-async function addBritish(gl: GLTFLoader, kit: Kit) {
-  // British Rail trains (made light: ~6000-8000 triangles each, vertex colours, no textures)
-  await Promise.all(
-    ['br-deltic', 'br-ic125', 'br-mk3', 'br-box'].map(async (n) => {
-      try {
-        const scene = (await gl.loadAsync(`models/trains/${n}.glb`)).scene;
-        lite(scene, true);
-        kit.parts[n] = scene;
-      } catch (e) {
-        console.warn('[Assets] train missing:', n, e);
-      }
-    }),
-  );
-}
-
 async function addPowerups(gl: GLTFLoader, a: Assets) {
   await Promise.all(
-    ['coin', 'magnet', 'jetpack', 'bike', 'hoverboard'].map(async (n) => {
+    ['magnet', 'jetpack', 'bike', 'hoverboard', 'double', 'token'].map(async (n) => {
       try {
         const g = await gl.loadAsync(`models/powerups/pu-${n}.glb`);
-        lite(g.scene);
+        lite(g.scene, n === 'double' || n === 'token'); // star + jewel are unlit so they always glow
         a.powerups[n] = g.scene;
       } catch (e) {
         console.warn('[Assets] power-up missing:', n, e);
@@ -398,14 +351,13 @@ export async function loadAssets(onProgress: (p: number) => void): Promise<Asset
     gravel: loaded.gravel,
     sleeper: loaded.sleeper,
     sign: loaded.sign,
-    coin: makeCoin(),
     stripe: makeStripe(),
   };
 }
 
 export async function loadRest(a: Assets): Promise<void> {
   const gl = new GLTFLoader();
-  await Promise.all([addKitParts(gl, a.kit!, KIT_TRAIN_PARTS), addBritish(gl, a.kit!), addPowerups(gl, a), addHouses(gl, a.kit!, a.buildings, HOUSES.slice(6))]);
+  await Promise.all([addKitParts(gl, a.kit!, KIT_TRAIN_PARTS), addPowerups(gl, a), addHouses(gl, a.kit!, a.buildings, HOUSES.slice(6))]);
 }
 
 export async function loadLater(a: Assets): Promise<void> {

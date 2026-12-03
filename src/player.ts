@@ -144,7 +144,7 @@ export class Player {
     if (!src) return;
     const m = src.clone(true);
     const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
-    const dim = type === 'hoverboard' ? size.x : type === 'bike' ? size.z : size.y;
+    const dim = type === 'hoverboard' || type === 'bike' ? size.z : size.y; // the skateboard is long along Z, like the bike
     const target = type === 'hoverboard' ? 1.3 : type === 'bike' ? 2.1 : 1.05; // metres
     m.scale.multiplyScalar(target / Math.max(dim, 1e-3));
     const b = new THREE.Box3().setFromObject(m);
@@ -153,6 +153,7 @@ export class Player {
     g.add(m);
     if (type === 'jetpack') {
       g.position.set(0, 1.0, -0.32); // the model faces +z, so its back is -z
+      g.rotation.y = Math.PI / 2; // tanks side by side across the back, harness towards the body
       this.visual.add(g);
     } else {
       if (type === 'bike') g.rotation.y = Math.PI; // the bike model faces +z, the runner goes towards -z
