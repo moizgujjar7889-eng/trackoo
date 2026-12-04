@@ -104,6 +104,31 @@ const PROP_SPECS: [string, 'x' | 'y' | 'z', number, boolean, number][] = [
   ['dumpster', 'y', 1.4, false, 1],
   ['fencepiece', 'x', 1.8, false, 1],
 ];
+/** pavement scenery from the supplied models: NYC subway entrance, stop sign, hazard barriers */
+async function loadExtraProps(gl: GLTFLoader): Promise<PropTpl[]> {
+  const out: PropTpl[] = [];
+  const specs: [string, 'x' | 'y', number, number][] = [
+    ['subway-entrance', 'x', 3.4, 2],
+    ['stop-sign', 'y', 2.6, 2],
+    ['barrier-large', 'x', 3.2, 1],
+  ];
+  await Promise.all(
+    specs.map(async ([n, axis, metres, times]) => {
+      try {
+        const g = await gl.loadAsync(`models/extras/${n}.glb`);
+        lite(g.scene);
+        const p0 = prep(g.scene, 1);
+        const k = metres / Math.max(1e-4, axis === 'x' ? p0.w : p0.h);
+        const p = prep(g.scene, k);
+        for (let i = 0; i < times; i++) out.push({ ...p, vehicle: false });
+      } catch (e) {
+        console.warn('[Assets] extra prop missing:', n, e);
+      }
+    }),
+  );
+  return out;
+}
+
 async function loadProps(gl: GLTFLoader): Promise<PropTpl[]> {
   const out: PropTpl[] = [];
   try {
@@ -259,7 +284,7 @@ async function addHouses(gl: GLTFLoader, kit: Kit, out: BuildingTpl[], names: st
 
 async function addPowerups(gl: GLTFLoader, a: Assets) {
   await Promise.all(
-    ['magnet', 'jetpack', 'bike', 'hoverboard', 'double', 'token'].map(async (n) => {
+    ['magnet', 'jetpack', 'bike', 'hoverboard', 'double', 'token', 'sneakers', 'barrier'].map(async (n) => {
       try {
         const g = await gl.loadAsync(`models/powerups/pu-${n}.glb`);
         lite(g.scene, n === 'double' || n === 'token'); // star + jewel are unlit so they always glow
@@ -363,6 +388,7 @@ export async function loadRest(a: Assets): Promise<void> {
 export async function loadLater(a: Assets): Promise<void> {
   const gl = new GLTFLoader();
   a.props.push(...(await loadProps(gl)));
+  a.props.push(...(await loadExtraProps(gl)));
   a.trees.push(...(await loadTrees(gl)));
   await addExtraBuildings(gl, a.buildings);
   await addCityKit(gl, a.buildings);

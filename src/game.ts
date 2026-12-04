@@ -541,7 +541,9 @@ export class Game {
       const base = Math.min(C.MAX_SPEED, C.BASE_SPEED + this.elapsed * C.RAMP);
       this.hitSlowT = Math.max(0, this.hitSlowT - dt);
       const slowF = this.hitSlowT > 0 ? 0.45 + 0.55 * (1 - this.hitSlowT / 1.4) : 1; // drops to 45% then speeds back up
-      this.speed = base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? 1.2 : this.power?.type === 'jetpack' ? 1.12 : 1);
+      // 2x power-up = 2x SPEED: eases up to double and, when it ends, eases back to the normal speed of that moment
+      this.boostF += ((this.power?.type === 'double' ? 2 : 1) - this.boostF) * (1 - Math.exp(-dt * 2.5));
+      this.speed = Math.min(C.MAX_SPEED * 1.7, base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? 1.2 : this.power?.type === 'jetpack' ? 1.12 : 1) * this.boostF);
       const dz = this.speed * dt;
       this.dist += dz;
       this.world.update(dz);
@@ -567,8 +569,7 @@ export class Game {
         this.coinsRun += got * (this.weeklyDoubleCoins ? 2 : 1);
         audio.coin();
       }
-      const scoreMultiplier = this.power?.type === 'double' ? 2 : 1;
-      this.score = (Math.floor(this.dist) + this.coinsRun * 10) * scoreMultiplier;
+      this.score = Math.floor(this.dist) + this.coinsRun * 10;
       this.invuln = Math.max(0, this.invuln - dt);
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
@@ -614,7 +615,8 @@ export class Game {
   // ------------------------------------------------------------ power-ups
   private power: { type: Exclude<PowerType, 'token'>; t: number; dur: number } | null = null;
   private skyT = 0;
-  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14, double: 10 };
+  private boostF = 1; // current speed factor of the 2x power-up (1 = normal)
+  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14, double: 10, sneakers: 12 };
 
   private takePower(type: Exclude<PowerType, 'token'>) {
     audio.start();
@@ -626,6 +628,7 @@ export class Game {
       this.player.hover = JET_HEIGHT;
       this.skyT = 0;
     } else if (type === 'hoverboard' || type === 'bike') this.player.setRide(type);
+    else if (type === 'sneakers') this.player.jumpBoost = 1.55; // super sneakers: higher jumps (reach roofs, cross gaps)
   }
 
   /** Hoverboard / bike absorbs one crash: it breaks, the runner hops to a free lane (if any) and is safe for a moment. */
@@ -652,8 +655,10 @@ export class Game {
     this.power = null;
     this.spawner.setMagnet(false, 0, 0);
     this.player.hover = 0;
+    this.player.jumpBoost = 1;
+    if (silent) this.boostF = 1;
     this.player.setRide(null);
-    if (p && !silent && p.type !== 'magnet' && p.type !== 'double') this.invuln = Math.max(this.invuln, p.type === 'jetpack' ? 1.6 : 1.0); // safe landing
+    if (p && !silent && p.type !== 'magnet' && p.type !== 'double' && p.type !== 'sneakers') this.invuln = Math.max(this.invuln, p.type === 'jetpack' ? 1.6 : 1.0); // safe landing
   }
 
   private updatePower(dt: number) {
@@ -690,7 +695,7 @@ export class Game {
       const cur = this.power;
       box.classList.toggle('hidden', !cur);
       if (cur) {
-            const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}', double: '2×' };
+            const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}', double: '\u26A1 2×', sneakers: '\u{1F45F}' };
         $('powerIcon').textContent = icons[cur.type] ?? '';
         $('pfill').style.width = `${Math.max(0, Math.min(100, (cur.t / cur.dur) * 100))}%`;
       }

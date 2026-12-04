@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { C } from './config';
 import type { Assets } from './assets';
 
-type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble';
+type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble' | 'fly';
 
 interface CharacterSet {
   glbClips?: Partial<Record<Anim, string>>; // main is a .glb that carries its own animations: game animation -> clip name in the file
@@ -45,6 +45,7 @@ const SETS: CharacterSet[] = [
       ['slide', 'Slide.fbx'],
       ['die', 'Die.fbx'],
       ['stumble', 'Stumble.fbx'],
+      ['fly', 'Fly.fbx'], // optional: a Mixamo flying clip saved as Fly.fbx is used for the jetpack automatically
     ],
   },
   {
@@ -64,6 +65,7 @@ const SETS: CharacterSet[] = [
       ['slide', 'Slide.fbx'],
       ['die', 'Die.fbx'],
       ['stumble', 'Stumble.fbx'],
+      ['fly', 'Fly.fbx'], // optional: a Mixamo flying clip saved as Fly.fbx is used for the jetpack automatically
     ],
   },
 ];
@@ -102,6 +104,8 @@ export class Player {
   private footOff: Partial<Record<Anim, number>> = {}; // model-local lift; calibrated so soles sit at C.FLOOR_Y above root.y
   private lean = 0;
   private jetpackBlend = 0;
+  /** sneakers power-up: jump velocity multiplier */
+  jumpBoost = 1;
   private jetpackBones: { bone: THREE.Bone; offset: THREE.Quaternion }[] = [];
 
   constructor(private assets: Assets) {
@@ -392,7 +396,7 @@ export class Player {
   }
 
   private applyJetpackPose(dt: number) {
-    const target = this.hover > 0 && this.alive ? 1 : 0;
+    const target = this.hover > 0 && this.alive && !this.actions.fly ? 1 : 0; // no procedural pose when a real clip plays
     this.jetpackBlend += (target - this.jetpackBlend) * (1 - Math.exp(-dt * 5.5));
     if (this.jetpackBlend < 0.001) {
       this.jetpackBlend = 0;
@@ -593,10 +597,10 @@ export class Player {
 
   jump() {
     if (!this.alive || !this.running || this.y > this.floorY + 0.001) return false;
-    this.vy = C.JUMP_V;
+    this.vy = C.JUMP_V * this.jumpBoost;
     this.slideT = 0;
     this.pendingSlide = false;
-    this.play('jump', true, AIR_TIME / this.jumpLand);
+    this.play('jump', true, (AIR_TIME * this.jumpBoost) / this.jumpLand);
     return true;
   }
 
@@ -722,6 +726,11 @@ export class Player {
       this.y += (this.hover - this.y) * (1 - Math.exp(-dt * 4));
       this.vy = 0;
     } else if (this.y < fl && this.vy <= 0) this.y = fl; // walking up a ramp: stay on its surface
+    if (this.alive && this.actions.fly) {
+      // a real flying clip exists (Fly.fbx): use it while the jetpack is on
+      if (this.hover > 0 && this.current !== 'fly') this.play('fly');
+      else if (this.hover <= 0 && this.current === 'fly') this.play(this.y > fl + 0.15 ? 'fall' : 'run');
+    }
     if (this.hover <= 0 && (this.y > fl + 1e-4 || this.vy > 0)) {
       this.vy -= C.GRAVITY * dt;
       this.y += this.vy * dt;

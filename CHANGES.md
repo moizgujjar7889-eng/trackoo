@@ -1,3 +1,28 @@
+# v18 (is update mein kya hua)
+
+## Character
+- **Zayn badla**: `zayn_mixamo_upload.fbx` (26 MB, 295k triangles) se naya `public/models/zayn/Character.fbx` bana (1.6 MB, 26k triangles, texture 1024). Texture bikhri nahi: har vertex apne asli UV ke saath rakha gaya, skin weights (40 bones) nayi mesh par dobara bane. Rig bilkul wohi hai, is liye purani Run/Idle/Jump/Slide/Die/Stumble clips waise hi chalti hain.
+- **Flying animation**: code taiyar hai. Mixamo se "Flying" (ya "Floating") clip FBX **Without Skin** download karein, file ka naam `Fly.fbx` rakhein aur `public/models/zayn/` (aur `public/models/kstar/`) mein daal dein. Jetpack mein khud lag jayegi. File na ho to purani banawati pose chalti rahegi.
+
+## Coins
+- Coins ab tarteeb se: har khali row par EK saaf formation (3 lines / lambi line / snake / jump arc / do lines), barabar fasla. Pehle formation har row ke upar bina dekhe lagta tha, is liye coins trains/barriers ke andar aa jate the. Wo overlay hata diya.
+
+## Train / container
+- Saari trains ab chhat par chalne wali hain (freight wagons hata diye: unki chhat nahi thi, is liye train se train badalte waqt takra jate the).
+- Containers ki chhat par bhi bhaag sakte hain (ramp ke saath, upar coins). Chhat se chhat par (kam ya zyada unchi) lane badalna crash nahi.
+- Naya **walkable bridge**: lamba ramp -> 30 m deck (4.2 m uncha) -> coins -> neeche wali lane khali.
+
+## Power-ups
+- **Star (2x) ab 2x SPEED hai**: pakarte hi rafaar halki halki 2 guna, 10 sec baad wapas normal rafaar (score x2 hata diya).
+- Naya power-up: **Sneakers** (aap ka Shoes model): 12 sec super jump.
+
+## Naye models ka istemal
+- Traffic_Barrier: jump wale barrier ki shakal. Bedford-Nostrand (subway entrance), Stop sign, Barrier_Large: patri ke kinare scenery.
+- Nahi istemal hue: `Jetpack_by_Poly_by_Google` (1.2 MB, aap ka Roman Miller wala jetpack pehle se laga hai), `train_track_2_black` (game ke apne rails pehle se hain), `Skateboard`/`Star`/`Jewel`/`Coin`/`Magnet`/`Hoverboard`/`bike` (ye pehle se `pu-*.glb` ban kar laga hua hai).
+
+## Menu
+- "CHARACTERS" tab SHOP mein ghus raha tha: ab "HEROES", har tab ke upar chhota icon, label apne dabbe ke andar. Top bar: coins | TRACKOO + BEST | sound. Sheet ki height tabs badalne par kudti nahi.
+
 # Karachi Dash – is update mein kya badla
 
 ## Fixes
@@ -220,3 +245,6 @@ Do not treat this archive as a production-verified release until dependency inst
 - Jetpack turned so both tanks sit across the back.
 - Menu/HUD/pause/game-over restyled (CSS only); coin icon is now a $ coin.
 - Deleted ~42 MB of unused models, textures and docs. Service-worker cache bumped to v8.
+
+## Hataya gaya (game inhe istemal nahi karta)
+`public/models/eve, ch03, ch46, granny` (purane characters), `public/models/trains` (British trains), `src/*.jpg|png|webp` (nakal textures).
