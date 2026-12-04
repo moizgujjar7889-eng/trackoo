@@ -17,6 +17,26 @@
       #app { position:fixed; inset:0; }
       #app canvas { display:block; width:100%; height:100%; touch-action:none; }
       .hidden { display:none !important; }
+      /* v19: multiplier, coin meter, toast, countdown, missions, daily reward */
+      #multPill { font-size:20px; font-weight:900; color:#7eeaff; text-align:center; padding:2px 14px; }
+      .cmeter { width:100%; min-width:96px; height:8px; border-radius:6px; background:rgba(0,0,0,.45); overflow:hidden; border:1px solid #ffffff55; }
+      .cmeter i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ffd75a,#ff9f1c); }
+      #toast { position:fixed; left:50%; top:calc(max(14px, env(safe-area-inset-top)) + 70px); transform:translateX(-50%); z-index:6;
+        max-width:88vw; padding:10px 18px; border-radius:14px; text-align:center; font-weight:900; font-size:15px; letter-spacing:.5px;
+        background:rgba(12,20,36,.94); border:2px solid #ffd75a; color:#ffd75a; pointer-events:none; }
+      #countdown { position:fixed; inset:0; z-index:6; display:flex; align-items:center; justify-content:center; font-size:120px; font-weight:900;
+        color:#fff; text-shadow:0 6px 20px #000a; background:rgba(0,8,20,.35); pointer-events:none; }
+      .mrow { display:flex; justify-content:space-between; gap:10px; width:100%; padding:6px 0; border-bottom:1px solid #ffffff22; font-size:15px; }
+      .mrow b { color:#ffd75a; white-space:nowrap; }
+      .mrow.done span { opacity:.7; }
+      #missionList { display:flex; flex-direction:column; width:100%; gap:2px; }
+      #missionList small { margin-top:8px; opacity:.85; }
+      #daily .card { background:rgba(12,20,36,.96); width:min(92vw,420px); }
+      #dailyGrid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; width:100%; }
+      .dday { padding:8px 4px; border-radius:12px; background:rgba(255,255,255,.08); border:1px solid rgba(120,200,255,.3); display:flex; flex-direction:column; gap:4px; font-size:12px; }
+      .dday b { color:#ffd75a; font-size:13px; }
+      .dday.now { border-color:#ffd75a; background:rgba(255,200,87,.2); }
+      .dday.got { opacity:.45; }
 
       #hud { position:fixed; inset:0; pointer-events:none;
         padding:max(14px, env(safe-area-inset-top)) 14px 0 14px; }
@@ -166,6 +186,7 @@
       .coinpill { font-size:24px; padding:4px 16px 4px 6px; }
       .coinicon { width:32px; height:32px; font-size:18px; }
       #power { right:14px; left:auto; top:calc(max(14px, env(safe-area-inset-top)) + 112px); transform:none;
+      #power { top:calc(max(14px, env(safe-area-inset-top)) + 172px) !important; }
         background:var(--glass); backdrop-filter:none; -webkit-backdrop-filter:none; border:1px solid var(--edge); box-shadow:0 6px 20px #0005; }
       #power .pbar { width:110px; height:8px; }
       #power .pbar i { background:linear-gradient(90deg,var(--acc),#7a5cff); box-shadow:0 0 10px var(--acc); }
@@ -289,6 +310,8 @@
       <div id="hudRight">
         <div class="pill" id="score">000000</div>
         <div class="pill coinpill"><span class="coinicon">$</span><span id="coins">0</span></div>
+        <div class="pill" id="multPill">x1</div>
+        <div class="cmeter"><i id="cmeterFill"></i></div>
       </div>
       <div id="power" class="hidden"><span id="powerIcon"></span><div class="pbar"><i id="pfill"></i></div></div>
     </div>
@@ -330,7 +353,7 @@
           <div class="sub">Collect cyan power tokens during runs or spend coins.</div>
         </section>
         <section class="menu-panel hidden" data-menu-panel="missions">
-          <div class="mission-card"><strong>DAILY MISSION</strong><div>Collect 30 coins in any run</div><div class="mission-progress" id="missionProgress">0/30 coins</div><small id="missionStatus">REWARD · 150 COINS</small></div>
+          <div class="mission-card"><strong id="missionHead">MISSIONS</strong><div id="missionList"></div></div>
           <div class="mission-card"><strong>WEEKLY EVENT</strong><div id="weeklyEvent">WEEKLY EVENT</div><small>Earn double coins during event weeks</small></div>
         </section>
         <section class="menu-panel hidden" data-menu-panel="settings">
@@ -363,8 +386,19 @@
           <div class="stat"><small>BEST</small><b id="overBest">0</b></div>
           <div class="stat"><small>COINS</small><b id="overCoins">0</b></div>
         </div>
+        <button id="reviveBtn" class="btn hidden">SAVE ME</button>
         <button id="retryBtn" class="btn">RETRY</button>
         <button id="homeBtn" class="btn alt">MENU</button>
+      </div>
+    </div>
+
+    <div id="countdown" class="hidden">3</div>
+    <div id="toast" class="hidden"></div>
+    <div id="daily" class="overlay hidden">
+      <div class="card">
+        <h2>DAILY REWARD</h2>
+        <div id="dailyGrid"></div>
+        <button id="dailyClaim" class="btn">CLAIM</button>
       </div>
     </div>
 
