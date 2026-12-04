@@ -111,6 +111,15 @@ class AudioManager {
   start() {
     this.play('start', 0.8);
   }
+  /** har power-up ki apni awaaz (ek hi jingle, alag pitch) */
+  power(rate: number) {
+    this.play('start', 0.8, rate);
+  }
+  /** coin meter / mission poora hone par */
+  milestone() {
+    this.play('coin', 1, 1.5);
+    window.setTimeout(() => this.play('coin', 1, 2), 120);
+  }
   // This project currently has a start jingle, not a continuous background-music track.
   setMusicEnabled(enabled: boolean) { this.musicEnabled = enabled; }
   startMusic() {

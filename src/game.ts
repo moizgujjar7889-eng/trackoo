@@ -6,7 +6,8 @@ import { Spawner } from './spawner';
 import type { Obstacle, PowerType } from './spawner';
 import { Player, CHARACTERS } from './player';
 import { audio } from './audio';
-import { loadSave, writeSave, type RideId, type GraphicsQuality } from './save';
+import { loadSave, writeSave, type RideId, type GraphicsQuality, type MissionKind } from './save';
+import { newMissionSet, missionText, multiplierFor, superBoxReward, DAILY_REWARDS } from './missions';
 
 type State = 'menu' | 'run' | 'dead';
 
@@ -27,6 +28,14 @@ export class Game {
   private pr = 1;
   private invuln = 0;
   private stumbleT = 0;
+  private bonusScore = 0; // coin meter inaam
+  private coinMilestone = 0;
+  private distAcc = 0;
+  private toastTimer = 0;
+  private resuming = false;
+  private dailyDay = 0;
+  private reviveCount = 0; // is run mein kitni baar revive hua
+  private coinsBanked = 0; // is run ke kitne coins save mein pehle hi jama ho chuke
   private hitSlowT = 0; // after scraping the side of a train the runner is slowed down for a moment
   private stepT = 0;
   private camY = 0; // smoothed height of the runner: the camera rises with him on ramps / roofs
@@ -58,6 +67,8 @@ export class Game {
       this.save.charV = 4;
       writeSave(this.save);
     }
+    if (!this.save.unlockedChars.includes(this.save.char ?? 'zayn')) { this.save.char = 'zayn'; writeSave(this.save); }
+    if (this.save.missions.length === 0) { this.save.missions = newMissionSet(this.save.missionSet); writeSave(this.save); }
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.pr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(this.pr);
@@ -139,6 +150,7 @@ export class Game {
     const b = $('playBtn');
     b.textContent = r ? 'PLAY' : 'LOADING...';
     b.classList.toggle('wait', !r);
+    if (r) this.refreshPlayBtn();
   }
 
   /** The second loading stage (trains, power-ups) is done: build the materials once, then PLAY opens. */
@@ -148,6 +160,7 @@ export class Game {
     this.renderer.compile(this.scene, this.camera);
     this.spawner.menuScene(); // the warm-up trains (some stood beside the tracks) are replaced by a tidy row
     this.setReady(true);
+    this.checkDailyReward();
   }
 
   run() {
@@ -263,13 +276,16 @@ export class Game {
     $('playBtn').onclick = () => {
       if (this.picking || !this.ready) return; // character / trains still loading
       audio.unlock();
+      if (!this.isOwned(this.player.charId)) { this.buyChar(); return; }
       this.requestStartGame();
     };
     $('tutorialBtn')?.addEventListener('click', () => { this.save.tutorialSeen = true; writeSave(this.save); this.show('tutorial', false); this.startGame(); });
     $('retryBtn').onclick = () => this.startGame();
+    $('reviveBtn').onclick = () => this.revive();
     $('homeBtn').onclick = () => this.toMenu();
     $('pauseBtn').onclick = () => this.setPaused(true);
-    $('resumeBtn').onclick = () => this.setPaused(false);
+    $('resumeBtn').onclick = () => this.resumeWithCountdown();
+    $('dailyClaim').onclick = () => this.claimDaily();
     $('quitBtn').onclick = () => {
       this.setPaused(false);
       this.toMenu();
@@ -282,8 +298,7 @@ export class Game {
       $('charName').textContent = 'Loading...';
       try {
         await this.player.select(next.id);
-        this.save.char = this.player.charId;
-        writeSave(this.save);
+        if (this.isOwned(this.player.charId)) { this.save.char = this.player.charId; writeSave(this.save); }
       } finally {
         this.picking = false;
         this.showCharName();
@@ -326,12 +341,50 @@ export class Game {
     else if (a === 'right') ok = this.player.moveRight();
     else if (a === 'jump') {
       ok = this.player.jump();
+      if (ok) this.trackMission('jumps', 1);
       return;
     } else {
       ok = this.player.slide();
+      if (ok) this.trackMission('slides', 1);
       return;
     }
     // no sound when changing track (left / right)
+  }
+
+  private vibrate(p: number | number[]) {
+    if (!this.save.soundEnabled) return;
+    try { navigator.vibrate?.(p); } catch { /* vibrate support nahi */ }
+  }
+
+  private toast(msg: string, ms = 1900) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => el.classList.add('hidden'), ms);
+  }
+
+  /** Pause ke baad 3-2-1 ginti, phir game chalti hai */
+  private resumeWithCountdown() {
+    if (this.resuming || this.state !== 'run' || !this.paused) return;
+    this.resuming = true;
+    this.show('pause', false);
+    this.show('countdown', true);
+    let n = 3;
+    const el = $('countdown');
+    const tick = () => {
+      if (n <= 0) {
+        this.show('countdown', false);
+        this.resuming = false;
+        this.setPaused(false);
+        return;
+      }
+      el.textContent = String(n);
+      this.vibrate(25);
+      n--;
+      window.setTimeout(tick, 800);
+    };
+    tick();
   }
 
   private show(id: string, on: boolean) {
@@ -339,8 +392,37 @@ export class Game {
   }
 
   private picking = false;
+  private static readonly CHAR_PRICE: Record<string, number> = { zayn: 0, kstar: 600 };
+  private charPrice(id: string) { return Game.CHAR_PRICE[id] ?? 600; }
+  private isOwned(id: string) { return this.save.unlockedChars.includes(id); }
   private showCharName() {
-    $('charName').textContent = CHARACTERS.find((c) => c.id === this.player.charId)?.name ?? '';
+    const id = this.player.charId;
+    const name = CHARACTERS.find((c) => c.id === id)?.name ?? '';
+    $('charName').textContent = this.isOwned(id) ? name : `${name} \u{1F512} ${this.charPrice(id)}`;
+    this.refreshPlayBtn();
+  }
+  private refreshPlayBtn() {
+    if (!this.ready) return;
+    const id = this.player.charId;
+    $('playBtn').textContent = this.isOwned(id) ? 'PLAY' : `UNLOCK \u00B7 ${this.charPrice(id)}`;
+  }
+  private buyChar() {
+    const id = this.player.charId;
+    const price = this.charPrice(id);
+    if (this.isOwned(id)) return;
+    if (this.save.coins < price) {
+      const el = $('charName');
+      el.textContent = 'COINS KAM HAIN';
+      window.setTimeout(() => this.showCharName(), 1400);
+      return;
+    }
+    this.save.coins -= price;
+    this.save.unlockedChars.push(id);
+    this.save.char = id;
+    writeSave(this.save);
+    this.refreshMenu();
+    this.showCharName();
+    audio.milestone();
   }
 
   private refreshMenu() {
@@ -381,41 +463,108 @@ export class Game {
     if (this.save.coins < cost) return;
     this.save.coins -= cost;
     let message: string;
-    if (Math.random() < 0.2) { this.save.tokens += 1; message = 'LUCKY! +1 POWER TOKEN'; }
+    const roll = Math.random();
+    if (roll < 0.05) { this.save.coins += 1000; this.save.tokens += 2; message = 'JACKPOT! +1000 COINS +2 TOKENS'; }
+    else if (roll < 0.25) { this.save.tokens += 1; message = 'LUCKY! +1 POWER TOKEN'; }
     else { const prize = 150 + Math.floor(Math.random() * 301); this.save.coins += prize; message = `MYSTERY BOX: +${prize} COINS`; }
     const result = document.getElementById('mysteryResult');
     if (result) result.textContent = message;
     writeSave(this.save); this.refreshMenu();
   }
 
+  /** Missions ka panel + weekly event dobara banao */
   private ensureDailyMission() {
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    if (this.save.missionDate !== today) {
-      this.save.missionDate = today;
-      this.save.missionProgress = 0;
-      this.save.missionClaimed = false;
-      writeSave(this.save);
+    const mult = multiplierFor(this.save.missionSet);
+    const head = document.getElementById('missionHead');
+    if (head) head.textContent = `MISSIONS \u00B7 SET ${this.save.missionSet + 1} \u00B7 SCORE x${mult}`;
+    const list = document.getElementById('missionList');
+    if (list) {
+      list.innerHTML = '';
+      for (const m of this.save.missions) {
+        const row = document.createElement('div');
+        row.className = 'mrow' + (m.progress >= m.target ? ' done' : '');
+        const t = document.createElement('span');
+        t.textContent = (m.progress >= m.target ? '\u2705 ' : '') + missionText(m);
+        const n = document.createElement('b');
+        n.textContent = `${Math.min(m.progress, m.target)}/${m.target}`;
+        row.append(t, n);
+        list.appendChild(row);
+      }
+      const hint = document.createElement('small');
+      hint.textContent = mult < 4 ? `Teeno poore karo: multiplier x${mult + 1} + Super Mystery Box` : 'Teeno poore karo: Super Mystery Box (multiplier x4 full)';
+      list.appendChild(hint);
     }
-    const progress = Math.min(30, this.save.missionProgress);
-    const label = document.getElementById('missionProgress');
-    if (label) label.textContent = `${progress}/30 coins`;
-    const reward = document.getElementById('missionStatus');
-    if (reward) reward.textContent = this.save.missionClaimed ? 'COMPLETED · +150 COINS' : 'REWARD · 150 COINS';
     const event = document.getElementById('weeklyEvent');
-    if (event) event.textContent = this.weeklyDoubleCoins ? 'WEEKLY EVENT · 2× COINS' : 'WEEKLY EVENT · NORMAL';
+    if (event) event.textContent = this.weeklyDoubleCoins ? 'WEEKLY EVENT \u00B7 2\u00D7 COINS' : 'WEEKLY EVENT \u00B7 NORMAL';
   }
 
-  private progressDailyMission(amount: number) {
-    if (amount <= 0 || this.save.missionClaimed) return;
-    this.save.missionProgress = Math.min(30, this.save.missionProgress + amount);
-    if (this.save.missionProgress >= 30) {
-      this.save.missionClaimed = true;
-      this.save.coins += 150;
+  /** Mission ki progress barhao; teeno poore hon to set complete */
+  private trackMission(kind: MissionKind, amount: number) {
+    if (amount <= 0) return;
+    let changed = false;
+    for (const m of this.save.missions) {
+      if (m.k !== kind || m.progress >= m.target) continue;
+      m.progress = Math.min(m.target, m.progress + amount);
+      changed = true;
+      if (m.progress >= m.target) {
+        this.toast(`MISSION DONE: ${missionText(m)}`);
+        audio.milestone();
+        this.vibrate([40, 40, 40]);
+      }
     }
+    if (!changed) return;
+    if (this.save.missions.every((m) => m.progress >= m.target)) this.completeMissionSet();
+  }
+
+  private completeMissionSet() {
+    const reward = superBoxReward();
+    this.save.coins += reward.coins;
+    this.save.tokens += reward.tokens;
+    this.save.missionSet += 1;
+    this.save.missions = newMissionSet(this.save.missionSet);
     writeSave(this.save);
-    this.ensureDailyMission();
+    const mult = multiplierFor(this.save.missionSet);
+    const extra = reward.tokens ? ` +${reward.tokens} TOKEN` : '';
+    this.toast(`SET COMPLETE! SCORE x${mult} \u00B7 SUPER BOX +${reward.coins} COINS${extra}`, 3200);
     this.refreshMenu();
+  }
+
+  // ------------------------------------------------------- daily login reward
+  private todayStr(offsetDays = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  private checkDailyReward() {
+    if (this.save.loginDate === this.todayStr()) return;
+    // kal inaam liya tha to silsila jaari, warna 1 din se dobara
+    this.dailyDay = this.save.loginDate === this.todayStr(-1) ? this.save.loginDay % DAILY_REWARDS.length : 0;
+    const grid = $('dailyGrid');
+    grid.innerHTML = '';
+    DAILY_REWARDS.forEach((r, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'dday' + (i < this.dailyDay ? ' got' : i === this.dailyDay ? ' now' : '');
+      const label = document.createElement('small');
+      label.textContent = `DAY ${i + 1}`;
+      const val = document.createElement('b');
+      val.textContent = `${r.coins}$` + (r.tokens ? ` +${r.tokens}\u25C6` : '');
+      cell.append(label, val);
+      grid.appendChild(cell);
+    });
+    this.show('daily', true);
+  }
+
+  private claimDaily() {
+    const r = DAILY_REWARDS[this.dailyDay];
+    this.save.coins += r.coins;
+    this.save.tokens += r.tokens;
+    this.save.loginDate = this.todayStr();
+    this.save.loginDay = (this.dailyDay + 1) % DAILY_REWARDS.length;
+    writeSave(this.save);
+    this.show('daily', false);
+    this.refreshMenu();
+    audio.milestone();
   }
 
   private readonly ridePrices: Record<RideId, { coins: number; tokens: number }> = { hoverboard: { coins: 300, tokens: 3 }, bike: { coins: 500, tokens: 5 } };
@@ -474,6 +623,11 @@ export class Game {
     this.invuln = 0;
     this.stumbleT = 0;
     this.hitSlowT = 0;
+    this.reviveCount = 0;
+    this.coinsBanked = 0;
+    this.bonusScore = 0;
+    this.coinMilestone = 0;
+    this.distAcc = 0;
     this.player.setMenu();
     this.player.startRun();
     this.state = 'run';
@@ -524,7 +678,9 @@ export class Game {
     this.player.die();
     audio.stopMusic();
     audio.crash();
-    this.save.coins += this.coinsRun;
+    this.vibrate(220);
+    this.save.coins += this.coinsRun - this.coinsBanked; // revive ke baad dobara na jodein
+    this.coinsBanked = this.coinsRun;
     if (this.score > this.save.best) {
       this.save.best = this.score;
       this.newBestRun = true;
@@ -546,6 +702,12 @@ export class Game {
       this.speed = Math.min(C.MAX_SPEED * 1.7, base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? 1.2 : this.power?.type === 'jetpack' ? 1.12 : 1) * this.boostF);
       const dz = this.speed * dt;
       this.dist += dz;
+      this.distAcc += dz;
+      if (this.distAcc >= 10) {
+        const m = Math.floor(this.distAcc / 10) * 10;
+        this.distAcc -= m;
+        this.trackMission('dist', m);
+      }
       this.world.update(dz);
       this.spawner.update(dz, dt, this.dist, this.speed);
       const previousSupport = this.player.floorY > 0 ? this.player.floorY : (this.player.hover > 0 ? 1 : 0);
@@ -565,11 +727,20 @@ export class Game {
       const h = this.player.hitHeight;
       const got = this.spawner.collect(this.player.x, this.player.y, h);
       if (got > 0) {
-        this.progressDailyMission(got);
+        this.trackMission('coins', got);
         this.coinsRun += got * (this.weeklyDoubleCoins ? 2 : 1);
         audio.coin();
+        // coin meter: har 100 coins par bonus
+        const ms = Math.floor(this.coinsRun / 100);
+        if (ms > this.coinMilestone) {
+          this.coinMilestone = ms;
+          this.bonusScore += 1000;
+          this.toast('COIN METER! +1000');
+          audio.milestone();
+          this.vibrate([40, 40, 40]);
+        }
       }
-      this.score = Math.floor(this.dist) + this.coinsRun * 10;
+      this.score = Math.floor((Math.floor(this.dist) + this.coinsRun * 10 + this.bonusScore) * multiplierFor(this.save.missionSet));
       this.invuln = Math.max(0, this.invuln - dt);
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
@@ -588,6 +759,7 @@ export class Game {
           this.shake = 0.3;
           this.hitSlowT = 1.4;
           audio.thud();
+          this.vibrate(80);
         } else this.crash(hit);
       }
       this.hudT -= dt;
@@ -619,7 +791,9 @@ export class Game {
   private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14, double: 10, sneakers: 12 };
 
   private takePower(type: Exclude<PowerType, 'token'>) {
-    audio.start();
+    const rates: Record<string, number> = { magnet: 1, jetpack: 1.25, hoverboard: 0.85, bike: 0.95, double: 1.5, sneakers: 1.15 };
+    audio.power(rates[type] ?? 1);
+    this.trackMission('powers', 1);
     this.endPower(false);
     const dur = Game.POWER_TIME[type];
     this.power = { type, t: dur, dur };
@@ -689,6 +863,8 @@ export class Game {
     this.hudT = 0.08;
     $('score').textContent = String(this.score).padStart(6, '0');
     $('coins').textContent = String(this.coinsRun);
+    $('multPill').textContent = `x${multiplierFor(this.save.missionSet)}`;
+    $('cmeterFill').style.width = `${this.coinsRun % 100}%`;
     if (force) $('score').textContent = '000000';
     const box = document.getElementById('power');
     if (box) {
@@ -707,8 +883,43 @@ export class Game {
     $('overBest').textContent = String(this.save.best);
     $('overCoins').textContent = String(this.coinsRun);
     $('newBest').classList.toggle('hidden', !this.newBestRun);
+    const btn = $('reviveBtn') as HTMLButtonElement;
+    const cost = this.reviveCost();
+    const canRevive = this.reviveCount < Game.MAX_REVIVES;
+    btn.classList.toggle('hidden', !canRevive);
+    btn.disabled = this.save.coins < cost;
+    btn.textContent = this.save.coins < cost ? `SAVE ME · ${cost} COINS (kam hain)` : `SAVE ME · ${cost} COINS`;
     this.show('hud', false);
     this.show('over', true);
+  }
+
+  private static readonly MAX_REVIVES = 3;
+  /** 1st revive 100, 2nd 200, 3rd 400 coins */
+  private reviveCost() {
+    return 100 * 2 ** this.reviveCount;
+  }
+
+  /** "Save me": coins de kar wahin se dobara chalo */
+  private revive() {
+    if (this.state !== 'dead' || this.reviveCount >= Game.MAX_REVIVES) return;
+    const cost = this.reviveCost();
+    if (this.save.coins < cost) return;
+    this.save.coins -= cost;
+    writeSave(this.save);
+    this.reviveCount++;
+    this.spawner.clearAround(-18, 8); // aage peeche ki rukawatein hatao
+    this.player.revive();
+    this.state = 'run';
+    this.deadT = 0;
+    this.deadHit = undefined;
+    this.invuln = 3; // 3 sec koi takkar nahi
+    this.stumbleT = 0;
+    this.hitSlowT = 0;
+    this.shake = 0;
+    this.show('over', false);
+    this.show('hud', true);
+    this.updateHud(true);
+    audio.startMusic();
   }
 
   private updateCamera(dt: number) {
