@@ -1,0 +1,34 @@
+// Runs after `vite build`: lists every file of dist/ that the game needs offline into dist/precache.json
+// and stamps a build id into dist/sw.js, so each deploy gets a fresh cache and the old one is deleted.
+import { readdirSync, statSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+
+const dist = new URL('../dist/', import.meta.url).pathname;
+// character folders that no code references (never loaded) are left out of the offline download
+const SKIP_DIRS = ['models/ch03/', 'models/ch46/', 'models/eve/', 'models/granny/'];
+const SKIP_FILES = ['sw.js', 'precache.json'];
+
+const files = [];
+(function walk(dir) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p);
+    else files.push(relative(dist, p).split(sep).join('/'));
+  }
+})(dist);
+
+const list = files
+  .filter((f) => !SKIP_FILES.includes(f) && !f.endsWith('.map') && !SKIP_DIRS.some((d) => f.startsWith(d)))
+  .sort();
+// the page itself first, so the app shell is cached even if the download is interrupted
+list.unshift('./');
+const hash = createHash('sha1');
+for (const f of list) if (f !== './') hash.update(f + statSync(join(dist, f)).size);
+const build = hash.digest('hex').slice(0, 10);
+
+writeFileSync(join(dist, 'precache.json'), JSON.stringify(list));
+const swPath = join(dist, 'sw.js');
+writeFileSync(swPath, readFileSync(swPath, 'utf8').replaceAll('__BUILD__', build));
+const mb = list.reduce((n, f) => n + (f === './' ? 0 : statSync(join(dist, f)).size), 0) / 1048576;
+console.log(`[precache] ${list.length} files, ${mb.toFixed(1)} MB, build ${build}`);
