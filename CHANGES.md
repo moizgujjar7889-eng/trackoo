@@ -1,3 +1,13 @@
+# v20 (2026-12-05)
+
+Code changes (typecheck with three stubbed to `any`: no new errors; NOT run in a browser, NOT built):
+- Coins: `CLASSIC_COIN = false` in spawner.ts, so the original dollar-sign coin is used again.
+- Camera: `Spawner.heightAhead()` + `updateCamera()` - the camera rises early for a ramp / roof that is coming in the runner's lane (and stays up while on a roof), so a train front no longer blocks the view.
+- Blink: `Player.setBlink()` - while protected (invuln > 0.35 s: after a hoverboard / bike crash, after revive) the runner blinks like Subway Surfers. Always visible in menu / dead / paused.
+- Black after pause: `Game.refreshGpu()` re-flags every material and the coin instance buffer when the page becomes visible again and after a WebGL context restore. Defensive only: the real cause was not reproduced.
+- Hoverboard: optional clip `Ride.fbx` (Mixamo surf / crouch, Without Skin) in `public/models/zayn/` and `public/models/kstar/`; used automatically on the hoverboard, otherwise the old idle pose stays.
+- Flying: `Fly.fbx` (already supported) is still missing in both hero folders.
+- Removed unused duplicate images from src/ and GAMEPLAY_CONCEPT.png (about 6 MB).
 # v19 (2026-12-05)
 
 - Offline: `npm run build` now also writes `dist/precache.json` and stamps `dist/sw.js` (scripts/make-precache.mjs). On the first online visit the service worker downloads the whole game (about 25 MB, unused hero folders ch03/ch46/eve/granny excluded) so it opens with no internet afterwards. A failing file or a full storage quota can no longer break the install.
