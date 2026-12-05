@@ -6,7 +6,7 @@ import { makeCoinGeometry } from './coinGeo';
 import { makeClassicCoinGeometry } from './coinClassic';
 
 /** true = the classic round gold coin, false = the supplied 3D dollar-sign coin (coinGeo.ts) */
-const CLASSIC_COIN = true;
+const CLASSIC_COIN = false;
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
 export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'sneakers' | 'token';
@@ -933,6 +933,23 @@ export class Spawner {
       this.scene.remove(p.obj);
       this.powerItems.splice(i, 1);
     }
+  }
+
+  /**
+   * Camera look-ahead: world height the camera should rise to for what is coming in the runner's lane (within `ahead` metres).
+   * On the ground only ramps count (a train front without a ramp is not climbable); on a roof every runnable roof / ramp counts.
+   */
+  heightAhead(px: number, onRoof: boolean, ahead = 20): number {
+    let h = 0;
+    for (const o of this.obstacles) {
+      if (o.kind !== 'ramp' && !(onRoof && o.walk)) continue;
+      if (Math.abs(px - o.x) > o.hw + 0.5) continue;
+      const near = o.z + o.len / 2;
+      const far = o.z - o.len / 2;
+      if (near < -ahead || far > 0.5) continue; // too far ahead, or already behind the runner
+      h = Math.max(h, o.y1);
+    }
+    return h;
   }
 
   /** Height of the surface under the runner (z = 0): the ground, a ramp, or the roof of a parked train */

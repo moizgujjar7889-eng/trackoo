@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { C } from './config';
 import type { Assets } from './assets';
 
-type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble' | 'fly';
+type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble' | 'fly' | 'ride';
 
 interface CharacterSet {
   glbClips?: Partial<Record<Anim, string>>; // main is a .glb that carries its own animations: game animation -> clip name in the file
@@ -46,6 +46,7 @@ const SETS: CharacterSet[] = [
       ['die', 'Die.fbx'],
       ['stumble', 'Stumble.fbx'],
       ['fly', 'Fly.fbx'], // optional: a Mixamo flying clip saved as Fly.fbx is used for the jetpack automatically
+      ['ride', 'Ride.fbx'], // optional: a Mixamo surf / crouch clip saved as Ride.fbx is used on the hoverboard automatically
     ],
   },
   {
@@ -66,6 +67,7 @@ const SETS: CharacterSet[] = [
       ['die', 'Die.fbx'],
       ['stumble', 'Stumble.fbx'],
       ['fly', 'Fly.fbx'], // optional: a Mixamo flying clip saved as Fly.fbx is used for the jetpack automatically
+      ['ride', 'Ride.fbx'], // optional: a Mixamo surf / crouch clip saved as Ride.fbx is used on the hoverboard automatically
     ],
   },
 ];
@@ -153,7 +155,7 @@ export class Player {
     }
     this.rideMode = !!type;
     this.rideKind = type;
-    if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle')) this.play(type ? 'idle' : 'run');
+    if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle' || this.current === 'ride')) this.play('run');
     if (!type) return;
     const src = this.assets.powerups?.[type];
     if (!src) return;
@@ -735,7 +737,7 @@ export class Player {
   }
   private play(name: Anim, once = false, fitSeconds?: number) {
     if (!this.mixer) return;
-    if (this.rideMode && name === 'run') name = 'idle';
+    if (this.rideMode && name === 'run') name = this.rideKind === 'hoverboard' && this.actions.ride ? 'ride' : 'idle';
     const a = this.actions[name];
     if (!a) return;
     if (this.current === name && !once) return;
@@ -857,6 +859,11 @@ export class Player {
     }
     v.rotation.x += (0.12 - v.rotation.x) * 0.2;
     v.position.y = this.y > this.floorY + 0.001 ? 0 : Math.abs(Math.sin(this.t * (6 + speed * 0.3))) * 0.08;
+  }
+
+  /** hide-and-seek blink while the runner is protected; `on = false` always shows him */
+  setBlink(on: boolean, t: number) {
+    this.visual.visible = !on || Math.floor(t * 12) % 2 === 0;
   }
 
   resetPose() {

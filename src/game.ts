@@ -109,6 +109,7 @@ export class Game {
     });
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
+      this.refreshGpu();
       this.resize();
       this.clock.start();
     });
@@ -123,10 +124,26 @@ export class Game {
         if (this.state === 'run' && !this.paused) this.setPaused(true);
         audio.suspend();
       } else {
+        this.refreshGpu();
         this.resize();
         this.clock.start();
         if (!this.paused) audio.resume();
       }
+    });
+  }
+
+  /** After the phone's browser was in the background: ask three.js to re-upload everything (guards against black coins / props). */
+  private refreshGpu() {
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if ((m as THREE.InstancedMesh).isInstancedMesh) {
+        const im = m as THREE.InstancedMesh;
+        im.instanceMatrix.needsUpdate = true;
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      }
+      if (!m.isMesh) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) mat.needsUpdate = true;
     });
   }
 
@@ -695,6 +712,7 @@ export class Game {
   // ------------------------------------------------------------- update
 
   private update(dt: number) {
+    if (this.state !== 'run') this.player.setBlink(false, 0);
     if (this.state === 'run' && !this.paused) {
       this.elapsed += dt;
       const ramp = Math.min(1, this.elapsed / 3);
@@ -752,6 +770,7 @@ export class Game {
       }
       this.score = Math.floor((Math.floor(this.dist) + this.coinsRun * 10 + this.bonusScore) * multiplierFor(this.save.missionSet));
       this.invuln = Math.max(0, this.invuln - dt);
+      this.player.setBlink(this.invuln > 0.35, this.elapsed); // hide-and-seek blink while protected (after a hoverboard / bike crash, revive)
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
       if (hit && (this.power?.type === 'hoverboard' || this.power?.type === 'bike')) {
@@ -775,6 +794,7 @@ export class Game {
       this.hudT -= dt;
       if (this.hudT <= 0) this.updateHud();
     } else if (this.state === 'dead') {
+      this.player.setBlink(false, 0);
       this.deadT += dt;
       this.speed *= Math.exp(-dt * 6);
       const dz = this.speed * dt;
@@ -934,7 +954,13 @@ export class Game {
 
   private updateCamera(dt: number) {
     const px = this.player.x;
-    this.camY += (this.player.y - this.camY) * (1 - Math.exp(-dt * 6));
+    // rise early for a ramp / roof that is coming, so a train front never blocks the view (menu / dead keep the old behaviour)
+    let camTarget = this.player.y;
+    if (this.state === 'run') {
+      const ahead = this.spawner.heightAhead(px, this.player.floorY > 0.05);
+      camTarget = Math.max(camTarget, (ahead - C.FLOOR_Y) * 0.95);
+    }
+    this.camY += (camTarget - this.camY) * (1 - Math.exp(-dt * (camTarget > this.camY ? 8 : 5)));
     const cy = this.camY * 0.85;
     const pos = this.tmpPos;
     const look = this.tmpLook;
