@@ -124,6 +124,17 @@ export class Player {
   }
 
   charId = SETS[0].id;
+  /** true from the moment the runner stands on a roof / ramp until he touches the ground again (also while flying between two roofs) */
+  private roofCtx = false;
+  /**
+   * Support height of the previous frame, used by Spawner.surfaceAt to decide whether a roof may catch the runner.
+   * A roof only catches someone who came from a roof / ramp, from the jetpack or from a super-sneakers jump,
+   * so he can cross the gap between two trains and land on the next roof (the old code lost the roof while in the gap).
+   */
+  previousSupport() {
+    if (this.floorY > 0) return this.floorY;
+    return this.roofCtx || this.hover > 0 || this.jumpBoost > 1 ? 1 : 0;
+  }
   /** Root-space support height: world surface height minus C.FLOOR_Y (the model's calibrated sole offset). */
   floorY = 0;
   private procSlide = false;
@@ -627,6 +638,27 @@ export class Player {
     this.play('die', true);
   }
 
+  /** "Save me": stand up again where he fell, facing forward, and carry on running. */
+  revive() {
+    this.alive = true;
+    this.running = true;
+    this.z = 0; // a train had pushed him towards the camera
+    this.vy = 0;
+    this.hover = 0;
+    this.slideT = 0;
+    this.pendingSlide = false;
+    this.stumbleAnimT = 0;
+    this.tilt = 0;
+    this.lean = 0;
+    this.prevLane = this.lane;
+    this.yawTarget = Math.PI;
+    this.current = undefined;
+    this.restorePedalPose();
+    this.mixer?.stopAllAction();
+    this.resetPose();
+    this.play('run');
+  }
+
   setMenu() {
     this.running = false;
     this.alive = true;
@@ -637,6 +669,7 @@ export class Player {
     this.floorY = 0;
     this.z = 0;
     this.hover = 0;
+    this.roofCtx = false;
     this.setRide(null);
     this.vy = 0;
     this.slideT = 0;
@@ -651,6 +684,7 @@ export class Player {
   startRun() {
     this.running = true;
     this.alive = true;
+    this.roofCtx = false;
     this.yawTarget = Math.PI; // model faces +Z, game runs towards -Z
     this.current = undefined;
     this.mixer?.stopAllAction();
@@ -772,6 +806,9 @@ export class Player {
     this.shadow.scale.setScalar(sc);
     // Convert root-space floorY back to world-space for the ground shadow.
     this.shadow.position.set(this.x, fl + C.FLOOR_Y + 0.02, 0);
+
+    if (this.floorY > 0.05) this.roofCtx = true;
+    else if (this.y <= this.floorY + 0.001) this.roofCtx = false;
 
     if (this.animated) {
       // Subway-Surfers style: the runner leans forward while running, upright otherwise

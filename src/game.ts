@@ -710,8 +710,7 @@ export class Game {
       }
       this.world.update(dz);
       this.spawner.update(dz, dt, this.dist, this.speed);
-      const previousSupport = this.player.floorY > 0 ? this.player.floorY : (this.player.hover > 0 ? 1 : 0);
-      this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, previousSupport);
+      this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, this.player.previousSupport());
       this.player.update(dt, this.speed);
       this.updatePower(dt);
       if (this.buf) {

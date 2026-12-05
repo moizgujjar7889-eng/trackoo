@@ -13,6 +13,7 @@ export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // Player feet sit C.FLOOR_Y above that root, so convert once at the boundary.
 const roofRootY = (roofWorldY: number) => roofWorldY - C.FLOOR_Y;
 const ROOF_STEP = 1.2; // a roof up to this much higher than the feet is stepped onto, never a crash
+const ROOF_CATCH = 1.6; // a runner who comes from a roof / ramp / sneakers jump is caught by the next roof if his feet are at most this far below it (crossing a gap between two trains)
 const ROOF_CLEAR = 0.05; // feet rest a hair above the roof so they never sink into it
 const roofTop = (roofWorldY: number) => Math.max(roofRootY(roofWorldY) - ROOF_STEP, 2.3);
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
@@ -63,6 +64,7 @@ export class Spawner {
   private coinCapacity = 2048;
   private patternIndex = 0;
   private bridgeCool = 0; // rows until the next footbridge may appear
+  private roofCool = 0; // rows until the next roof-run row may appear
   private bridgeMat = new THREE.MeshLambertMaterial({ color: 0x8e4a38 });
   private railMat = new THREE.MeshLambertMaterial({ color: 0xe8e2d0 });
   private postMat = new THREE.MeshLambertMaterial({ color: 0x4a4a52 });
@@ -145,6 +147,7 @@ export class Spawner {
     this.coinInstances.count = 0;
     this.patternIndex = 0;
     this.bridgeCool = 0;
+    this.roofCool = 0;
     for (const m of this.ambient) this.scene.remove(m.obj);
     this.ambient = [];
     this.ambT = [2, 5];
@@ -375,6 +378,14 @@ export class Spawner {
       this.safeLane = lane; // after the deck the ground of this lane is empty again
       this.rows.push({ dist, free: [0, 1, 2].filter((l) => l !== lane), len: rowLen });
       if (this.rows.length > 8) this.rows.shift();
+    } else if (!early && dist > 200 && r < 0.6 && this.roofCool <= 0) {
+      // roof run: 2-3 parked trains one behind the other with a gap you have to jump. Ramp on the first one only.
+      const lane = lanes[0];
+      rowLen = this.spawnRoofRun(lane, z0, speed);
+      this.roofCool = 4;
+      this.safeLane = lanes[1]; // the two other lanes are empty ground
+      this.rows.push({ dist, free: [0, 1, 2].filter((l) => l !== lane), len: rowLen });
+      if (this.rows.length > 8) this.rows.shift();
     } else {
       // blocking trains / containers: always leave one reachable free lane
       const isContainer = r >= 0.93;
@@ -411,6 +422,7 @@ export class Spawner {
 
 
     this.bridgeCool--;
+    this.roofCool--;
     const gap = Math.max(14, speed * (0.9 - 0.25 * diff));
     this.cursor = dist + rowLen + gap;
   }
@@ -439,6 +451,32 @@ export class Spawner {
     this.addRamp(x, z0, deckY, 12);
     this.coinLine(x, deckY + 0.9, 10, 2.2, z0 - 3);
     return len;
+  }
+
+  /**
+   * Roof run: 2-3 walkable trains in ONE lane, first with a ramp, separated by a gap that is too wide to just drop through
+   * (about 0.4 s of running) but easy to jump (a jump lasts 0.78 s). A coin arc over each gap shows where to jump.
+   * The other two lanes stay empty. Returns the length of the row.
+   */
+  private spawnRoofRun(lane: number, z0: number, speed: number): number {
+    const x = C.LANES[lane];
+    const count = Math.random() < 0.5 ? 2 : 3;
+    const gap = THREE.MathUtils.clamp(speed * 0.4, 7, 18);
+    let near = z0; // end of the next train that faces the player
+    for (let i = 0; i < count; i++) {
+      const len = (6 + Math.floor(Math.random() * 3)) * 4.8; // 6-8 carriages
+      const first = this.obstacles.length;
+      this.addTrain(x, near - len / 2, len, 'br', 0, i === 0);
+      const train = this.obstacles[first];
+      near -= len;
+      if (i < count - 1 && train?.walk) {
+        // coin arc over the gap: starts on the roof edge, peaks above the gap, lands on the next roof
+        const roofY = train.y1;
+        for (let k = 0; k <= 6; k++) this.addCoin(x, roofY + 0.9 + 1.7 * Math.sin((Math.PI * k) / 6), near - (gap * k) / 6);
+      }
+      near -= gap;
+    }
+    return z0 - near - gap; // total length of the trains and the gaps between them
   }
 
   /**
@@ -876,15 +914,36 @@ export class Spawner {
     this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });
   }
 
+  /** "Save me": remove everything between zFront (ahead, negative) and zBack (behind the runner, positive) so he restarts in clear track. */
+  clearAround(zFront: number, zBack: number) {
+    this.obstacles = this.obstacles.filter((o) => {
+      const far = Math.min(o.z, o.pz) - o.len / 2;
+      const near = Math.max(o.z, o.pz) + o.len / 2;
+      if (near < zFront || far > zBack) return true;
+      this.scene.remove(o.obj);
+      return false;
+    });
+    for (let i = this.powerItems.length - 1; i >= 0; i--) {
+      const p = this.powerItems[i];
+      if (p.z < zFront || p.z > zBack) continue;
+      this.scene.remove(p.obj);
+      this.powerItems.splice(i, 1);
+    }
+  }
+
   /** Height of the surface under the runner (z = 0): the ground, a ramp, or the roof of a parked train */
   surfaceAt(px: number, feetY: number, previousSupport = 0): number {
     let best = 0;
     for (const o of this.obstacles) {
       if (o.kind !== 'ramp' && !o.walk) continue;
-      if (Math.abs(px - o.x) > o.hw - 0.1) continue;
+      // roofs: the support reaches a little past the train's side, so two parallel trains (0.16 m apart) hand the runner
+      // over to each other while he changes lane; before this he fell through the crack between them
+      if (Math.abs(px - o.x) > (o.kind === 'ramp' ? o.hw - 0.1 : o.hw + 0.15)) continue;
       const near = o.z + o.len / 2;
       const far = o.z - o.len / 2;
-      if (far > 0 || near < 0) continue;
+      // a roof starts catching the runner at the same moment the train's front would hit him (PLAYER_HD earlier than the exact z = 0)
+      const m = o.kind === 'ramp' ? 0 : C.PLAYER_HD;
+      if (far > m || near < -m) continue;
       if (o.kind === 'ramp') {
         const rampWorldY = (o.y1 * near) / o.len; // 0 at the low end, exact roof height at the train end
         const rampRootY = rampWorldY - C.FLOOR_Y;
@@ -895,7 +954,7 @@ export class Spawner {
         // from track level. The ramp is the only ground-to-roof transition.
         if (previousSupport <= 0.05) continue;
         const roofY = roofRootY(o.y1);
-        const stepLow = Math.max(roofY - ROOF_STEP, 2.3);
+        const stepLow = roofY - ROOF_CATCH;
         // Keep the roof as the active support while jumping above it; this lets
         // the player land on the next roof instead of losing roof context at the apex.
         const stepHigh = roofY + 12.0;
