@@ -219,7 +219,15 @@ export class Player {
     this.animated = false;
     this.current = undefined;
     this.procSlide = false;
-    await this.load(id);
+    const previous = this.charId;
+    try {
+      await this.load(id);
+    } catch (err) {
+      // the new hero could not be loaded: bring the old one back so the stage is never empty
+      console.warn('[Player] switch failed, restoring', previous, err);
+      await this.load(previous);
+      throw err;
+    }
   }
 
   async load(wanted?: string) {

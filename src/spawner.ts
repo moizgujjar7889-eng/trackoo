@@ -3,6 +3,10 @@ import { C } from './config';
 import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS, WALK_FAMILIES } from './assets';
 import { makeCoinGeometry } from './coinGeo';
+import { makeClassicCoinGeometry } from './coinClassic';
+
+/** true = the classic round gold coin, false = the supplied 3D dollar-sign coin (coinGeo.ts) */
+const CLASSIC_COIN = true;
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
 export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'sneakers' | 'token';
@@ -13,7 +17,7 @@ export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
 // Player feet sit C.FLOOR_Y above that root, so convert once at the boundary.
 const roofRootY = (roofWorldY: number) => roofWorldY - C.FLOOR_Y;
 const ROOF_STEP = 1.2; // a roof up to this much higher than the feet is stepped onto, never a crash
-const ROOF_CATCH = 1.6; // a runner who comes from a roof / ramp / sneakers jump is caught by the next roof if his feet are at most this far below it (crossing a gap between two trains)
+const ROOF_CATCH = 1.9; // a runner who comes from a roof / ramp / sneakers jump is caught by the next roof if his feet are at most this far below it (crossing a gap between two trains)
 const ROOF_CLEAR = 0.05; // feet rest a hair above the roof so they never sink into it
 const roofTop = (roofWorldY: number) => Math.max(roofRootY(roofWorldY) - ROOF_STEP, 2.3);
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
@@ -119,7 +123,7 @@ export class Spawner {
     this.matFront = new THREE.MeshBasicMaterial({ map: a.front, transparent: true, alphaTest: 0.5, fog: false });
     this.matContainer = new THREE.MeshBasicMaterial({ map: a.container, fog: false });
     this.matStripe = new THREE.MeshBasicMaterial({ map: a.stripe, fog: false });
-    this.coinGeo = makeCoinGeometry(); // the supplied 3D dollar coin (vertex colours, no texture)
+    this.coinGeo = CLASSIC_COIN ? makeClassicCoinGeometry() : makeCoinGeometry(); // both are vertex-coloured, no texture
     this.coinMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
     this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMat, this.coinCapacity);
     this.coinInstances.name = 'TrackooCoinInstances';
@@ -461,7 +465,7 @@ export class Spawner {
   private spawnRoofRun(lane: number, z0: number, speed: number): number {
     const x = C.LANES[lane];
     const count = Math.random() < 0.5 ? 2 : 3;
-    const gap = THREE.MathUtils.clamp(speed * 0.4, 7, 18);
+    const gap = THREE.MathUtils.clamp(speed * 0.45, 8, 20);
     let near = z0; // end of the next train that faces the player
     for (let i = 0; i < count; i++) {
       const len = (6 + Math.floor(Math.random() * 3)) * 4.8; // 6-8 carriages

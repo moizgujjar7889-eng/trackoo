@@ -11,6 +11,18 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   });
 }
 
+// if loading ever stalls, say so on screen together with the last error (instead of a bar that never moves)
+let lastErr = '';
+window.addEventListener('error', (e) => { lastErr = String(e.message || e.error || ''); });
+window.addEventListener('unhandledrejection', (e) => { lastErr = String((e.reason as Error)?.message ?? e.reason ?? ''); });
+window.setTimeout(() => {
+  if (document.body.classList.contains('ready')) return;
+  const note = document.createElement('p');
+  note.style.cssText = 'margin:14px 24px 0;color:#cfe;font:12px sans-serif;text-align:center;opacity:.8';
+  note.textContent = `Still loading... check your connection and reload. ${lastErr}`;
+  loading.appendChild(note);
+}, 20000);
+
 (async () => {
   try {
     const assets = await loadAssets((p) => {

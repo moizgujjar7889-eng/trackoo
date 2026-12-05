@@ -299,6 +299,8 @@ export class Game {
       try {
         await this.player.select(next.id);
         if (this.isOwned(this.player.charId)) { this.save.char = this.player.charId; writeSave(this.save); }
+      } catch (err) {
+        console.warn('[Game] character switch failed', err);
       } finally {
         this.picking = false;
         this.showCharName();
@@ -341,14 +343,14 @@ export class Game {
     else if (a === 'right') ok = this.player.moveRight();
     else if (a === 'jump') {
       ok = this.player.jump();
-      if (ok) this.trackMission('jumps', 1);
+      if (ok) { this.trackMission('jumps', 1); audio.jump(); }
       return;
     } else {
       ok = this.player.slide();
-      if (ok) this.trackMission('slides', 1);
+      if (ok) { this.trackMission('slides', 1); audio.slide(); }
       return;
     }
-    // no sound when changing track (left / right)
+    if (ok) audio.swish(); // soft whoosh when changing track
   }
 
   private vibrate(p: number | number[]) {
@@ -676,6 +678,8 @@ export class Game {
     this.deadT = 0;
     this.shake = 0.5;
     this.player.die();
+    const why = document.getElementById('overWhy'); // small line on the game-over card: what killed the runner (helps to report bugs)
+    if (why) why.textContent = `hit: ${hit ? hit.kind : 'power'} | y ${this.player.y.toFixed(1)} | floor ${this.player.floorY.toFixed(1)} | speed ${this.speed.toFixed(0)}`;
     audio.stopMusic();
     audio.crash();
     this.vibrate(220);
@@ -713,6 +717,13 @@ export class Game {
       this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, this.player.previousSupport());
       this.player.update(dt, this.speed);
       this.updatePower(dt);
+      // footsteps: one per stride while running on the ground (not while sliding, flying or riding)
+      this.stepT -= dt;
+      if (this.stepT <= 0) {
+        const riding = this.power?.type === 'jetpack' || this.power?.type === 'bike' || this.power?.type === 'hoverboard';
+        if (this.player.canJump() && this.player.slideT <= 0 && !riding) audio.step();
+        this.stepT = THREE.MathUtils.clamp(5.6 / Math.max(this.speed, 12), 0.16, 0.34);
+      }
       if (this.buf) {
         this.bufT -= dt;
         if (this.bufT <= 0) this.buf = null;
