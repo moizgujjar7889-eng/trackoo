@@ -144,7 +144,8 @@
       #loadbar { height:100%; width:0; background:linear-gradient(90deg,var(--gold),var(--red)); transition:width .15s; box-shadow:0 0 12px var(--gold); }
     
       /* ===== menu v18: final layout (overrides the older layers above) ===== */
-      #menu .topbar { display:grid; grid-template-columns:1fr auto 1fr; align-items:start; gap:8px; width:100%; }
+      #menu .topbar { display:grid; grid-template-columns:1fr auto; align-items:start; gap:6px 8px; width:100%; }
+      #menu .topbar .menu-title { grid-column:1 / -1; grid-row:2; justify-self:center; }
       #menu .topbar .coinchip { justify-self:start; min-width:0; padding:4px 16px 4px 6px; }
       #menu .topbar #muteBtn { justify-self:end; }
       .menu-title { display:flex; flex-direction:column; align-items:center; gap:5px; pointer-events:none; }
@@ -386,6 +387,7 @@
           <div class="stat"><small>BEST</small><b id="overBest">0</b></div>
           <div class="stat"><small>COINS</small><b id="overCoins">0</b></div>
         </div>
+        <div id="overWhy" style="font-size:10px;opacity:.45;margin:2px 0 8px;letter-spacing:.3px"></div>
         <button id="reviveBtn" class="btn hidden">SAVE ME</button>
         <button id="retryBtn" class="btn">RETRY</button>
         <button id="homeBtn" class="btn alt">MENU</button>

@@ -1,3 +1,17 @@
+# v19 (2026-12-05)
+
+- Offline: `npm run build` now also writes `dist/precache.json` and stamps `dist/sw.js` (scripts/make-precache.mjs). On the first online visit the service worker downloads the whole game (about 25 MB, unused hero folders ch03/ch46/eve/granny excluded) so it opens with no internet afterwards. A failing file or a full storage quota can no longer break the install.
+- Sounds: jump, slide, lane-change whoosh and footsteps (one per stride, only while running on the ground) are on again. The mp3 files were already in public/audio.
+- Coins: the classic round gold coin (src/coinClassic.ts) replaces the 3D dollar coin. Switch back with `CLASSIC_COIN = false` in spawner.ts.
+- Menu: the top bar is two rows now (coins + sound, then TRACKOO + BEST), so 5-digit coin counts no longer run into the title.
+- Heroes tab: if the other hero fails to load, the previous hero is loaded again (the stage used to stay empty).
+- Roof run: roofs catch a runner up to 1.9 m below the roof (was 1.6), gap 0.45 s of running.
+- Game-over card shows a tiny grey line (what hit you, height, speed) so crashes can be reported exactly.
+- Loading screen: after 20 s it says it is still loading and shows the last error.
+- Zayn: Character_diffuse.png from the new zip is pixel-identical to the texture already inside Character.fbx, so nothing was replaced. The atlas is only 512x512 with scattered UV islands; a sharper look needs a higher-resolution texture or the original (undecimated) model.
+
+NOT verified: everything visual (coin look, menu layout), incognito behaviour, real offline install on a phone, sound levels, npm install / vite build.
+
 # v18 - CI fix + roof-run repairs (2026-12-05)
 
 **CI build was failing** (`npm run typecheck`): `game.ts` called `Spawner.clearAround()` and `Player.revive()` which did not exist. Both are now implemented ("SAVE ME" button).
