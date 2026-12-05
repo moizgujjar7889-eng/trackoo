@@ -1,3 +1,16 @@
+# v18 - CI fix + roof-run repairs (2026-12-05)
+
+**CI build was failing** (`npm run typecheck`): `game.ts` called `Spawner.clearAround()` and `Player.revive()` which did not exist. Both are now implemented ("SAVE ME" button).
+
+Gameplay bugs found by running the real Spawner/Player code in a headless logic test (three.js stubbed, no rendering):
+1. Roof -> roof jump across a gap always crashed: the roof "support" was lost while flying through the gap. Player now keeps a roof context (`Player.previousSupport()`) until he touches the ground.
+2. Changing lane from one roof to a parallel train's roof crashed (0.16 m crack between the trains had no support). Roof support now reaches 0.15 m past the train side.
+3. Super Sneakers could not land on a roof (the code forbade ground -> roof for everyone). Sneakers jump now can.
+4. Roof starts catching the runner at the same moment the front of the train would hit him (was 0.3 m later = crash).
+5. New row type `spawnRoofRun`: 2-3 trains in one lane, ramp on the first, gap of ~0.4 s of running (must jump), coin arc over each gap. (REVIEW.md v2 said this existed; it was not in the code.)
+
+NOT verified: real device/browser rendering, animations, FPS, feel/timing on touch. `npm install` was impossible in the sandbox (no network), so `vite build` was not run either; own-code typecheck (three typed as `any`) is clean.
+
 # v18 (is update mein kya hua)
 
 ## Character
