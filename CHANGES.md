@@ -1,3 +1,27 @@
+# v22 (2026-12-06) - 6 new characters, Fly + Kick animations
+
+Added on top of v21 (nothing removed; NOT run in a browser, NOT built: no three.js / network where this was made):
+- Characters: Hamza, Rafay, Bilal, Hoorain, Zoya, Mahira (see NEW_CHARACTERS.md). Each has its own idle; run/jump/slide/die/stumble are K-Star's clips.
+- `models/shared/Fly.fbx` (jetpack, all heroes) and `Kick.fbx` (Flying Bicycle Kick when a hoverboard / bike breaks). Both made from the supplied 26 MB files by stripping the mesh (452 KB / 317 KB).
+- Jetpack now follows the upper-back bone (it hung in the air behind the runner in the horizontal flying pose).
+- After the jetpack there is no fall clip: the jump clip's second half is used while dropping (the flying pose used to stay until landing).
+- Quitting from pause mid-run now saves the coins / best score of that run (they were lost).
+- Player.kick() is excluded from the v18 "frozen pose" safety net (it would have cancelled the kick at once).
+- Typecheck with three stubbed to `any`: same 24 stub-related messages before and after, no new ones.
+- Offline precache grows by about 9 MB (new hero folders are not in SKIP_DIRS).
+
+v22 part 2 - animations + sounds:
+- `models/shared/Fall.fbx` (Mixamo Falling Idle), `Land.fbx` (Hard Landing), `Ride.fbx` (Skateboarding), used by every hero.
+  Fall: dropping off a roof / ramp edge / after the jetpack, or when the jump clip has run out. The normal jump arc is unchanged (no fall pose).
+  Land: only after a drop of more than 4.5 m (the jetpack), 0.7 s, then run. Ride: standing on the hoverboard (the bike keeps idle + pedals).
+  Their hip scale is ESTIMATED (made on a character about 1.2 x K-Star, from bone lengths), the others are measured.
+- Sounds (public/audio, all old placeholder files replaced except horn.mp3): coin, jump, slide, thud, crash, die(grunt), start, step, click, whoosh, jet (jetpack take-off), music.mp3 (background loop, 81 s).
+  `audio.ts` CUT table: start / length / level of the useful part of each file (slide.mp3 holds 3 takes in 7.7 s, coin / thud / start have long tails, step.mp3 is 27 dB quiet, thud / crash / whoosh peak above 0 dBFS).
+  Music: fetched as a blob (an <audio> element cannot read range requests from the service-worker cache on every browser), plays only during a run, stops on pause / hidden tab / mute / music switch.
+- Logic test (three.js mocked, 16 checks: jump, jetpack fly > fall > land, hoverboard ride, kick, drops, slide on landing, sneakers, die, revive): all pass. NOT a rendering / device test.
+- Not used: Crouching_Idle.fbx (no place for it), dog.glb (static model, no skeleton, no animation: purpose unknown).
+
+
 # v20 (2026-12-05)
 
 Code changes (typecheck with three stubbed to `any`: no new errors; NOT run in a browser, NOT built):
