@@ -2,11 +2,8 @@ import * as THREE from 'three';
 import { C } from './config';
 import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS, WALK_FAMILIES } from './assets';
-import { makeCoinGeometry } from './coinGeo';
-import { makeClassicCoinGeometry } from './coinClassic';
+import { makeCoinGeometry } from './coinFbx';
 
-/** true = the classic round gold coin, false = the supplied 3D dollar-sign coin (coinGeo.ts) */
-const CLASSIC_COIN = false;
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
 export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'sneakers' | 'token';
@@ -123,7 +120,7 @@ export class Spawner {
     this.matFront = new THREE.MeshBasicMaterial({ map: a.front, transparent: true, alphaTest: 0.5, fog: false });
     this.matContainer = new THREE.MeshBasicMaterial({ map: a.container, fog: false });
     this.matStripe = new THREE.MeshBasicMaterial({ map: a.stripe, fog: false });
-    this.coinGeo = CLASSIC_COIN ? makeClassicCoinGeometry() : makeCoinGeometry(); // both are vertex-coloured, no texture
+    this.coinGeo = makeCoinGeometry(); // the supplied coin-icon.fbx, reduced to ~620 triangles, vertex-coloured, no texture
     this.coinMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
     this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMat, this.coinCapacity);
     this.coinInstances.name = 'TrackooCoinInstances';
@@ -404,7 +401,7 @@ export class Spawner {
         const len = isContainer ? 6.6 : this.lenFor(style, false);
         rowLen = Math.max(rowLen, len);
         const lx = C.LANES[l];
-        if (isContainer) this.addContainer(lx, z0 - len / 2, len, Math.random() < 0.6);
+        if (isContainer) this.addContainer(lx, z0 - len / 2, len, false); // no ramp in front of containers
         else {
           // moving trains rush towards the player, only in lanes with nothing ahead
           // (a lot of trains just stand still, only some rush at the player)
@@ -782,9 +779,10 @@ export class Spawner {
     // hit-box width follows the model that is really drawn
     const hw = (g.userData.hw as number | undefined) ?? 1.3; // painted box train is 2.6 m wide
     const roof = g.userData.roof as number | undefined;
-    const walk = !!roof && vz === 0; // parked trains with a flat roof can be run on
+    // every train with a flat roof can be stood on, also an oncoming one: landing on its roof is not a hit (the roof carries the runner back)
+    const walk = !!roof;
     this.obstacles.push({ kind: 'train', x, z, pz: z, len, hw, y0: 0.4, y1: walk && roof ? roof : 3.6, vz, walk, obj: g });
-    if (walk && roof) {
+    if (walk && roof && vz === 0) {
       const near = z + len / 2; // end of the train that faces the player
       if (ramp) this.addRamp(x, near, roof);
       this.coinLine(x, roof + 0.9, Math.max(8, Math.min(30, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // at least eight coins on every walkable roof
@@ -935,23 +933,6 @@ export class Spawner {
     }
   }
 
-  /**
-   * Camera look-ahead: world height the camera should rise to for what is coming in the runner's lane (within `ahead` metres).
-   * On the ground only ramps count (a train front without a ramp is not climbable); on a roof every runnable roof / ramp counts.
-   */
-  heightAhead(px: number, onRoof: boolean, ahead = 20): number {
-    let h = 0;
-    for (const o of this.obstacles) {
-      if (o.kind !== 'ramp' && !(onRoof && o.walk)) continue;
-      if (Math.abs(px - o.x) > o.hw + 0.5) continue;
-      const near = o.z + o.len / 2;
-      const far = o.z - o.len / 2;
-      if (near < -ahead || far > 0.5) continue; // too far ahead, or already behind the runner
-      h = Math.max(h, o.y1);
-    }
-    return h;
-  }
-
   /** Height of the surface under the runner (z = 0): the ground, a ramp, or the roof of a parked train */
   surfaceAt(px: number, feetY: number, previousSupport = 0): number {
     let best = 0;
@@ -1032,7 +1013,7 @@ export class Spawner {
     const roof = 3.1;
     this.obstacles.push({ kind: 'container', x, z, pz: z, len, hw: 1.1, y0: 0.1, y1: roof, vz: 0, walk: true, obj: g });
     if (ramp) this.addRamp(x, z + len / 2, roof);
-    this.coinLine(x, roof + 0.9, Math.max(3, Math.floor((len - 2) / 2.2)), 2.2, z + len / 2 - 1.2);
+    if (ramp) this.coinLine(x, roof + 0.9, Math.max(3, Math.floor((len - 2) / 2.2)), 2.2, z + len / 2 - 1.2); // roof coins only where a ramp leads up
   }
 
   private addLow(x: number, z: number) {

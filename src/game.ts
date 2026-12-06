@@ -954,14 +954,10 @@ export class Game {
 
   private updateCamera(dt: number) {
     const px = this.player.x;
-    // rise early for a ramp / roof that is coming, so a train front never blocks the view (menu / dead keep the old behaviour)
-    let camTarget = this.player.y;
-    if (this.state === 'run') {
-      const ahead = this.spawner.heightAhead(px, this.player.floorY > 0.05);
-      camTarget = Math.max(camTarget, (ahead - C.FLOOR_Y) * 0.95);
-    }
-    this.camY += (camTarget - this.camY) * (1 - Math.exp(-dt * (camTarget > this.camY ? 8 : 5)));
-    const cy = this.camY * 0.85;
+    // the camera rises together with the runner (ramp, roof, jump) a little faster than it sinks, and follows him fully
+    const camTarget = this.player.y;
+    this.camY += (camTarget - this.camY) * (1 - Math.exp(-dt * (camTarget > this.camY ? 10 : 5)));
+    const cy = this.camY * 1.0;
     const pos = this.tmpPos;
     const look = this.tmpLook;
     if (this.state === 'menu') {
