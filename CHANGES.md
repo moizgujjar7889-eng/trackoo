@@ -1,12 +1,14 @@
 # v20 (2026-12-05)
 
 Code changes (typecheck with three stubbed to `any`: no new errors; NOT run in a browser, NOT built):
-- Coins: `CLASSIC_COIN = false` in spawner.ts, so the original dollar-sign coin is used again.
-- Camera: `Spawner.heightAhead()` + `updateCamera()` - the camera rises early for a ramp / roof that is coming in the runner's lane (and stays up while on a roof), so a train front no longer blocks the view.
+- Coins: the supplied coin-icon.fbx is now the only coin (src/coinFbx.ts, rebuilt from the FBX outline: 4156 -> 620 triangles, $ on both sides, vertex colours, no textures). The old coinGeo.ts / coinClassic.ts and the CLASSIC_COIN switch are gone.
+- Camera: `updateCamera()` now follows the runner's height fully (factor 1.0 instead of 0.85) and rises faster (rate 10) while he climbs a ramp / lands on a roof; it does not rise before he does.
 - Blink: `Player.setBlink()` - while protected (invuln > 0.35 s: after a hoverboard / bike crash, after revive) the runner blinks like Subway Surfers. Always visible in menu / dead / paused.
 - Black after pause: `Game.refreshGpu()` re-flags every material and the coin instance buffer when the page becomes visible again and after a WebGL context restore. Defensive only: the real cause was not reproduced.
 - Hoverboard: optional clip `Ride.fbx` (Mixamo surf / crouch, Without Skin) in `public/models/zayn/` and `public/models/kstar/`; used automatically on the hoverboard, otherwise the old idle pose stays.
 - Flying: `Fly.fbx` (already supported) is still missing in both hero folders.
+- Containers no longer get a ramp (and no roof coins without a ramp).
+- Oncoming (moving) trains with a flat roof can be stood on / jumped onto: landing on the roof is no longer a hit.
 - Removed unused duplicate images from src/ and GAMEPLAY_CONCEPT.png (about 6 MB).
 # v19 (2026-12-05)
 
