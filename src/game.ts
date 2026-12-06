@@ -411,7 +411,7 @@ export class Game {
   }
 
   private picking = false;
-  private static readonly CHAR_PRICE: Record<string, number> = { zayn: 0, kstar: 600 };
+  private static readonly CHAR_PRICE: Record<string, number> = { zayn: 0, kstar: 600, hamza: 700, rafay: 800, bilal: 900, hoorain: 1000, zoya: 1100, mahira: 1200 };
   private charPrice(id: string) { return Game.CHAR_PRICE[id] ?? 600; }
   private isOwned(id: string) { return this.save.unlockedChars.includes(id); }
   private showCharName() {
@@ -661,6 +661,13 @@ export class Game {
   }
 
   private toMenu() {
+    if (this.state === 'run') {
+      // quitting from the pause screen mid-run: bank the coins / best score collected so far (they were lost before)
+      this.save.coins += this.coinsRun - this.coinsBanked;
+      this.coinsBanked = this.coinsRun;
+      if (this.score > this.save.best) this.save.best = this.score;
+      writeSave(this.save);
+    }
     this.spawner.menuScene();
     this.player.setMenu();
     this.state = 'menu';
@@ -828,6 +835,7 @@ export class Game {
     const dur = Game.POWER_TIME[type];
     this.power = { type, t: dur, dur };
     if (type === 'jetpack') {
+      audio.jet();
       this.player.setRide('jetpack');
       this.player.hover = JET_HEIGHT;
       this.skyT = 0;
@@ -850,6 +858,7 @@ export class Game {
         break;
       }
     }
+    this.player.kick(); // Flying Bicycle Kick as the board / bike breaks (ground only)
     this.invuln = Math.max(this.invuln, 2.5); // enough to get clear of a train front
     this.shake = 0.45;
     audio.thud();

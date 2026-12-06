@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { C } from './config';
 import type { Assets } from './assets';
 
-type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble' | 'fly' | 'ride';
+type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble' | 'fly' | 'ride' | 'kick' | 'land';
 
 interface CharacterSet {
   glbClips?: Partial<Record<Anim, string>>; // main is a .glb that carries its own animations: game animation -> clip name in the file
@@ -24,7 +24,38 @@ interface CharacterSet {
   flattenJump?: boolean; // remove hips rise from the jump clip (game moves the body)
 }
 
-// Zayn is the default hero; K-Star is the only selectable alternative.
+/** A Mixamo character with its own idle that borrows the run / jump / slide / die / stumble clips of K-Star and the shared Fly / Kick clips. */
+function kid(id: string, name: string, ks: number, zs: number): CharacterSet {
+  // Fall / Land / Ride were made on another Mixamo character whose size is only ESTIMATED from its bone lengths (about 1.2 x K-Star)
+  const gs = ks / 1.2;
+  return {
+    id,
+    name,
+    dir: `models/${id}/`,
+    main: 'Character.fbx',
+    mainHasRun: false,
+    keepMaps: true,
+    jumpLand: 0.73,
+    dieStart: 0.5,
+    flattenJump: true,
+    hipScale: { run: ks, jump: ks, slide: ks, die: ks, stumble: ks, fly: zs, kick: zs, fall: gs, land: gs, ride: gs },
+    clips: [
+      ['idle', 'Idle.fbx'], // its own idle pose
+      ['run', '../kstar/Run.fbx'],
+      ['jump', '../kstar/Jump.fbx'],
+      ['slide', '../kstar/Slide.fbx'],
+      ['die', '../kstar/Die.fbx'],
+      ['stumble', '../kstar/Stumble.fbx'],
+      ['fly', '../shared/Fly.fbx'],
+      ['kick', '../shared/Kick.fbx'],
+      ['fall', '../shared/Fall.fbx'],
+      ['land', '../shared/Land.fbx'],
+      ['ride', '../shared/Ride.fbx'],
+    ],
+  };
+}
+
+// Zayn is the default hero; K-Star and the Mixamo kids are selectable (and unlocked with coins).
 const SETS: CharacterSet[] = [
   {
     // Zayn (default hero): Mixamo rig with a reduced mesh. The supplied stumble clip uses the same rig.
@@ -37,7 +68,7 @@ const SETS: CharacterSet[] = [
     jumpLand: 0.73,
     dieStart: 0.5,
     flattenJump: true,
-    hipScale: { stumble: 1.096 },
+    hipScale: { stumble: 1.096, fall: 0.912, land: 0.912, ride: 0.912 }, // fall / land / ride: made on a ~1.2 x K-Star character (estimated)
     clips: [
       ['run', 'Run.fbx'],
       ['idle', 'Idle.fbx'],
@@ -45,8 +76,11 @@ const SETS: CharacterSet[] = [
       ['slide', 'Slide.fbx'],
       ['die', 'Die.fbx'],
       ['stumble', 'Stumble.fbx'],
-      ['fly', 'Fly.fbx'], // optional: a Mixamo flying clip saved as Fly.fbx is used for the jetpack automatically
-      ['ride', 'Ride.fbx'], // optional: a Mixamo surf / crouch clip saved as Ride.fbx is used on the hoverboard automatically
+      ['fly', '../shared/Fly.fbx'], // jetpack flight (Mixamo "Flying", made on the Zayn rig)
+      ['kick', '../shared/Kick.fbx'], // one-shot Flying Bicycle Kick, played when a hoverboard / bike breaks
+      ['fall', '../shared/Fall.fbx'], // Mixamo "Falling Idle": dropping off a roof / ramp edge / after the jetpack
+      ['land', '../shared/Land.fbx'], // Mixamo "Hard Landing": only after a long fall (jetpack)
+      ['ride', '../shared/Ride.fbx'], // Mixamo "Skateboarding": standing on the hoverboard
     ],
   },
   {
@@ -59,6 +93,7 @@ const SETS: CharacterSet[] = [
     jumpLand: 0.73,
     dieStart: 0.5,
     flattenJump: true,
+    hipScale: { fly: 0.914, kick: 0.914, fall: 0.833, land: 0.833, ride: 0.833 }, // Fly / Kick were made on the (taller) Zayn rig: Zayn idle hip height 0.8006 vs K-Star 0.7317
     clips: [
       ['run', 'Run.fbx'],
       ['idle', 'Idle.fbx'],
@@ -66,10 +101,22 @@ const SETS: CharacterSet[] = [
       ['slide', 'Slide.fbx'],
       ['die', 'Die.fbx'],
       ['stumble', 'Stumble.fbx'],
-      ['fly', 'Fly.fbx'], // optional: a Mixamo flying clip saved as Fly.fbx is used for the jetpack automatically
-      ['ride', 'Ride.fbx'], // optional: a Mixamo surf / crouch clip saved as Ride.fbx is used on the hoverboard automatically
+      ['fly', '../shared/Fly.fbx'],
+      ['kick', '../shared/Kick.fbx'],
+      ['fall', '../shared/Fall.fbx'],
+      ['land', '../shared/Land.fbx'],
+      ['ride', '../shared/Ride.fbx'],
     ],
   },
+  // ---- Mixamo kid characters: each has its OWN idle (Idle.fbx), every other clip is borrowed from K-Star (Run, Jump, Slide,
+  // Die, Stumble) and from the shared Zayn-rig clips (Fly, Kick). Bone names are identical (mixamorig:*), so the clips retarget by name.
+  // ks = this character's idle hip height / K-Star's (0.7317), zs = / Zayn's (0.8006): scales the hips translation of borrowed clips.
+  kid('hamza', 'Hamza', 0.689, 0.63),
+  kid('rafay', 'Rafay', 0.645, 0.59),
+  kid('bilal', 'Bilal', 0.689, 0.63),
+  kid('hoorain', 'Hoorain', 0.579, 0.529),
+  kid('zoya', 'Zoya', 0.736, 0.673),
+  kid('mahira', 'Mahira', 0.673, 0.615),
 ];
 /** Characters the menu can switch between. */
 export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
@@ -109,6 +156,19 @@ export class Player {
   /** sneakers power-up: jump velocity multiplier */
   jumpBoost = 1;
   private jetpackBones: { bone: THREE.Bone; offset: THREE.Quaternion }[] = [];
+  /** upper-back bone + its bind pose (in `visual` space): the jetpack follows it, so it stays on the back in every pose (flying included) */
+  private jetMount?: { bone: THREE.Object3D; bindQ: THREE.Quaternion; bindPos: THREE.Vector3 };
+  private jetOff = new THREE.Vector3();
+  private jetBaseQ = new THREE.Quaternion();
+  private tmpM = new THREE.Matrix4();
+  private tmpP = new THREE.Vector3();
+  private tmpS = new THREE.Vector3();
+  private tmpQ = new THREE.Quaternion();
+  private tmpQ2 = new THREE.Quaternion();
+  private kickT = 0;
+  private landT = 0;
+  /** highest point of the current flight (root space): a long drop ends in the Hard Landing clip */
+  private peakY = 0;
 
   constructor(private assets: Assets) {
     this.root.add(this.visual);
@@ -172,6 +232,8 @@ export class Player {
       g.position.set(0, 1.0, -0.32); // the model faces +z, so its back is -z
       g.rotation.y = Math.PI / 2; // tanks side by side across the back, harness towards the body
       this.visual.add(g);
+      this.jetBaseQ.copy(g.quaternion);
+      if (this.jetMount) this.jetOff.copy(g.position).sub(this.jetMount.bindPos); // offset from the back bone, kept in every pose
     } else {
       if (type === 'bike') g.rotation.y = Math.PI; // the bike model faces +z, the runner goes towards -z
       g.position.y = 0.02;
@@ -217,6 +279,7 @@ export class Player {
     this.actions = {};
     this.footOff = {};
     this.jetpackBones = [];
+    this.jetMount = undefined;
     this.jetpackBlend = 0;
     this.animated = false;
     this.current = undefined;
@@ -281,6 +344,7 @@ export class Player {
         this.setupFbx(main, tex, !!set.keepMaps);
         this.main = main;
         this.captureJetpackPose(main);
+        this.captureJetMount(main);
         this.charId = set.id;
         this.baseY = main.position.y;
         this.mixer = new THREE.AnimationMixer(main);
@@ -368,6 +432,7 @@ export class Player {
         this.main = undefined;
         this.footOff = {};
         this.jetpackBones = [];
+        this.jetMount = undefined;
         this.jetpackBlend = 0;
         this.mixer = undefined;
         this.actions = {};
@@ -414,6 +479,33 @@ export class Player {
     add('mixamorigRightUpLeg', X, 0.62);
     add('mixamorigLeftLeg', X, -0.42);
     add('mixamorigRightLeg', X, -0.42);
+  }
+
+  /** Remember where the upper-back bone is in the bind pose (in `visual` space). */
+  private captureJetMount(root: THREE.Object3D) {
+    this.jetMount = undefined;
+    const bone = root.getObjectByName('mixamorigSpine2') ?? root.getObjectByName('mixamorig:Spine2') ?? root.getObjectByName('mixamorigSpine1');
+    if (!bone) return;
+    this.visual.updateMatrixWorld(true);
+    this.tmpM.copy(this.visual.matrixWorld).invert().multiply(bone.matrixWorld);
+    const bindPos = new THREE.Vector3();
+    const bindQ = new THREE.Quaternion();
+    this.tmpM.decompose(bindPos, bindQ, this.tmpS);
+    this.jetMount = { bone, bindQ, bindPos };
+  }
+
+  /** Keep the jetpack on the runner's back: it moves and turns with the upper-back bone (running, jumping, flying). */
+  private followJetpack() {
+    const m = this.jetMount;
+    const g = this.rideObj;
+    if (!m || !g || this.rideKind !== 'jetpack') return;
+    m.bone.updateWorldMatrix(true, false);
+    this.tmpM.copy(this.visual.matrixWorld).invert().multiply(m.bone.matrixWorld);
+    this.tmpM.decompose(this.tmpP, this.tmpQ, this.tmpS);
+    // rotation of the bone relative to its bind pose, applied to the bind offset
+    this.tmpQ.multiply(this.tmpQ2.copy(m.bindQ).invert());
+    g.position.copy(this.jetOff).applyQuaternion(this.tmpQ).add(this.tmpP);
+    g.quaternion.copy(this.tmpQ).multiply(this.jetBaseQ);
   }
 
   private applyJetpackPose(dt: number) {
@@ -609,6 +701,25 @@ export class Player {
   }
   private stumbleAnimT = 0;
 
+  /** One-shot Flying Bicycle Kick (played by the game when a hoverboard / bike breaks). Only on the ground, never during the jetpack. */
+  kick() {
+    if (!this.alive || !this.running || this.hover > 0 || !this.actions.kick) return;
+    if (this.y > this.floorY + 0.001) return;
+    this.slideT = 0;
+    this.pendingSlide = false;
+    this.play('kick', true, 0.67);
+    this.kickT = 0.67;
+  }
+
+  /** There is no dedicated fall clip: use the second half of the jump clip while dropping (after the jetpack / a kick in mid-air). */
+  private playFall() {
+    if (this.actions.fall) return this.play('fall');
+    const j = this.actions.jump;
+    if (!j) return this.play('run');
+    this.play('jump', true, 1.1);
+    j.time = j.getClip().duration * 0.4;
+  }
+
   canJump() {
     return this.alive && this.running && this.y <= this.floorY + 0.001;
   }
@@ -658,6 +769,8 @@ export class Player {
     this.slideT = 0;
     this.pendingSlide = false;
     this.stumbleAnimT = 0;
+    this.kickT = 0;
+    this.landT = 0;
     this.tilt = 0;
     this.lean = 0;
     this.prevLane = this.lane;
@@ -680,6 +793,9 @@ export class Player {
     this.z = 0;
     this.hover = 0;
     this.roofCtx = false;
+    this.kickT = 0;
+    this.landT = 0;
+    this.peakY = 0;
     this.setRide(null);
     this.vy = 0;
     this.slideT = 0;
@@ -695,6 +811,9 @@ export class Player {
     this.running = true;
     this.alive = true;
     this.roofCtx = false;
+    this.kickT = 0;
+    this.landT = 0;
+    this.peakY = 0;
     this.yawTarget = Math.PI; // model faces +Z, game runs towards -Z
     this.current = undefined;
     this.mixer?.stopAllAction();
@@ -773,27 +892,51 @@ export class Player {
     if (this.alive && this.actions.fly) {
       // a real flying clip exists (Fly.fbx): use it while the jetpack is on
       if (this.hover > 0 && this.current !== 'fly') this.play('fly');
-      else if (this.hover <= 0 && this.current === 'fly') this.play(this.y > fl + 0.15 ? 'fall' : 'run');
+      else if (this.hover <= 0 && this.current === 'fly') {
+        if (this.y > fl + 0.15) this.playFall();
+        else this.play('run');
+      }
     }
+    if (this.hover <= 0 && this.y <= fl + 0.001) this.peakY = this.y; // standing on something: a new flight starts from here
+    else if (this.y > this.peakY) this.peakY = this.y;
     if (this.hover <= 0 && (this.y > fl + 1e-4 || this.vy > 0)) {
       this.vy -= C.GRAVITY * dt;
       this.y += this.vy * dt;
-      if (this.y > fl + 0.15 && this.vy < -1 && this.alive && this.current !== 'fall') {
+      // falling pose: not during the normal jump arc (the jump clip already ends in the landing), but yes once that clip has run out
+      const ja = this.actions.jump;
+      const jumpDone = this.current === 'jump' && !!ja && ja.time >= ja.getClip().duration - 0.03;
+      if (this.y > fl + 0.15 && this.vy < -1 && this.alive && this.current !== 'fall' && (jumpDone || (this.current !== 'jump' && this.current !== 'kick'))) {
         this.play('fall');
       }
       if (this.y <= fl && this.vy <= 0) {
+        const drop = this.peakY - fl;
         this.y = fl;
         this.vy = 0;
+        this.peakY = fl;
         if (this.alive) {
           if (this.pendingSlide) this.startSlide();
-          else this.play('run');
+          else if (this.current === 'fall' && drop > 4.5 && this.actions.land) {
+            this.play('land', true, 0.7); // long drop (jetpack): heavy landing
+            this.landT = 0.7;
+          } else this.play('run');
         }
       }
     }
     // safety net: on the ground or on a roof, while running, the runner must never stay in a frozen jump / fall / slide pose
-    if (this.alive && this.running && this.hover <= 0 && this.vy <= 0 && this.y <= fl + 0.001 && this.slideT <= 0 && this.stumbleAnimT <= 0 &&
+    if (this.alive && this.running && this.hover <= 0 && this.vy <= 0 && this.y <= fl + 0.001 && this.slideT <= 0 && this.stumbleAnimT <= 0 && this.kickT <= 0 && this.landT <= 0 &&
         this.current !== 'run' && this.current !== 'idle' && this.current !== 'ride' && this.current !== 'stumble') {
       this.play('run');
+    }
+    if (this.landT > 0) {
+      this.landT -= dt;
+      if (this.landT <= 0 && this.alive && this.current === 'land') this.play('run');
+    }
+    if (this.kickT > 0) {
+      this.kickT -= dt;
+      if (this.kickT <= 0 && this.alive && this.current === 'kick') {
+        if (this.y > fl + 0.15) this.playFall();
+        else this.play('run');
+      }
     }
     if (this.stumbleAnimT > 0) {
       this.stumbleAnimT -= dt;
@@ -849,6 +992,7 @@ export class Player {
       this.mixer.update(dt);
       this.applyPedal(dt);
     }
+    this.followJetpack();
     this.applyJetpackPose(dt);
     if (!this.animated) this.proceduralPose(speed);
   }
