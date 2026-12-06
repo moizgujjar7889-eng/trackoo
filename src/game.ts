@@ -831,6 +831,8 @@ export class Game {
       this.player.setRide('jetpack');
       this.player.hover = JET_HEIGHT;
       this.skyT = 0;
+      // a long coin line is there from the very first second (the regular lines below start at -77 m): fill -11 .. -75 m now
+      for (const z0 of [-11, -33, -55]) this.spawner.addSkyCoin(this.player.x, JET_HEIGHT + 0.9, z0);
     } else if (type === 'hoverboard' || type === 'bike') this.player.setRide(type);
     else if (type === 'sneakers') this.player.jumpBoost = 1.55; // super sneakers: higher jumps (reach roofs, cross gaps)
   }
@@ -879,7 +881,7 @@ export class Game {
       if (p.type === 'jetpack') {
         this.skyT -= dt;
         if (this.skyT <= 0) {
-          this.skyT = 1.8;
+          this.skyT = (10 * 2.2) / Math.max(this.speed, 8); // exactly one line-length of travel: the next line starts where the last one ended
           this.spawner.addSkyCoin(this.player.x, JET_HEIGHT + 0.9); // coins up in the sky
         }
       }
@@ -970,8 +972,12 @@ export class Game {
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)
-      pos.set(px, 3.1 + cy, 5.4);
-      look.set(px * 0.7, 1.3 + cy, -12);
+      // the camera never rises above 4.3 m of lift (7.4 m high): above that it would fly into the overhead arm / wires and, with the
+      // jetpack, into the footbridges. When the runner is higher (jetpack) the camera stays low and looks up at him instead.
+      const lift = Math.min(cy, 4.3);
+      const up = THREE.MathUtils.clamp((cy - 4.3) / 6, 0, 1);
+      pos.set(px, 3.1 + lift, 5.4);
+      look.set(px * 0.7, 1.3 + cy, -12 + 7 * up);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));
     this.camPos.lerp(pos, k);

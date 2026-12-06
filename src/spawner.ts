@@ -243,9 +243,9 @@ export class Spawner {
   }
 
   /** a coin high up in the sky (used while the jetpack is on) */
-  addSkyCoin(x: number, y: number) {
-    // A full jetpack pickup line: eight coins, evenly spaced along the flight path.
-    this.coinLine(x, y, 8, 2.2, -C.SPAWN_DIST * 0.55);
+  addSkyCoin(x: number, y: number, z0 = -C.SPAWN_DIST * 0.55, count = 10) {
+    // One long jetpack coin line (10 coins, 2.2 m apart = 22 m); the game spawns the next one exactly one line-length later, so the line has no gaps.
+    this.coinLine(x, y, count, 2.2, z0);
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {

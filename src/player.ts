@@ -790,6 +790,11 @@ export class Player {
         }
       }
     }
+    // safety net: on the ground or on a roof, while running, the runner must never stay in a frozen jump / fall / slide pose
+    if (this.alive && this.running && this.hover <= 0 && this.vy <= 0 && this.y <= fl + 0.001 && this.slideT <= 0 && this.stumbleAnimT <= 0 &&
+        this.current !== 'run' && this.current !== 'idle' && this.current !== 'ride' && this.current !== 'stumble') {
+      this.play('run');
+    }
     if (this.stumbleAnimT > 0) {
       this.stumbleAnimT -= dt;
       if (this.stumbleAnimT <= 0 && this.alive && this.current === 'stumble') this.play('run');
@@ -828,6 +833,14 @@ export class Player {
       this.visual.rotation.x = this.lean + bikeLean;
     }
     if (this.mixer) {
+      // safety net: a looping run / ride clip that was paused or stopped by anything is started again
+      const ca = this.current ? this.actions[this.current] : undefined;
+      if (ca && this.alive && this.running && (this.current === 'run' || this.current === 'ride') && (ca.paused || !ca.isRunning())) {
+        ca.paused = false;
+        ca.enabled = true;
+        ca.setEffectiveWeight(1);
+        ca.play();
+      }
       if (this.current === 'run') {
         const a = this.actions.run;
         if (a) a.timeScale = THREE.MathUtils.clamp(speed / 20, 1.0, 1.5);
