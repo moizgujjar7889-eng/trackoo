@@ -238,6 +238,8 @@ export class Spawner {
     // v26: one parked train right behind the runner (his own track, nose 9 m away) and one on the right-hand track standing a little ahead of him
     this.addTrain(C.LANES[1], -9 - 22, 44, 'br', 0);
     this.addTrain(C.LANES[2], -1.5 - 15, 30, 'br', 0);
+    this.addTrain(C.LANES[0], -14 - 22, 44, 'br', 0); // v28: more trains in the menu: left track
+    this.addTrain(C.LANES[1], -58 - 22, 44, 'br', 0); // and a second one further back on the runner's track
   }
 
   update(dz: number, dt: number, dist: number, speed: number) {
@@ -422,15 +424,21 @@ export class Spawner {
     const diff = Math.min(1, dist / 2500);
     const early = dist < 120;
     const r = Math.random();
+    // v28: it gets harder the further you run: fewer free coin rows / single barriers, more trains
+    const cR = 0.22 - 0.10 * diff;
+    const cLow = cR + 0.14 - 0.04 * diff;
+    const cHigh = cLow + 0.08;
+    const cBridge = cHigh + 0.05;
+    const cRoof = cBridge + 0.09;
     const z0 = -C.SPAWN_DIST;
     const lanes = this.shuffle([0, 1, 2]);
     let rowLen = 4;
 
-    if (early ? r < 0.5 : r < 0.12) {
+    if (early ? r < 0.5 : r < cR) {
       // an empty row with ONE tidy coin formation (never on top of an obstacle)
       rowLen = this.spawnCoinRow(z0, lanes);
       if (!early && Math.random() < 0.3) this.spawnToken(3, Math.floor(Math.random() * 3)); // v27: a gold bar also lies in the open coin rows (the row has no obstacle)
-    } else if (early ? true : r < 0.24) {
+    } else if (early ? true : r < cLow) {
       // low barriers (jump)
       const n = diff > 0.3 && Math.random() < 0.4 ? 2 : 1;
       for (let k = 0; k < n; k++) {
@@ -440,7 +448,7 @@ export class Spawner {
       }
       this.coinLine(C.LANES[lanes[2]], 0.9, 5, 2.2, z0);
       rowLen = 8;
-    } else if (r < 0.32) {
+    } else if (r < cHigh) {
       // high barriers (slide)
       const n = diff > 0.3 && Math.random() < 0.4 ? 2 : 1;
       for (let k = 0; k < n; k++) {
@@ -449,7 +457,7 @@ export class Spawner {
         this.coinLine(x, 0.6, 4, 1.6, z0 + 3);
       }
       rowLen = 8;
-    } else if (!early && dist > 150 && r < 0.37 && this.bridgeCool <= 0) {
+    } else if (!early && dist > 150 && r < cBridge && this.bridgeCool <= 0) {
       // a footbridge you can climb: long ramp -> deck -> jump off. The two other lanes stay empty.
       const lane = lanes[0];
       rowLen = this.spawnBridge(lane, z0);
@@ -457,7 +465,7 @@ export class Spawner {
       this.safeLane = lane; // after the deck the ground of this lane is empty again
       this.rows.push({ dist, free: [0, 1, 2].filter((l) => l !== lane), len: rowLen });
       if (this.rows.length > 8) this.rows.shift();
-    } else if (!early && dist > 200 && r < 0.46 && this.roofCool <= 0) {
+    } else if (!early && dist > 200 && r < cRoof && this.roofCool <= 0) {
       // roof run: 2-3 parked trains one behind the other with a gap you have to jump. Ramp on the first one only.
       const lane = lanes[0];
       rowLen = this.spawnRoofRun(lane, z0, speed);
@@ -468,7 +476,7 @@ export class Spawner {
     } else {
       // blocking trains / containers: always leave one reachable free lane
       const isContainer = r >= 0.93;
-      const n = diff > 0.1 && Math.random() < 0.85 ? 2 : 1; // v26: more standing trains
+      const n = diff > 0.05 && Math.random() < 0.5 + 0.45 * diff ? 2 : 1; // v28: two blocked lanes more and more often
       const cand = [0, 1, 2].filter((l) => Math.abs(l - this.safeLane) <= 1);
       const free = cand[Math.floor(Math.random() * cand.length)];
       let blocked = [0, 1, 2].filter((l) => l !== free);

@@ -853,6 +853,16 @@ export class Player {
   private applyPedal(dt: number) {
     const m = this.main;
     if (!m) return;
+    const boardOn = this.rideKind === 'hoverboard' && this.alive && this.running && this.y <= this.floorY + 0.05;
+    if (boardOn) {
+      // v28: knees bent, body leaning forward: a rider, not a statue
+      const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(this.visual.getWorldQuaternion(new THREE.Quaternion())).normalize();
+      this.rotWorld(m.getObjectByName('mixamorigLeftUpLeg'), ax, -0.32);
+      this.rotWorld(m.getObjectByName('mixamorigRightUpLeg'), ax, -0.32);
+      this.rotWorld(m.getObjectByName('mixamorigLeftLeg'), ax, 0.5);
+      this.rotWorld(m.getObjectByName('mixamorigRightLeg'), ax, 0.5);
+      this.rotWorld(m.getObjectByName('mixamorigSpine'), ax, -0.16);
+    }
     const on = this.rideKind === 'bike' && this.alive && this.running && this.current === 'idle' && this.y <= this.floorY + 0.05;
     const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y) + this.rideLift; // + the hoverboard lift: this runs every frame
     m.position.y += ((on ? base - 0.38 : base) - m.position.y) * (1 - Math.exp(-dt * 12));
@@ -982,7 +992,8 @@ export class Player {
     this.root.position.set(this.x, this.y, this.z);
     const laneLean = this.rideKind === 'hoverboard' ? 0.22 : 0.1;
     this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * laneLean, -0.38, 0.38);
-    const menuYaw = this.running ? this.yawTarget : this.yawTarget + Math.sin(this.t * 0.65) * 0.14;
+    const stance = this.rideKind === 'hoverboard' && this.alive && this.running ? 0.62 : 0; // v28: side-on surfer stance on the board, not standing square to the camera
+    const menuYaw = this.running ? this.yawTarget + stance : this.yawTarget + Math.sin(this.t * 0.65) * 0.14;
     this.visual.rotation.y += (menuYaw - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
     // characters without a slide clip lie back while sliding (feet first)
     const tiltTarget = this.procSlide && this.current === 'slide' && this.alive ? 1.35 : 0;

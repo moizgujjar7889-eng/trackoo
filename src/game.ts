@@ -199,6 +199,7 @@ export class Game {
       const dt = THREE.MathUtils.clamp(raw, 0, 0.05);
       if (this.contextLost || this.renderer.getContext().isContextLost()) return;
       this.update(dt);
+      this.updateRatio(raw);
       this.renderer.render(this.scene, this.camera);
     };
     loop();
@@ -274,8 +275,13 @@ export class Game {
     let sy = 0;
     let down = false;
     let fired = false;
+    let lastTapT = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
     el.addEventListener('pointerdown', (e) => {
       audio.unlock();
+      const now = performance.now();
+      if (now - lastTapT < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 60) { this.useRide(); lastTapT = 0; } else { lastTapT = now; lastTapX = e.clientX; lastTapY = e.clientY; }
       down = true;
       fired = false;
       sx = e.clientX;
@@ -673,10 +679,32 @@ export class Game {
     }
   }
 
+  // v28: the screen was drawn at only 1.5 x on a 2.6 x phone screen (Medium) = soft / blurry. Menu and game-over now use the full screen resolution (up to 2.5 x);
+  // during the run it is up to 2.25 x (High) / 1.75 x (Medium) and drops step by step if the phone cannot hold ~38 fps.
+  private resScale = 1;
+  private frameEma = 0.016;
+  private ratioCheckT = 0;
+  private updateRatio(raw: number) {
+    const q = this.save.quality;
+    const dpr = window.devicePixelRatio || 1;
+    const running = this.state === 'run' && !this.paused;
+    if (running) {
+      this.frameEma += (Math.min(raw, 0.1) - this.frameEma) * 0.03;
+      this.ratioCheckT += raw;
+      if (this.ratioCheckT > 2.5 && this.elapsed > 5) {
+        this.ratioCheckT = 0;
+        if (this.frameEma > 0.0265 && this.resScale > 0.6) this.resScale = Math.max(0.6, this.resScale - 0.15); // slower than ~38 fps: draw fewer pixels
+      }
+    } else this.ratioCheckT = 0;
+    let want = q === 'low' ? 1 : running ? Math.min(dpr, q === 'medium' ? 1.75 : 2.25) * this.resScale : Math.min(dpr, 2.5);
+    want = Math.max(1, want);
+    if (Math.abs(want - this.pr) > 0.05) { this.pr = want; this.renderer.setPixelRatio(want); this.resize(); }
+  }
+
   private applyQuality(quality: GraphicsQuality) {
     const dpr = window.devicePixelRatio || 1;
     const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
-    this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize();
+    this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize(); this.resScale = 1;
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) fog.far = quality === 'low' ? 125 : quality === 'medium' ? 155 : 175;
     this.sets?.setEnabled(quality !== 'low'); // the big scenery models are skipped on low graphics
@@ -689,6 +717,7 @@ export class Game {
     this.dist = 0;
     this.elapsed = 0;
     this.speed = C.BASE_SPEED * 0.7;
+    this.rideCoolT = 0;
     this.coinsRun = 0;
     this.goldRun = 0;
     this.score = 0;
@@ -890,6 +919,17 @@ export class Game {
   private skyT = 0;
   private boostF = 1; // current speed factor of the 2x power-up (1 = normal)
   private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 25, jetpack: 13, hoverboard: 20, bike: 14, double: 10, sneakers: 12 };
+
+  private rideCoolT = 0;
+  /** double tap while running: the hoverboard / bike you bought and equipped (Shop) starts, once every 30 s */
+  private useRide() {
+    if (this.state !== 'run' || this.paused || this.power || this.resuming) return;
+    const ride = this.save.equippedRide;
+    if (!ride || !this.save.ownedRides.includes(ride)) { if (this.elapsed - this.rideCoolT > 0) this.toast('BUY & EQUIP A HOVERBOARD OR BIKE IN THE SHOP', 1600); this.rideCoolT = this.elapsed + 3; return; }
+    if (this.elapsed < this.rideCoolT) return;
+    this.rideCoolT = this.elapsed + 30;
+    this.takePower(ride);
+  }
 
   private takePower(type: Exclude<PowerType, 'token'>) {
     const rates: Record<string, number> = { magnet: 1, jetpack: 1.25, hoverboard: 0.85, bike: 0.95, double: 1.5, sneakers: 1.15 };

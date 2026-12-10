@@ -1,3 +1,11 @@
+# v28
+- BLUR: the game drew the screen at 1.5x on a 2.6x phone (default 'Medium'). Menu / game over now render at the full screen resolution (max 2.5x); the run at up to 2.25x (High) / 1.75x (Medium) and steps down by itself if the phone is slower than ~38 fps (Game.updateRatio).
+- Speed: BASE 20 -> MAX 50 (was 42), +0.26 m/s per second (was 0.2).
+- Difficulty: fewer free coin rows / single barriers and more train rows as the distance grows; two blocked lanes 50 % -> 95 % by 2500 m.
+- Double tap while running: starts the hoverboard / bike you bought and equipped in the Shop (once every 30 s).
+- Hoverboard stance: side-on, knees bent, leaning forward (procedural; no new Mixamo clip). Menu: 2 more trains.
+- NOT built / NOT run on a device.
+
 # v27
 - Menu buttons: original 3D-style SVG icons (hero, bag, target, gear), smaller buttons with bevel + depth. Every .btn is a 3D slab; PLAY is green.
 - Game over / pause cards, COIN METER / SET COMPLETE toast, HUD pills and meters restyled in the same 3D look. HUD gold counter uses the gold bar picture.

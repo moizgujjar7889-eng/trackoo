@@ -8,8 +8,8 @@ export const C = {
   SPAWN_DIST: 140,
 
   BASE_SPEED: 20,
-  MAX_SPEED: 42,
-  RAMP: 0.2,  // m/s gained per second
+  MAX_SPEED: 50, // v28 (was 42)
+  RAMP: 0.26, // v28 (was 0.2): faster and faster  // m/s gained per second
 
   GRAVITY: 26,
   JUMP_V: 10.2,
