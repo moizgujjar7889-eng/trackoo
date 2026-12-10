@@ -5,8 +5,8 @@ import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 
 const dist = new URL('../dist/', import.meta.url).pathname;
-// character folders that no code references (never loaded) are left out of the offline download
-const SKIP_DIRS = ['models/ch03/', 'models/ch46/', 'models/eve/', 'models/granny/'];
+// folders left out of the offline download (none: every file in public/ is used by the game)
+const SKIP_DIRS = [];
 const SKIP_FILES = ['sw.js', 'precache.json'];
 
 const files = [];
