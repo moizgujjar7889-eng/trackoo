@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 
 const dist = new URL('../dist/', import.meta.url).pathname;
 // folders left out of the offline download (none: every file in public/ is used by the game)
-const SKIP_DIRS = [];
+// v27: the big character folders are cached when a character is used (the service worker caches everything it fetches), not all at install time
+const SKIP_DIRS = ['models/zayn/', 'models/obsidian/', 'models/cotton/', 'models/world/train_lhb.glb', 'models/world/coach.glb', 'models/world/tile.glb'];
 const SKIP_FILES = ['sw.js', 'precache.json'];
 
 const files = [];

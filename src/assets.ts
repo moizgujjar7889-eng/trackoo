@@ -408,26 +408,31 @@ export async function loadRest(a: Assets): Promise<void> {
 }
 
 /** Scenery models shown now and then beside / over the track (public/models/world, already simplified, baked and oriented). */
-export const WORLD_PIECES = ['train_lhb', 'tunnel', 'station', 'coach', 'bridge', 'tile'];
+export const WORLD_PIECES = ['tunnel', 'station', 'bridge']; // v27: the torn LHB coach / coach siding / rail tile are not used any more, so they are not downloaded
 
 async function loadWorldPieces(gl: GLTFLoader, a: Assets) {
-  for (const n of WORLD_PIECES) {
-    try {
-      const g = await gl.loadAsync(`models/world/${n}.glb`);
-      lite(g.scene);
-      a.worldPieces[n] = g.scene;
-    } catch (e) {
-      console.warn('[Assets] scenery missing:', n, e); // the game simply shows no such piece
-    }
-  }
+  await Promise.all(
+    WORLD_PIECES.map(async (n) => {
+      try {
+        const g = await gl.loadAsync(`models/world/${n}.glb`);
+        lite(g.scene);
+        a.worldPieces[n] = g.scene;
+      } catch (e) {
+        console.warn('[Assets] scenery missing:', n, e); // the game simply shows no such piece
+      }
+    }),
+  );
 }
 
 export async function loadLater(a: Assets): Promise<void> {
   const gl = new GLTFLoader();
-  a.props.push(...(await loadProps(gl)));
-  a.props.push(...(await loadExtraProps(gl)));
-  a.trees.push(...(await loadTrees(gl)));
-  await addExtraBuildings(gl, a.buildings);
-  await addCityKit(gl, a.buildings);
-  await loadWorldPieces(gl, a);
+  // v27: all background groups download at the same time (they were one after the other)
+  await Promise.all([
+    loadProps(gl).then((p) => { a.props.push(...p); }),
+    loadExtraProps(gl).then((p) => { a.props.push(...p); }),
+    loadTrees(gl).then((t) => { a.trees.push(...t); }),
+    addExtraBuildings(gl, a.buildings),
+    addCityKit(gl, a.buildings),
+    loadWorldPieces(gl, a),
+  ]);
 }

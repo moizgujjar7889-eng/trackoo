@@ -948,12 +948,12 @@ export class Player {
       // menu: not just one pose: every few seconds a different move, then the idle loop again
       if (this.menuPoseLeft > 0) {
         this.menuPoseLeft -= dt;
-        if (this.menuPoseLeft <= 0) { this.play('idle'); this.menuPoseWait = 3.5 + Math.random() * 3; }
+        if (this.menuPoseLeft <= 0) { this.play('idle'); this.menuPoseWait = 4 + Math.random() * 3; }
       } else if ((this.menuPoseWait -= dt) <= 0) {
         const opts = (['kick', 'jump', 'slide'] as const).filter((n) => this.actions[n] && n !== this.lastMenuPose);
         const n = opts[Math.floor(Math.random() * opts.length)];
         if (n) {
-          const secs = n === 'kick' ? 0.67 : n === 'jump' ? 0.9 : 1.0;
+          const secs = n === 'kick' ? 1.7 : n === 'jump' ? 2.0 : 1.9; // v27: slow, relaxed
           this.lastMenuPose = n;
           this.play(n, true, secs);
           this.menuPoseLeft = secs + 0.1;

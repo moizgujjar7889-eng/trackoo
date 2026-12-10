@@ -1,3 +1,12 @@
+# v27
+- Menu buttons: original 3D-style SVG icons (hero, bag, target, gear), smaller buttons with bevel + depth. Every .btn is a 3D slab; PLAY is green.
+- Game over / pause cards, COIN METER / SET COMPLETE toast, HUD pills and meters restyled in the same 3D look. HUD gold counter uses the gold bar picture.
+- More trains: train rows 40 % -> 54 % of all rows, side tracks can hold a second parked train.
+- Gold bar also appears inside open coin rows (30 %).
+- Menu poses are slow (1.7 - 2 s) with 4 - 7 s between them.
+- Loading: the unused LHB coach / coach siding / rail tile files are deleted and not downloaded; background groups download in parallel; the offline pre-download skips the big character folders (cached when a character is used).
+- NOT built / NOT run in a browser.
+
 # v26 (phase 2)
 - Side menu: runner on the left, HEROES / SHOP / MISSIONS / SETTINGS buttons in a column on the right, PLAY bottom right. No logo, no volume button on the home screen (sound stays in Settings).
 - Tapping a button opens its sheet at the bottom and the camera steps back so the runner stays visible top left; tapping the same button again closes it.
