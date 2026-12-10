@@ -123,6 +123,32 @@ export class World {
     this.showGantry(this.segs[1]); // the first sign: Karachi
   }
 
+  /**
+   * Scenery models (setpieces.ts) need room: hide what stands in their way. Called every frame; an empty list shows everything again.
+   * side -1 / 1 = left / right (0 = both); `all` = pavement props as well as buildings; z0..z1 = world z range.
+   */
+  setGaps(gaps: { side: number; z0: number; z1: number; all?: boolean }[]) {
+    for (const seg of this.segs) {
+      const dyn = seg.userData.dyn as THREE.Group | undefined;
+      if (!dyn) continue;
+      for (const o of dyn.children) {
+        const z = seg.position.z + o.position.z;
+        let hide = false;
+        for (const g of gaps) {
+          if (z < g.z0 || z > g.z1) continue;
+          if (g.side !== 0 && Math.sign(o.position.x) !== g.side) continue;
+          if (g.all || o.userData.bld) { hide = true; break; }
+        }
+        o.visible = !hide;
+      }
+      const lm = seg.userData.landmark as THREE.Object3D | undefined;
+      if (lm && lm.visible) {
+        const z = seg.position.z;
+        for (const g of gaps) if (z >= g.z0 && z <= g.z1 && (g.side === 0 || Math.sign(lm.position.x) === g.side)) lm.visible = false; // Mazar / mosque come back with the next lap
+      }
+    }
+  }
+
   update(dz: number) {
     if (dz === 0) return;
     const total = C.SEG_COUNT * C.SEG_LEN;
@@ -271,6 +297,7 @@ export class World {
           b.scale.set(Math.max(sc, sx), sc * stretch, sc);
           b.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2;
           b.position.set(s * (8.6 + (t.d * sc) / 2 + Math.random() * 0.8), 0, zz);
+          b.userData.bld = true; // a building (the pavement props are not): set pieces can clear a gap for themselves
           dyn.add(b);
         }
         continue;

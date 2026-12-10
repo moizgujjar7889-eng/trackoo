@@ -12,6 +12,8 @@ export interface SaveData {
   tokens: number;
   ownedRides: RideId[];
   equippedRide: RideId | null;
+  ownedBoards: string[]; // hoverboards bought with gold (see boards.ts)
+  board: string; // the hoverboard that is ridden ('' = none bought yet)
   soundEnabled: boolean;
   musicEnabled: boolean;
   quality: GraphicsQuality;
@@ -27,7 +29,7 @@ export interface SaveData {
 }
 const KEY = 'karachi-dash-3d-save';
 const DEFAULTS: SaveData = {
-  best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null,
+  best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '',
   soundEnabled: true, musicEnabled: true, quality: 'medium',
   tutorialSeen: false, missionDate: '', missionProgress: 0, missionClaimed: false,
   missions: [], missionSet: 0, unlockedChars: ['zayn'], loginDate: '', loginDay: 0,
@@ -50,6 +52,8 @@ export function loadSave(): SaveData {
         tokens: Math.max(0, Number(d.tokens) || 0),
         ownedRides: [...new Set<RideId>(owned)],
         equippedRide: equipped && owned.includes(equipped) ? equipped : null,
+        ownedBoards: Array.isArray(d.ownedBoards) ? [...new Set<string>(d.ownedBoards.filter((v: unknown) => typeof v === 'string'))] : [],
+        board: typeof d.board === 'string' ? d.board : '',
         soundEnabled: d.soundEnabled !== false,
         musicEnabled: d.musicEnabled !== false,
         quality,
@@ -70,9 +74,35 @@ export function loadSave(): SaveData {
       };
     }
   } catch { /* ignore corrupt/old saves */ }
-  return { ...DEFAULTS, ownedRides: [...DEFAULTS.ownedRides], missions: [], unlockedChars: ['zayn'] };
+  return { ...DEFAULTS, ownedRides: [...DEFAULTS.ownedRides], ownedBoards: [], missions: [], unlockedChars: ['zayn'] };
 }
 
 export function writeSave(d: SaveData) {
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage may be unavailable */ }
+}
+
+/** Character ids changed in v22 (English names) and K-Star was removed: carry an old save over. Returns true when the save was changed. */
+const RENAMED_CHARS: Record<string, string> = { hamza: 'ember', rafay: 'marble', bilal: 'cobalt', hoorain: 'coral', zoya: 'maple', mahira: 'lagoon' };
+export function migrateChars(d: SaveData, validIds: string[]): boolean {
+  const before = JSON.stringify([d.char, d.charV, d.coins, d.unlockedChars]);
+  if (d.charV !== 5) {
+    if (d.unlockedChars.includes('kstar')) d.coins += 600; // K-Star was bought for 600 coins: refunded
+    d.unlockedChars = [...new Set(['zayn', ...d.unlockedChars.map((id) => RENAMED_CHARS[id] ?? id).filter((id) => validIds.includes(id))])];
+    const was = d.char ?? 'zayn';
+    d.char = (d.charV ?? 0) < 4 ? 'zayn' : RENAMED_CHARS[was] ?? was; // saves older than v4 always started with the default hero
+    d.charV = 5;
+  }
+  if (!d.unlockedChars.includes(d.char ?? 'zayn') || !validIds.includes(d.char ?? 'zayn')) d.char = 'zayn';
+  return JSON.stringify([d.char, d.charV, d.coins, d.unlockedChars]) !== before;
+}
+
+/** Hoverboards are bought one by one (gold). A hoverboard bought before that keeps one board; unknown ids are dropped. Returns true when the save was changed. */
+export function migrateBoards(d: SaveData, validIds: string[]): boolean {
+  const before = JSON.stringify([d.ownedBoards, d.board, d.ownedRides, d.equippedRide]);
+  d.ownedBoards = [...new Set(d.ownedBoards)].filter((id) => validIds.includes(id));
+  if (d.ownedRides.includes('hoverboard') && d.ownedBoards.length === 0 && validIds.length) d.ownedBoards = [validIds[0]];
+  if (d.ownedBoards.length && !d.ownedRides.includes('hoverboard')) d.ownedRides.push('hoverboard');
+  if (!d.ownedBoards.includes(d.board)) d.board = d.ownedBoards[0] ?? '';
+  if (d.equippedRide === 'hoverboard' && d.ownedBoards.length === 0) d.equippedRide = null;
+  return JSON.stringify([d.ownedBoards, d.board, d.ownedRides, d.equippedRide]) !== before;
 }

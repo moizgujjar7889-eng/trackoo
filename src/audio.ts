@@ -10,8 +10,8 @@ const NAMES: Sfx[] = ['coin', 'jump', 'slide', 'thud', 'crash', 'die', 'start', 
  */
 const CUT: Record<Sfx, { at: number; dur: number; gain: number }> = {
   coin: { at: 0.17, dur: 0.4, gain: 2.33 },
-  jump: { at: 0, dur: 0.26, gain: 1.62 },
-  slide: { at: 0.68, dur: 0.95, gain: 1.45 },
+  jump: { at: 0.04, dur: 0.56, gain: 1.27 },
+  slide: { at: 5.5, dur: 1.0, gain: 1.75 }, // the file holds 3 slides: this is the longest, most even one (the first is weak and only 0.25 s loud)
   thud: { at: 0.31, dur: 0.7, gain: 0.48 },
   crash: { at: 0.21, dur: 1.0, gain: 0.66 },
   die: { at: 0.09, dur: 0.32, gain: 0.89 },
@@ -152,7 +152,7 @@ class AudioManager {
     this.play('jump', 0.8);
   }
   slide() {
-    this.play('slide', 0.8);
+    this.play('slide', 1.0);
   }
   swish() {
     this.play('whoosh', 0.5);

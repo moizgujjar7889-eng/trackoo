@@ -1,3 +1,4 @@
+import { BOARDS } from './boards';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
@@ -195,7 +196,11 @@ export interface Assets {
   buildings: BuildingTpl[];
   trees: Prepped[];
   props: PropTpl[];
-  powerups: Record<string, THREE.Object3D>; // coin, magnet, jetpack, bike, hoverboard
+  powerups: Record<string, THREE.Object3D>; // magnet, jetpack, bike, hoverboard (the pick-up icon), double, sneakers, barrier
+  boards: Record<string, THREE.Object3D>; // the hoverboards you ride (see boards.ts)
+  worldPieces: Record<string, THREE.Object3D>; // big scenery models (tunnel, station, coach, bridge, rail tile): see setpieces.ts
+  coin: THREE.Texture; // the star on the coins
+  gold: THREE.Texture; // gold bar (the premium currency; also the pick-up)
   sideGreen: THREE.Texture;
   sideRed: THREE.Texture;
   front: THREE.Texture;
@@ -216,6 +221,8 @@ const FILES: Record<string, string> = {
   gravel: 'tex/gravel.jpg',
   sleeper: 'tex/sleeper.jpg',
   sign: 'tex/sign_karachi.webp',
+  coin: 'tex/coin.webp',
+  gold: 'tex/goldbar.webp',
 };
 
 function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -284,13 +291,24 @@ async function addHouses(gl: GLTFLoader, kit: Kit, out: BuildingTpl[], names: st
 
 async function addPowerups(gl: GLTFLoader, a: Assets) {
   await Promise.all(
-    ['magnet', 'jetpack', 'bike', 'hoverboard', 'double', 'token', 'sneakers', 'barrier'].map(async (n) => {
+    ['magnet', 'jetpack', 'bike', 'hoverboard', 'double', 'sneakers', 'barrier'].map(async (n) => {
       try {
         const g = await gl.loadAsync(`models/powerups/pu-${n}.glb`);
-        lite(g.scene, n === 'double' || n === 'token'); // star + jewel are unlit so they always glow
+        lite(g.scene, n === 'double'); // the star is unlit so it always glows
         a.powerups[n] = g.scene;
       } catch (e) {
         console.warn('[Assets] power-up missing:', n, e);
+      }
+    }),
+  );
+  await Promise.all(
+    BOARDS.map(async (b) => {
+      try {
+        const g = await gl.loadAsync(b.file);
+        lite(g.scene);
+        a.boards[b.id] = g.scene;
+      } catch (e) {
+        console.warn('[Assets] hoverboard missing:', b.id, e); // the game falls back to the pick-up model
       }
     }),
   );
@@ -366,6 +384,10 @@ export async function loadAssets(onProgress: (p: number) => void): Promise<Asset
     trees: [],
     props: [],
     powerups: {},
+    boards: {},
+    worldPieces: {},
+    coin: loaded.coin,
+    gold: loaded.gold,
     // only the old fallback box trains use these: plain grey placeholders are enough
     sideGreen: placeholder(),
     sideRed: placeholder(),
@@ -385,6 +407,21 @@ export async function loadRest(a: Assets): Promise<void> {
   await Promise.all([addKitParts(gl, a.kit!, KIT_TRAIN_PARTS), addPowerups(gl, a), addHouses(gl, a.kit!, a.buildings, HOUSES.slice(6))]);
 }
 
+/** Scenery models shown now and then beside / over the track (public/models/world, already simplified, baked and oriented). */
+export const WORLD_PIECES = ['tunnel', 'station', 'coach', 'bridge', 'tile'];
+
+async function loadWorldPieces(gl: GLTFLoader, a: Assets) {
+  for (const n of WORLD_PIECES) {
+    try {
+      const g = await gl.loadAsync(`models/world/${n}.glb`);
+      lite(g.scene);
+      a.worldPieces[n] = g.scene;
+    } catch (e) {
+      console.warn('[Assets] scenery missing:', n, e); // the game simply shows no such piece
+    }
+  }
+}
+
 export async function loadLater(a: Assets): Promise<void> {
   const gl = new GLTFLoader();
   a.props.push(...(await loadProps(gl)));
@@ -392,4 +429,5 @@ export async function loadLater(a: Assets): Promise<void> {
   a.trees.push(...(await loadTrees(gl)));
   await addExtraBuildings(gl, a.buildings);
   await addCityKit(gl, a.buildings);
+  await loadWorldPieces(gl, a);
 }

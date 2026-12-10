@@ -2,18 +2,21 @@ import * as THREE from 'three';
 import { C } from './config';
 import type { Assets } from './assets';
 import { World } from './world';
-import { Spawner } from './spawner';
+import { Spawner, SKY_COUNT, SKY_GAP } from './spawner';
 import type { Obstacle, PowerType } from './spawner';
 import { Player, CHARACTERS } from './player';
+import { Dog } from './dog';
+import { SetPieces } from './setpieces';
 import { audio } from './audio';
-import { loadSave, writeSave, type RideId, type GraphicsQuality, type MissionKind } from './save';
+import { BOARDS, boardDef } from './boards';
+import { loadSave, writeSave, migrateChars, migrateBoards, type RideId, type GraphicsQuality, type MissionKind } from './save';
 import { newMissionSet, missionText, multiplierFor, superBoxReward, DAILY_REWARDS } from './missions';
 
 type State = 'menu' | 'run' | 'dead';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
-const JET_HEIGHT = 10; // jetpack flight height: below the footbridges (12.8 m), so you fly under them
+const JET_HEIGHT = 15.5; // jetpack flight height: above the footbridges (deck 12.8 m, railings up to 13.9 m) and their pillars
 
 export class Game {
   private renderer: THREE.WebGLRenderer;
@@ -22,6 +25,8 @@ export class Game {
   private world: World;
   private spawner: Spawner;
   private player: Player;
+  private dog: Dog;
+  private sets: SetPieces;
   private clock = new THREE.Clock();
   private loopStarted = false;
   private contextLost = false;
@@ -58,16 +63,13 @@ export class Game {
   private deadT = 0;
   private newBestRun = false;
   private hudT = 0;
+  private camHigh = false; // jetpack: the camera follows the runner up to the flight height
   private camPos = new THREE.Vector3(1.2, 1.6, 4.2);
   private camLook = new THREE.Vector3(0, 1.0, 0);
 
-  constructor(private host: HTMLElement, assets: Assets) {
-    if (this.save.charV !== 4) {
-      this.save.char = 'zayn'; // migrate older saves to Zayn as the default hero
-      this.save.charV = 4;
-      writeSave(this.save);
-    }
-    if (!this.save.unlockedChars.includes(this.save.char ?? 'zayn')) { this.save.char = 'zayn'; writeSave(this.save); }
+  constructor(private host: HTMLElement, private assets: Assets) {
+    if (migrateChars(this.save, CHARACTERS.map((c) => c.id))) writeSave(this.save); // v22: new character ids, K-Star removed
+    if (migrateBoards(this.save, BOARDS.map((b) => b.id))) writeSave(this.save); // hoverboards are bought one by one
     if (this.save.missions.length === 0) { this.save.missions = newMissionSet(this.save.missionSet); writeSave(this.save); }
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.pr = Math.min(window.devicePixelRatio || 1, 2);
@@ -99,6 +101,9 @@ export class Game {
     this.spawner.onHorn = () => audio.horn();
     this.player = new Player(assets);
     this.player.addTo(this.scene);
+    this.sets = new SetPieces(this.scene, assets, this.world);
+    this.dog = new Dog(this.scene);
+    void this.dog.load(); // optional: if the file is missing the game simply has no dog
 
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
@@ -411,31 +416,31 @@ export class Game {
   }
 
   private picking = false;
-  private static readonly CHAR_PRICE: Record<string, number> = { zayn: 0, kstar: 600, hamza: 700, rafay: 800, bilal: 900, hoorain: 1000, zoya: 1100, mahira: 1200 };
-  private charPrice(id: string) { return Game.CHAR_PRICE[id] ?? 600; }
+  private static readonly CHAR_PRICE: Record<string, number> = { zayn: 0, ember: 30, marble: 35, cobalt: 40, coral: 45, maple: 55, lagoon: 65, obsidian: 80, cotton: 100 };
+  private charPrice(id: string) { return Game.CHAR_PRICE[id] ?? 60; } // gold bars
   private isOwned(id: string) { return this.save.unlockedChars.includes(id); }
   private showCharName() {
     const id = this.player.charId;
     const name = CHARACTERS.find((c) => c.id === id)?.name ?? '';
-    $('charName').textContent = this.isOwned(id) ? name : `${name} \u{1F512} ${this.charPrice(id)}`;
+    $('charName').textContent = this.isOwned(id) ? name : `${name} \u{1F512} ${this.charPrice(id)} GOLD`;
     this.refreshPlayBtn();
   }
   private refreshPlayBtn() {
     if (!this.ready) return;
     const id = this.player.charId;
-    $('playBtn').textContent = this.isOwned(id) ? 'PLAY' : `UNLOCK \u00B7 ${this.charPrice(id)}`;
+    $('playBtn').textContent = this.isOwned(id) ? 'PLAY' : `UNLOCK \u00B7 ${this.charPrice(id)} GOLD`;
   }
   private buyChar() {
     const id = this.player.charId;
     const price = this.charPrice(id);
     if (this.isOwned(id)) return;
-    if (this.save.coins < price) {
+    if (this.save.tokens < price) {
       const el = $('charName');
-      el.textContent = 'COINS KAM HAIN';
+      el.textContent = 'GOLD KAM HAI';
       window.setTimeout(() => this.showCharName(), 1400);
       return;
     }
-    this.save.coins -= price;
+    this.save.tokens -= price; // characters cost gold bars
     this.save.unlockedChars.push(id);
     this.save.char = id;
     writeSave(this.save);
@@ -465,11 +470,47 @@ export class Game {
 
   private bindShop() {
     const bind = (id: string, fn: () => void) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
-    for (const ride of ['hoverboard', 'bike'] as RideId[]) {
+    for (const ride of ['bike'] as const) {
       bind(`buy-${ride}-coins`, () => this.buyRide(ride, 'coins'));
       bind(`buy-${ride}-tokens`, () => this.buyRide(ride, 'tokens'));
       bind(`equip-${ride}`, () => this.equipRide(ride));
     }
+    this.renderBoardCards();
+  }
+
+  /** One shop card per hoverboard (boards.ts): buy with gold, then use / take off. */
+  private boardEls = new Map<string, { status: HTMLElement; btn: HTMLButtonElement }>();
+  private renderBoardCards() {
+    const host = document.getElementById('boardCards');
+    if (!host) return;
+    host.textContent = '';
+    for (const b of BOARDS) {
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      const name = document.createElement('strong');
+      name.textContent = b.name.toUpperCase();
+      const status = document.createElement('small');
+      const btn = document.createElement('button');
+      btn.addEventListener('click', () => this.boardAction(b.id));
+      card.append(name, status, btn);
+      host.appendChild(card);
+      this.boardEls.set(b.id, { status, btn });
+    }
+  }
+  private boardAction(id: string) {
+    const def = boardDef(id);
+    if (!def) return;
+    if (!this.save.ownedBoards.includes(id)) {
+      if (this.save.tokens < def.price) return;
+      this.save.tokens -= def.price;
+      this.save.ownedBoards.push(id);
+      if (!this.save.ownedRides.includes('hoverboard')) this.save.ownedRides.push('hoverboard');
+    }
+    const on = this.save.board === id && this.save.equippedRide === 'hoverboard';
+    if (on) this.save.equippedRide = null; // take it off
+    else { this.save.board = id; this.save.equippedRide = 'hoverboard'; }
+    this.spawner.setEquippedRide(this.save.equippedRide);
+    writeSave(this.save); this.refreshMenu();
   }
 
   private requestStartGame() {
@@ -483,8 +524,8 @@ export class Game {
     this.save.coins -= cost;
     let message: string;
     const roll = Math.random();
-    if (roll < 0.05) { this.save.coins += 1000; this.save.tokens += 2; message = 'JACKPOT! +1000 COINS +2 TOKENS'; }
-    else if (roll < 0.25) { this.save.tokens += 1; message = 'LUCKY! +1 POWER TOKEN'; }
+    if (roll < 0.05) { this.save.coins += 1000; this.save.tokens += 2; message = 'JACKPOT! +1000 COINS +2 GOLD'; }
+    else if (roll < 0.25) { this.save.tokens += 1; message = 'LUCKY! +1 GOLD BAR'; }
     else { const prize = 150 + Math.floor(Math.random() * 301); this.save.coins += prize; message = `MYSTERY BOX: +${prize} COINS`; }
     const result = document.getElementById('mysteryResult');
     if (result) result.textContent = message;
@@ -543,7 +584,7 @@ export class Game {
     this.save.missions = newMissionSet(this.save.missionSet);
     writeSave(this.save);
     const mult = multiplierFor(this.save.missionSet);
-    const extra = reward.tokens ? ` +${reward.tokens} TOKEN` : '';
+    const extra = reward.tokens ? ` +${reward.tokens} GOLD` : '';
     this.toast(`SET COMPLETE! SCORE x${mult} \u00B7 SUPER BOX +${reward.coins} COINS${extra}`, 3200);
     this.refreshMenu();
   }
@@ -567,7 +608,7 @@ export class Game {
       const label = document.createElement('small');
       label.textContent = `DAY ${i + 1}`;
       const val = document.createElement('b');
-      val.textContent = `${r.coins}$` + (r.tokens ? ` +${r.tokens}\u25C6` : '');
+      val.textContent = `${r.coins}$` + (r.tokens ? ` +${r.tokens} GOLD` : '');
       cell.append(label, val);
       grid.appendChild(cell);
     });
@@ -586,9 +627,9 @@ export class Game {
     audio.milestone();
   }
 
-  private readonly ridePrices: Record<RideId, { coins: number; tokens: number }> = { hoverboard: { coins: 300, tokens: 3 }, bike: { coins: 500, tokens: 5 } };
+  private readonly ridePrices: Record<'bike', { coins: number; tokens: number }> = { bike: { coins: 500, tokens: 5 } }; // tokens = gold bars
 
-  private buyRide(ride: RideId, currency: 'coins' | 'tokens') {
+  private buyRide(ride: 'bike', currency: 'coins' | 'tokens') {
     if (this.save.ownedRides.includes(ride)) return;
     const price = this.ridePrices[ride][currency];
     if (this.save[currency] < price) return;
@@ -608,7 +649,16 @@ export class Game {
     const coins = document.getElementById('shopCoins'); if (coins) coins.textContent = String(this.save.coins);
     const mystery = document.getElementById('mysteryBtn') as HTMLButtonElement | null;
     if (mystery) mystery.disabled = this.save.coins < 250;
-    for (const ride of ['hoverboard', 'bike'] as RideId[]) {
+    for (const b of BOARDS) {
+      const el = this.boardEls.get(b.id);
+      if (!el) continue;
+      const owned = this.save.ownedBoards.includes(b.id);
+      const on = owned && this.save.board === b.id && this.save.equippedRide === 'hoverboard';
+      el.status.textContent = on ? 'EQUIPPED' : owned ? 'OWNED' : `${b.price} GOLD`;
+      el.btn.textContent = on ? 'TAKE OFF' : owned ? 'USE' : `BUY \u00B7 ${b.price} GOLD`;
+      el.btn.disabled = !owned && this.save.tokens < b.price;
+    }
+    for (const ride of ['bike'] as const) {
       const owned = this.save.ownedRides.includes(ride);
       const equipped = this.save.equippedRide === ride;
       const status = document.getElementById(`${ride}-status`); if (status) status.textContent = equipped ? 'EQUIPPED' : owned ? 'OWNED' : 'LOCKED';
@@ -623,6 +673,7 @@ export class Game {
     this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize();
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) fog.far = quality === 'low' ? 125 : quality === 'medium' ? 155 : 175;
+    this.sets?.setEnabled(quality !== 'low'); // the big scenery models are skipped on low graphics
   }
 
   private startGame() {
@@ -719,7 +770,11 @@ export class Game {
   // ------------------------------------------------------------- update
 
   private update(dt: number) {
-    if (this.state !== 'run') this.player.setBlink(false, 0);
+    if (this.state !== 'run') {
+      this.player.setBlink(false, 0);
+      this.dog.reset();
+      this.sets.reset();
+    }
     if (this.state === 'run' && !this.paused) {
       this.elapsed += dt;
       const ramp = Math.min(1, this.elapsed / 3);
@@ -738,9 +793,11 @@ export class Game {
         this.trackMission('dist', m);
       }
       this.world.update(dz);
+      this.sets.update(dz); // tunnel / station / coach / bridge scenery now and then
       this.spawner.update(dz, dt, this.dist, this.speed);
       this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, this.player.previousSupport());
       this.player.update(dt, this.speed);
+      this.dog.update(dt, this.speed, this.player, this.stumbleT > 0); // chases for the 5 s after a stumble
       this.updatePower(dt);
       // footsteps: one per stride while running on the ground (not while sliding, flying or riding)
       this.stepT -= dt;
@@ -840,8 +897,16 @@ export class Game {
       this.player.hover = JET_HEIGHT;
       this.skyT = 0;
       // a long coin line is there from the very first second (the regular lines below start at -77 m): fill -11 .. -75 m now
-      for (const z0 of [-11, -33, -55]) this.spawner.addSkyCoin(this.player.x, JET_HEIGHT + 0.9, z0);
-    } else if (type === 'hoverboard' || type === 'bike') this.player.setRide(type);
+      // two lines per lane now (-11 .. -73 m); the regular line, one line-length further, is spawned at -77 m by updatePower
+      for (const z0 of [-11, -11 - SKY_COUNT * SKY_GAP]) for (const lane of C.LANES) this.spawner.addSkyCoin(lane, JET_HEIGHT + 0.9, z0); // all three lanes
+    } else if (type === 'hoverboard' || type === 'bike') {
+      if (type === 'hoverboard') {
+        // the board you bought / chose; a hoverboard pick-up without one bought uses the first board
+        const def = boardDef(this.save.board) ?? BOARDS[0];
+        this.player.setBoard(this.assets.boards[def.id], def.deck);
+      }
+      this.player.setRide(type);
+    }
     else if (type === 'sneakers') this.player.jumpBoost = 1.55; // super sneakers: higher jumps (reach roofs, cross gaps)
   }
 
@@ -890,8 +955,8 @@ export class Game {
       if (p.type === 'jetpack') {
         this.skyT -= dt;
         if (this.skyT <= 0) {
-          this.skyT = (10 * 2.2) / Math.max(this.speed, 8); // exactly one line-length of travel: the next line starts where the last one ended
-          this.spawner.addSkyCoin(this.player.x, JET_HEIGHT + 0.9); // coins up in the sky
+          this.skyT = (SKY_COUNT * SKY_GAP) / Math.max(this.speed, 8); // exactly one line-length of travel: the next line starts where the last one ended
+          for (const lane of C.LANES) this.spawner.addSkyCoin(lane, JET_HEIGHT + 0.9); // coins up in the sky, in all three lanes
         }
       }
       // it only blinks in the last 2 seconds as a warning, it never disappears before that
@@ -971,6 +1036,7 @@ export class Game {
     const cy = this.camY * 1.0;
     const pos = this.tmpPos;
     const look = this.tmpLook;
+    if (this.state !== 'run') this.camHigh = false;
     if (this.state === 'menu') {
       pos.set(1.1, 1.9, 6.2);
       look.set(0, 1.5, 0); // farther back and higher: the runner sits lower on screen, clear of the logo
@@ -981,10 +1047,13 @@ export class Game {
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)
-      // the camera never rises above 4.3 m of lift (7.4 m high): above that it would fly into the overhead arm / wires and, with the
-      // jetpack, into the footbridges. When the runner is higher (jetpack) the camera stays low and looks up at him instead.
-      const lift = Math.min(cy, 4.3);
-      const up = THREE.MathUtils.clamp((cy - 4.3) / 6, 0, 1);
+      // on foot the camera never rises above 4.3 m of lift (7.4 m high): above that it would fly into the overhead arm / wires and the
+      // footbridges, and it looks up at the runner instead. With the jetpack (flight height 15.5 m, above everything) it follows him all the way
+      // up and, while he falls back down, until he is below 5 m again (so the camera never jumps).
+      if (this.player.hover > 0) this.camHigh = true;
+      else if (this.player.y < 5) this.camHigh = false;
+      const lift = this.camHigh ? cy : Math.min(cy, 4.3);
+      const up = this.camHigh ? 0 : THREE.MathUtils.clamp((cy - 4.3) / 6, 0, 1);
       pos.set(px, 3.1 + lift, 5.4);
       look.set(px * 0.7, 1.3 + cy, -12 + 7 * up);
     }

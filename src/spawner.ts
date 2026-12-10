@@ -3,6 +3,7 @@ import { C } from './config';
 import type { Assets, Kit } from './assets';
 import { PASS_STYLES, LOCOS, CARS, WALK_FAMILIES } from './assets';
 import { makeCoinGeometry } from './coinFbx';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
@@ -52,6 +53,76 @@ interface Coin {
   rotation: number;
 }
 
+/** The jetpack coin line: SKY_COUNT dollar coins SKY_GAP metres apart, one line per lane (the game spawns the next one a line-length later). */
+export const SKY_COUNT = 10;
+export const SKY_GAP = 3.3;
+
+/** One kind of coin: a single InstancedMesh (one draw call) with its own list. `value` = coins you get for one. */
+export class CoinPool {
+  items: Coin[] = [];
+  readonly mesh: THREE.InstancedMesh;
+  private dummy = new THREE.Object3D();
+  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], private capacity: number, name: string, readonly value: number) {
+    this.mesh = new THREE.InstancedMesh(geo, mat, capacity);
+    this.mesh.name = name;
+    this.mesh.count = 0;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+  private matrixOf(c: Coin) {
+    // the coin face looks towards the camera (+Z); it spins around the vertical axis
+    this.dummy.position.set(c.x, c.y, c.z);
+    this.dummy.rotation.set(0, c.rotation, 0);
+    this.dummy.scale.setScalar(1);
+    this.dummy.updateMatrix();
+    return this.dummy.matrix;
+  }
+  write(c: Coin) {
+    this.mesh.setMatrixAt(c.slot, this.matrixOf(c));
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  add(x: number, y: number, z: number) {
+    if (this.items.length >= this.capacity) return;
+    const c: Coin = { slot: this.items.length, x, y, z, rotation: Math.random() * Math.PI * 2 };
+    this.items.push(c);
+    this.write(c);
+    this.mesh.count = this.items.length;
+  }
+  free(c: Coin) {
+    const last = this.items[this.items.length - 1];
+    if (!last) return;
+    if (last !== c) {
+      last.slot = c.slot;
+      this.items[c.slot] = last;
+      this.mesh.setMatrixAt(c.slot, this.matrixOf(last));
+    }
+    this.items.pop();
+    this.mesh.count = this.items.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  clear() {
+    this.items.length = 0;
+    this.mesh.count = 0;
+  }
+}
+
+/** The normal coin: a 0.84 m disc, 0.09 m thick, with the star picture on both faces (tex/coin.webp) and a gold rim. Face looks towards +Z. */
+function makeStarCoin(tex: THREE.Texture): { geo: THREE.BufferGeometry; mat: THREE.Material[] } {
+  const R = 0.42;
+  const T = 0.09;
+  const rim = new THREE.CylinderGeometry(R, R, T, 36, 1, true);
+  rim.rotateX(Math.PI / 2); // axis along Z
+  const front = new THREE.CircleGeometry(R, 36);
+  front.translate(0, 0, T / 2);
+  const back = new THREE.CircleGeometry(R, 36);
+  back.rotateY(Math.PI); // faces -Z (the star is symmetric, so the mirrored picture looks the same)
+  back.translate(0, 0, -T / 2);
+  const geo = mergeGeometries([rim, front, back], true)!; // groups 0 / 1 / 2 = materials below
+  const face = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.4, fog: false });
+  return { geo, mat: [new THREE.MeshBasicMaterial({ color: 0xe08a0c, fog: false }), face, face] };
+}
+
 const TRAIN_TEX_M = 11.2; // metres of train covered by one copy of the side texture
 
 export class Spawner {
@@ -59,10 +130,8 @@ export class Spawner {
   ambient: Ambient[] = [];
   onHorn: () => void = () => {};
   private ambT = [2, 5];
-  coins: Coin[] = [];
-  private coinInstances: THREE.InstancedMesh;
-  private coinDummy = new THREE.Object3D();
-  private coinCapacity = 2048;
+  private stars: CoinPool; // the normal coins
+  private dollars: CoinPool; // the special $ coins (jetpack coin lines, worth 2)
   private patternIndex = 0;
   private bridgeCool = 0; // rows until the next footbridge may appear
   private roofCool = 0; // rows until the next roof-run row may appear
@@ -96,10 +165,7 @@ export class Spawner {
   private underGeo = new THREE.BoxGeometry(2.2, 0.5, 1);
   private bogieGeo = new THREE.BoxGeometry(2.1, 0.45, 2.6);
   private frontGeo = new THREE.PlaneGeometry(2.6, 3.0);
-  private coinGeo: THREE.BufferGeometry;
-  private coinMat: THREE.MeshBasicMaterial;
-  private tokenGeo = new THREE.OctahedronGeometry(0.48, 0);
-  private tokenMat = new THREE.MeshStandardMaterial({ color: 0x43e8ff, emissive: 0x087b9a, emissiveIntensity: 0.65, metalness: 0.35, roughness: 0.28 });
+  private goldMat: THREE.SpriteMaterial; // the gold bar pick-up (always faces the camera)
   private doubleGeo = new THREE.TorusGeometry(0.38, 0.09, 8, 20);
   private doubleMat = new THREE.MeshBasicMaterial({ color: 0x55e8ff, side: THREE.DoubleSide, fog: false });
 
@@ -120,14 +186,11 @@ export class Spawner {
     this.matFront = new THREE.MeshBasicMaterial({ map: a.front, transparent: true, alphaTest: 0.5, fog: false });
     this.matContainer = new THREE.MeshBasicMaterial({ map: a.container, fog: false });
     this.matStripe = new THREE.MeshBasicMaterial({ map: a.stripe, fog: false });
-    this.coinGeo = makeCoinGeometry(); // the supplied coin-icon.fbx, reduced to ~620 triangles, vertex-coloured, no texture
-    this.coinMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
-    this.coinInstances = new THREE.InstancedMesh(this.coinGeo, this.coinMat, this.coinCapacity);
-    this.coinInstances.name = 'TrackooCoinInstances';
-    this.coinInstances.count = 0;
-    this.coinInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.coinInstances.frustumCulled = false;
-    this.scene.add(this.coinInstances);
+    const star = makeStarCoin(a.coin);
+    this.stars = new CoinPool(scene, star.geo, star.mat, 2048, 'TrackooCoinInstances', 1);
+    // the old $ coin (supplied coin-icon.fbx, ~620 triangles, vertex-coloured) is now the special coin
+    this.dollars = new CoinPool(scene, makeCoinGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), 1024, 'TrackooDollarInstances', 2);
+    this.goldMat = new THREE.SpriteMaterial({ map: a.gold, transparent: true, depthWrite: false, fog: false });
   }
 
   /** Build one of everything off-screen so shaders/geometry upload before the run starts. */
@@ -144,8 +207,8 @@ export class Spawner {
 
   reset() {
     for (const o of this.obstacles) this.scene.remove(o.obj);
-    this.coins.length = 0;
-    this.coinInstances.count = 0;
+    this.stars.clear();
+    this.dollars.clear();
     this.patternIndex = 0;
     this.bridgeCool = 0;
     this.roofCool = 0;
@@ -158,7 +221,6 @@ export class Spawner {
     this.nextToken = 180 + Math.random() * 90;
     this.magnetOn = false;
     this.obstacles = [];
-    this.coins = [];
     this.cursor = 45;
     this.safeLane = 1;
     this.rows = [];
@@ -188,19 +250,21 @@ export class Spawner {
       }
     }
     this.updateAmbient(dz, dt);
-    for (let i = this.coins.length - 1; i >= 0; i--) {
-      const c = this.coins[i];
-      c.z += dz;
-      if (this.magnetOn && c.z > -26 && c.z < 3) {
-        // magnet: coins fly to the runner
-        const k = Math.min(1, dt * 10);
-        c.x += (this.mx - c.x) * k;
-        c.y += (this.my - c.y) * k;
-      }
-      c.rotation += dt * 4;
-      this.writeCoin(c);
-      if (c.z > 12) {
-        this.freeCoin(c);
+    for (const pool of [this.stars, this.dollars]) {
+      for (let i = pool.items.length - 1; i >= 0; i--) {
+        const c = pool.items[i];
+        c.z += dz;
+        if (this.magnetOn && c.z > -26 && c.z < 3) {
+          // magnet: coins fly to the runner
+          const k = Math.min(1, dt * 10);
+          c.x += (this.mx - c.x) * k;
+          c.y += (this.my - c.y) * k;
+        }
+        c.rotation += dt * 4;
+        pool.write(c);
+        if (c.z > 12) {
+          pool.free(c);
+        }
       }
     }
     if (dist >= this.nextPower) {
@@ -243,16 +307,19 @@ export class Spawner {
   }
 
   /** a coin high up in the sky (used while the jetpack is on) */
-  addSkyCoin(x: number, y: number, z0 = -C.SPAWN_DIST * 0.55, count = 10) {
-    // One long jetpack coin line (10 coins, 2.2 m apart = 22 m); the game spawns the next one exactly one line-length later, so the line has no gaps.
-    this.coinLine(x, y, count, 2.2, z0);
+  addSkyCoin(x: number, y: number, z0 = -C.SPAWN_DIST * 0.55, count = SKY_COUNT) {
+    // One jetpack coin line of special $ coins (SKY_COUNT x SKY_GAP m); the game spawns the next one exactly one line-length later, so there are no gaps.
+    for (let i = 0; i < count; i++) this.dollars.add(x, y, z0 - i * SKY_GAP);
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
-    if (type === 'token' && !this.a.powerups['token']) {
+    if (type === 'token') {
+      // gold bar: a picture that always faces the camera (tex/goldbar.webp, 256 x 240)
       const group = new THREE.Group();
-      const gem = new THREE.Mesh(this.tokenGeo, this.tokenMat);
-      gem.rotation.z = Math.PI / 4; group.add(gem); return group;
+      const bar = new THREE.Sprite(this.goldMat);
+      bar.scale.set(1.35, 1.27, 1);
+      group.add(bar);
+      return group;
     }
     if (type === 'double' && !this.a.powerups['double']) {
       const group = new THREE.Group();
@@ -329,11 +396,13 @@ export class Spawner {
   collect(px: number, py: number, h: number): number {
     let n = 0;
     const cy = py + h * 0.5;
-    for (let i = this.coins.length - 1; i >= 0; i--) {
-      const c = this.coins[i];
-      if (Math.abs(c.z) < 0.9 && Math.abs(c.x - px) < 0.9 && Math.abs(c.y - cy) < 1.1) {
-        this.freeCoin(c);
-        n++;
+    for (const pool of [this.stars, this.dollars]) {
+      for (let i = pool.items.length - 1; i >= 0; i--) {
+        const c = pool.items[i];
+        if (Math.abs(c.z) < 0.9 && Math.abs(c.x - px) < 0.9 && Math.abs(c.y - cy) < 1.1) {
+          pool.free(c);
+          n += pool.value;
+        }
       }
     }
     return n;
@@ -1082,39 +1151,7 @@ export class Spawner {
     }
   }
 
-  private writeCoin(c: Coin) {
-    this.coinDummy.position.set(c.x, c.y, c.z);
-    // the coin face looks towards the camera (+Z); it spins around the vertical axis
-    this.coinDummy.rotation.set(0, c.rotation, 0);
-    this.coinDummy.scale.setScalar(1);
-    this.coinDummy.updateMatrix();
-    this.coinInstances.setMatrixAt(c.slot, this.coinDummy.matrix);
-    this.coinInstances.instanceMatrix.needsUpdate = true;
-  }
-
   private addCoin(x: number, y: number, z: number) {
-    if (this.coins.length >= this.coinCapacity) return;
-    const c: Coin = { slot: this.coins.length, x, y, z, rotation: Math.random() * Math.PI * 2 };
-    this.coins.push(c);
-    this.writeCoin(c);
-    this.coinInstances.count = this.coins.length;
-  }
-
-  private freeCoin(c: Coin) {
-    const slot = c.slot;
-    const last = this.coins[this.coins.length - 1];
-    if (!last) return;
-    if (last !== c) {
-      last.slot = slot;
-      this.coins[slot] = last;
-      this.coinDummy.position.set(last.x, last.y, last.z);
-      this.coinDummy.rotation.set(0, last.rotation, 0);
-      this.coinDummy.scale.setScalar(1);
-      this.coinDummy.updateMatrix();
-      this.coinInstances.setMatrixAt(slot, this.coinDummy.matrix);
-    }
-    this.coins.pop();
-    this.coinInstances.count = this.coins.length;
-    this.coinInstances.instanceMatrix.needsUpdate = true;
+    this.stars.add(x, y, z);
   }
 }

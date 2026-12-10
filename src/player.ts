@@ -24,10 +24,15 @@ interface CharacterSet {
   flattenJump?: boolean; // remove hips rise from the jump clip (game moves the body)
 }
 
-/** A Mixamo character with its own idle that borrows the run / jump / slide / die / stumble clips of K-Star and the shared Fly / Kick clips. */
-function kid(id: string, name: string, ks: number, zs: number): CharacterSet {
-  // Fall / Land / Ride were made on another Mixamo character whose size is only ESTIMATED from its bone lengths (about 1.2 x K-Star)
-  const gs = ks / 1.2;
+/**
+ * A Mixamo character. Run / Jump / Slide / Die / Stumble / Idle come from the shared clips (models/shared), Fly / Kick / Fall / Land / Ride too.
+ * Bone names are identical (mixamorig:*), so every clip retargets by name; only the hips height has to be scaled to the character's size:
+ *   ks = idle hip height of this character / 0.7317 (the character the Run / Jump / Slide / Die / Stumble / Idle clips were made on)
+ *   zs = idle hip height / 0.8006 (Zayn: Fly / Kick were made on his rig)
+ *   gs = idle hip height / 0.8952 (Obsidian: Fall / Land / Ride were made on his rig)
+ * `ownIdle`: the character has its own idle file (Idle.fbx inside its folder); otherwise the shared idle is used and scaled with `ks`.
+ */
+function kid(id: string, name: string, ks: number, zs: number, gs: number, ownIdle = true): CharacterSet {
   return {
     id,
     name,
@@ -38,14 +43,14 @@ function kid(id: string, name: string, ks: number, zs: number): CharacterSet {
     jumpLand: 0.73,
     dieStart: 0.5,
     flattenJump: true,
-    hipScale: { run: ks, jump: ks, slide: ks, die: ks, stumble: ks, fly: zs, kick: zs, fall: gs, land: gs, ride: gs },
+    hipScale: { run: ks, jump: ks, slide: ks, die: ks, stumble: ks, fly: zs, kick: zs, fall: gs, land: gs, ride: gs, ...(ownIdle ? {} : { idle: ks }) },
     clips: [
-      ['idle', 'Idle.fbx'], // its own idle pose
-      ['run', '../kstar/Run.fbx'],
-      ['jump', '../kstar/Jump.fbx'],
-      ['slide', '../kstar/Slide.fbx'],
-      ['die', '../kstar/Die.fbx'],
-      ['stumble', '../kstar/Stumble.fbx'],
+      ['idle', ownIdle ? 'Idle.fbx' : '../shared/Idle.fbx'],
+      ['run', '../shared/Run.fbx'],
+      ['jump', '../shared/Jump.fbx'],
+      ['slide', '../shared/Slide.fbx'],
+      ['die', '../shared/Die.fbx'],
+      ['stumble', '../shared/Stumble.fbx'],
       ['fly', '../shared/Fly.fbx'],
       ['kick', '../shared/Kick.fbx'],
       ['fall', '../shared/Fall.fbx'],
@@ -55,12 +60,12 @@ function kid(id: string, name: string, ks: number, zs: number): CharacterSet {
   };
 }
 
-// Zayn is the default hero; K-Star and the Mixamo kids are selectable (and unlocked with coins).
+// Saffron (the original hero, folder "zayn") is the default; the other characters are selectable and unlocked with coins.
 const SETS: CharacterSet[] = [
   {
-    // Zayn (default hero): Mixamo rig with a reduced mesh. The supplied stumble clip uses the same rig.
+    // Saffron (default hero): Mixamo rig with its own clips. The supplied stumble clip uses the same rig.
     id: 'zayn',
-    name: 'Zayn',
+    name: 'Saffron',
     dir: 'models/zayn/',
     main: 'Character.fbx',
     mainHasRun: false,
@@ -68,7 +73,7 @@ const SETS: CharacterSet[] = [
     jumpLand: 0.73,
     dieStart: 0.5,
     flattenJump: true,
-    hipScale: { stumble: 1.096, fall: 0.912, land: 0.912, ride: 0.912 }, // fall / land / ride: made on a ~1.2 x K-Star character (estimated)
+    hipScale: { stumble: 1.096, fall: 0.894, land: 0.894, ride: 0.894 }, // Fall / Land / Ride were made on a character with idle hip height 0.8952 (Zayn 0.8006)
     clips: [
       ['run', 'Run.fbx'],
       ['idle', 'Idle.fbx'],
@@ -83,44 +88,23 @@ const SETS: CharacterSet[] = [
       ['ride', '../shared/Ride.fbx'], // Mixamo "Skateboarding": standing on the hoverboard
     ],
   },
-  {
-    id: 'kstar',
-    name: 'K-Star',
-    dir: 'models/kstar/',
-    main: 'Character.fbx',
-    mainHasRun: false,
-    keepMaps: true,
-    jumpLand: 0.73,
-    dieStart: 0.5,
-    flattenJump: true,
-    hipScale: { fly: 0.914, kick: 0.914, fall: 0.833, land: 0.833, ride: 0.833 }, // Fly / Kick were made on the (taller) Zayn rig: Zayn idle hip height 0.8006 vs K-Star 0.7317
-    clips: [
-      ['run', 'Run.fbx'],
-      ['idle', 'Idle.fbx'],
-      ['jump', 'Jump.fbx'],
-      ['slide', 'Slide.fbx'],
-      ['die', 'Die.fbx'],
-      ['stumble', 'Stumble.fbx'],
-      ['fly', '../shared/Fly.fbx'],
-      ['kick', '../shared/Kick.fbx'],
-      ['fall', '../shared/Fall.fbx'],
-      ['land', '../shared/Land.fbx'],
-      ['ride', '../shared/Ride.fbx'],
-    ],
-  },
-  // ---- Mixamo kid characters: each has its OWN idle (Idle.fbx), every other clip is borrowed from K-Star (Run, Jump, Slide,
-  // Die, Stumble) and from the shared Zayn-rig clips (Fly, Kick). Bone names are identical (mixamorig:*), so the clips retarget by name.
-  // ks = this character's idle hip height / K-Star's (0.7317), zs = / Zayn's (0.8006): scales the hips translation of borrowed clips.
-  kid('hamza', 'Hamza', 0.689, 0.63),
-  kid('rafay', 'Rafay', 0.645, 0.59),
-  kid('bilal', 'Bilal', 0.689, 0.63),
-  kid('hoorain', 'Hoorain', 0.579, 0.529),
-  kid('zoya', 'Zoya', 0.736, 0.673),
-  kid('mahira', 'Mahira', 0.673, 0.615),
+  //        id          name        ks     zs     gs
+  kid('ember', 'Ember', 0.689, 0.630, 0.563),
+  kid('marble', 'Marble', 0.645, 0.590, 0.527),
+  kid('cobalt', 'Cobalt', 0.689, 0.630, 0.563),
+  kid('coral', 'Coral', 0.579, 0.529, 0.473),
+  kid('maple', 'Maple', 0.736, 0.673, 0.602),
+  kid('lagoon', 'Lagoon', 0.673, 0.615, 0.550),
+  kid('obsidian', 'Obsidian', 1.223, 1.118, 1.0), // its idle is the one the Fall / Land / Ride clips were made on: no scaling needed
+  kid('cotton', 'Cotton', 1.441, 1.317, 1.178, false), // her supplied clip is a one-time "idle to walk", not a loop: she uses the shared idle
 ];
 /** Characters the menu can switch between. */
 export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
 const AIR_TIME = (2 * C.JUMP_V) / C.GRAVITY;
+/** World height of the bottom of the hoverboard (m): just above the rail heads (0.40), clear of the sleepers (0.18). The old board sat at 0.02, inside the track. */
+const BOARD_BOTTOM = 0.42;
+/** The bike rides on the track: its wheels touch the sleepers (top 0.18), no hovering and no sinking (it used to sit at 0.02, inside them). */
+const BIKE_BOTTOM = 0.19;
 
 /**
  * Loads only the selected Mixamo character and its animation clips. Falls back to a simple capsule if assets are unavailable.
@@ -166,6 +150,15 @@ export class Player {
   private tmpQ = new THREE.Quaternion();
   private tmpQ2 = new THREE.Quaternion();
   private kickT = 0;
+  /** extra height of the runner while he stands on the hoverboard / bike (they are lifted off the sleepers) */
+  private rideLift = 0;
+  private boardModel?: THREE.Object3D;
+  private boardDeck = 0.18;
+  /** The hoverboard to ride: its model (1.3 m long, bottom at y 0) and the height of its standing surface (see boards.ts). */
+  setBoard(model: THREE.Object3D | undefined, deck: number) {
+    this.boardModel = model;
+    this.boardDeck = deck;
+  }
   private landT = 0;
   /** highest point of the current flight (root space): a long drop ends in the Hard Landing clip */
   private peakY = 0;
@@ -215,15 +208,21 @@ export class Player {
     }
     this.rideMode = !!type;
     this.rideKind = type;
+    if (this.rideLift !== 0) {
+      this.rideLift = 0;
+      if (this.current) this.applyFeet(this.current);
+    }
     if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle' || this.current === 'ride')) this.play('run');
     if (!type) return;
-    const src = this.assets.powerups?.[type];
+    const ownBoard = type === 'hoverboard' ? this.boardModel : undefined; // the bought / chosen board, else the pick-up model
+    const src = ownBoard ?? this.assets.powerups?.[type];
     if (!src) return;
     const m = src.clone(true);
     const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
-    const dim = type === 'hoverboard' || type === 'bike' ? size.z : size.y; // the skateboard is long along Z, like the bike
+    const dim = type === 'hoverboard' || type === 'bike' ? size.z : size.y; // the boards are long along Z, like the bike
     const target = type === 'hoverboard' ? 1.3 : type === 'bike' ? 2.1 : 1.05; // metres
-    m.scale.multiplyScalar(target / Math.max(dim, 1e-3));
+    const factor = target / Math.max(dim, 1e-3);
+    m.scale.multiplyScalar(factor);
     const b = new THREE.Box3().setFromObject(m);
     m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
     const g = new THREE.Group();
@@ -236,7 +235,14 @@ export class Player {
       if (this.jetMount) this.jetOff.copy(g.position).sub(this.jetMount.bindPos); // offset from the back bone, kept in every pose
     } else {
       if (type === 'bike') g.rotation.y = Math.PI; // the bike model faces +z, the runner goes towards -z
-      g.position.y = 0.02;
+      const bottom = type === 'hoverboard' ? BOARD_BOTTOM : BIKE_BOTTOM;
+      g.position.y = bottom;
+      // the runner's soles were calibrated to C.FLOOR_Y: lift him to the top of what he stands on (the board's deck; the bike keeps its old seat height)
+      if (type === 'hoverboard') {
+        const deck = ownBoard ? this.boardDeck * factor : b.max.y - b.min.y;
+        this.rideLift = bottom + deck - C.FLOOR_Y;
+      } else this.rideLift = bottom - 0.02; // the bike moved up by this much (it stood at 0.02): so does the rider
+      if (this.current) this.applyFeet(this.current);
       this.root.add(g);
     }
     this.rideObj = g;
@@ -569,7 +575,7 @@ export class Player {
 
   private applyFeet(name: Anim) {
     if (!this.main) return;
-    this.main.position.y = this.baseY + (this.footOff[name] ?? C.FLOOR_Y);
+    this.main.position.y = this.baseY + (this.footOff[name] ?? C.FLOOR_Y) + this.rideLift;
   }
 
   /** Mixamo exports contain a dummy "Take 001" stack: use the clip that really has motion. */
@@ -796,6 +802,7 @@ export class Player {
     this.kickT = 0;
     this.landT = 0;
     this.peakY = 0;
+    this.rideLift = 0;
     this.setRide(null);
     this.vy = 0;
     this.slideT = 0;
@@ -814,6 +821,7 @@ export class Player {
     this.kickT = 0;
     this.landT = 0;
     this.peakY = 0;
+    this.rideLift = 0;
     this.yawTarget = Math.PI; // model faces +Z, game runs towards -Z
     this.current = undefined;
     this.mixer?.stopAllAction();
@@ -841,7 +849,7 @@ export class Player {
     const m = this.main;
     if (!m) return;
     const on = this.rideKind === 'bike' && this.alive && this.running && this.current === 'idle' && this.y <= this.floorY + 0.05;
-    const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y);
+    const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y) + this.rideLift; // + the hoverboard lift: this runs every frame
     m.position.y += ((on ? base - 0.38 : base) - m.position.y) * (1 - Math.exp(-dt * 12));
     if (!on) return;
     this.pedalT += dt * 9;

@@ -1,0 +1,93 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { C } from './config';
+
+/**
+ * A terrier that chases the runner during the 5 s after a stumble (the window in which a second hit ends the run).
+ * Purely visual: it has no collision, never touches the score / coins / speed, and if its file fails to load the game just goes on without it.
+ * Model: public/models/dog/Dog.glb (rigged, 21 joints; clips Idle / Look / Bark / Run - only Run is used). It faces +z, the runner runs towards -z.
+ */
+const NEAR = 1.2; // z of the dog's middle while chasing: right behind the runner's heels, low on screen
+const FAR = 6.5; // behind the camera (z 5.4): out of sight
+const HIDE_Z = 5.9; // beyond this the dog is not drawn
+const SCALE = 1.5; // the dog is 0.71 m tall in the file, the runner about 2.3 m
+
+export interface DogTarget {
+  x: number;
+  y: number; // runner height above the surface it stands on
+  floorY: number; // surface height (0 on the ground, higher on a ramp / roof)
+  hover: number; // > 0 while the jetpack is on
+}
+
+export class Dog {
+  private root = new THREE.Group();
+  private mixer?: THREE.AnimationMixer;
+  private run?: THREE.AnimationAction;
+  private loading = false;
+  private x = 0;
+  private y = 0;
+  private z = FAR;
+
+  constructor(scene: THREE.Object3D) {
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+
+  get ready() {
+    return !!this.mixer;
+  }
+
+  async load(url = 'models/dog/Dog.glb') {
+    if (this.loading || this.mixer) return;
+    this.loading = true;
+    try {
+      const gltf = await new GLTFLoader().loadAsync(url);
+      const model = gltf.scene;
+      model.traverse((o: THREE.Object3D) => {
+        if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; // skinned bounds come from the bind pose
+      });
+      model.scale.setScalar(SCALE);
+      model.rotation.y = Math.PI; // the file faces +z
+      this.root.add(model);
+      const mixer = new THREE.AnimationMixer(model);
+      const clip = THREE.AnimationClip.findByName(gltf.animations, 'Run');
+      if (!clip) throw new Error('Dog.glb has no Run clip');
+      this.run = mixer.clipAction(clip);
+      this.run.play();
+      this.mixer = mixer;
+    } catch (e) {
+      console.warn('[Dog] not loaded, the game goes on without it', e);
+      this.loading = false;
+    }
+  }
+
+  /** Not running (menu, game over, revive): the dog is gone. */
+  reset() {
+    this.z = FAR;
+    this.root.visible = false;
+  }
+
+  /** `chasing` = the stumble window is on. Only called while the game is running and not paused. */
+  update(dt: number, speed: number, p: DogTarget, chasing: boolean) {
+    if (!this.mixer || !this.run) return;
+    const onGround = p.floorY < 0.05 && p.hover <= 0; // on a ramp / roof / with the jetpack the dog drops back instead of floating
+    const want = chasing && onGround ? NEAR : FAR;
+    if (!this.root.visible) {
+      if (want === FAR) return;
+      this.root.visible = true; // it runs in from behind the camera
+      this.x = p.x;
+      this.y = 0;
+      this.z = FAR;
+    }
+    this.z += (want - this.z) * (1 - Math.exp(-dt * 5));
+    this.x += (p.x - this.x) * (1 - Math.exp(-dt * 9));
+    this.y += ((onGround ? p.y : 0) - this.y) * (1 - Math.exp(-dt * 25)); // follows the runner's jumps
+    if (want === FAR && this.z > HIDE_Z) {
+      this.root.visible = false;
+      return;
+    }
+    this.root.position.set(this.x, C.FLOOR_Y + this.y, this.z);
+    this.run.timeScale = THREE.MathUtils.clamp(speed / 12, 0.8, 1.6);
+    this.mixer.update(dt);
+  }
+}
