@@ -302,6 +302,37 @@
       @media (prefers-reduced-motion: reduce) { .btn.play, .btn.play::after, .menu-panel:not(.hidden) { animation:none; } }
       @media (max-height:700px) { .btn.play { font-size:26px; padding:12px 16px; } #menu .bottom { gap:8px; } }
     </style>
+    <style>
+      /* ===== v26: side menu. Runner on the left, big buttons on the right, nothing else on the home screen ===== */
+      #menu .topbar { display:flex; justify-content:flex-start; gap:8px; }
+      #menu .topbar .chip { min-width:0; font-size:19px; padding:4px 14px 4px 6px; }
+      #menu .goldchip .goldicon { width:30px; height:28px; object-fit:contain; }
+      #menu > .menu-tabs { position:fixed; right:12px; top:50%; transform:translateY(-50%); z-index:3; width:112px; max-width:112px;
+        display:flex; flex-direction:column; gap:10px; padding:0; margin:0; background:none; border:0; box-shadow:none; pointer-events:auto; }
+      #menu > .menu-tabs button { min-height:68px; border-radius:20px; border:1px solid rgba(120,220,255,.45);
+        background:linear-gradient(180deg,rgba(34,66,120,.92),rgba(10,22,52,.94)); color:#fff; font-size:11px; letter-spacing:1px;
+        box-shadow:0 6px 0 #04102a, 0 10px 22px #0008, inset 0 1px 0 #ffffff44; gap:4px; }
+      #menu > .menu-tabs button i { font-size:26px; filter:none; }
+      #menu > .menu-tabs button span { font-size:11px; letter-spacing:1px; }
+      #menu > .menu-tabs button:active { transform:translateY(4px); box-shadow:0 2px 0 #04102a, 0 4px 10px #0008; }
+      #menu > .menu-tabs button.active { background:linear-gradient(135deg,#17b8ff,#3a5cff); border-color:#bff3ff; box-shadow:0 6px 0 #0a2f8a, 0 0 24px #27e0ffaa, inset 0 1px 0 #fff8; }
+      #menu > .menu-tabs button[data-menu-tab="play"] { display:none; }
+      /* home screen: no sheet, only the PLAY button at the bottom right */
+      #menu:not(.panel-open) .bottom { background:none; border:0; box-shadow:none; min-height:0; max-height:none; border-radius:0; overflow:visible;
+        padding:0 0 max(26px, env(safe-area-inset-bottom)) 0; align-items:flex-end; pointer-events:none; }
+      #menu:not(.panel-open) .bottom::before { display:none; }
+      #menu:not(.panel-open) .menu-panel[data-menu-panel="play"] { width:auto; flex:none; align-items:flex-end; padding-right:16px; pointer-events:auto; }
+      #menu:not(.panel-open) .menu-panel[data-menu-panel="play"] .sub { display:none; }
+      #menu:not(.panel-open) .btn.play { width:196px; max-width:196px; font-size:30px; padding:16px 10px; }
+      #menu:not(.panel-open) { background:linear-gradient(rgba(0,10,25,.28) 0%, transparent 16%, transparent 80%, rgba(0,10,25,.3) 100%); }
+      /* a panel is open: sheet at the bottom, buttons move to the top right, the runner stays in the top left */
+      #menu.panel-open > .menu-tabs { top:max(70px, calc(env(safe-area-inset-top) + 60px)); transform:none; width:96px; max-width:96px; gap:7px; }
+      #menu.panel-open > .menu-tabs button { min-height:54px; }
+      #menu.panel-open > .menu-tabs button i { font-size:20px; }
+      #menu.panel-open .bottom { max-height:50vh; min-height:0; }
+      body:not(.ready) #menu > .menu-tabs { opacity:0; }
+      body.ready #menu > .menu-tabs { animation:uiFade .5s .3s ease-out both; }
+    </style>
   </head>
   <body>
     <div id="app"></div>
@@ -312,6 +343,7 @@
       <div id="hudRight">
         <div class="pill" id="score">000000</div>
         <div class="pill coinpill"><span class="coinicon">$</span><span id="coins">0</span></div>
+        <div class="pill coinpill" id="goldPill"><span class="coinicon" style="background:linear-gradient(#ffe27a,#d89a10)">&#9646;</span><span id="goldRun">0</span></div>
         <div class="pill" id="multPill">x1</div>
         <div class="cmeter"><i id="cmeterFill"></i></div>
       </div>
@@ -321,17 +353,11 @@
     <div id="menu" class="overlay">
       <div class="topbar">
         <div class="chip coinchip" title="Coins"><span class="coinicon">$</span><b id="menuCoins">0</b></div>
-        <div class="menu-title"><div class="wordmark">TRACKOO</div><div class="bestline"><span>&#127942; BEST</span><b id="menuBest">0</b></div></div>
-        <button id="muteBtn" class="iconbtn" aria-label="Sound">&#128266;</button>
+        <div class="chip goldchip" title="Gold"><img class="goldicon" src="tex/goldbar.webp" alt="gold"><b id="menuTokens">0</b></div>
+        <div class="menu-title" style="display:none"><div class="wordmark">TRACKOO</div><div class="bestline"><span>&#127942; BEST</span><b id="menuBest">0</b></div></div>
+        <button id="muteBtn" class="iconbtn" aria-label="Sound" style="display:none">&#128266;</button>
       </div>
       <div class="bottom">
-        <nav class="menu-tabs" aria-label="Main menu">
-          <button class="active" data-menu-tab="play"><i>&#9654;</i><span>PLAY</span></button>
-          <button data-menu-tab="characters"><i>&#127939;</i><span>HEROES</span></button>
-          <button data-menu-tab="shop"><i>&#128722;</i><span>SHOP</span></button>
-          <button data-menu-tab="missions"><i>&#127919;</i><span>MISSIONS</span></button>
-          <button data-menu-tab="settings"><i>&#9881;</i><span>SETTINGS</span></button>
-        </nav>
         <section class="menu-panel" data-menu-panel="play">
           <button id="playBtn" class="btn play">PLAY</button>
           <div class="sub">Swipe &larr; &rarr; change track &middot; &uarr; jump &middot; &darr; slide</div>
@@ -367,6 +393,13 @@
           <div class="sub">Low quality reduces rendering resolution for slower phones.</div>
         </section>
       </div>
+      <nav class="menu-tabs" aria-label="Main menu">
+          <button class="active" data-menu-tab="play"><i>&#9654;</i><span>PLAY</span></button>
+          <button data-menu-tab="characters"><i>&#127939;</i><span>HEROES</span></button>
+          <button data-menu-tab="shop"><i>&#128722;</i><span>SHOP</span></button>
+          <button data-menu-tab="missions"><i>&#127919;</i><span>MISSIONS</span></button>
+          <button data-menu-tab="settings"><i>&#9881;</i><span>SETTINGS</span></button>
+        </nav>
     </div>
 
     <div id="tutorial" class="overlay hidden"><div class="card"><h2>HOW TO PLAY</h2><p>Swipe left/right to change lanes.<br>Swipe up to jump over barriers.<br>Swipe down to slide under signs.<br>Use ramps to reach train and container roofs, jump from roof to roof.<br>&#9889; Star = 2&times; speed &middot; &#128095; Sneakers = super jump.<br>Avoid oncoming trains!</p><button id="tutorialBtn" class="btn">GOT IT · PLAY</button></div></div>

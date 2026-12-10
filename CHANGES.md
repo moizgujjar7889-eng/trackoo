@@ -1,3 +1,18 @@
+# v26 (phase 2)
+- Side menu: runner on the left, HEROES / SHOP / MISSIONS / SETTINGS buttons in a column on the right, PLAY bottom right. No logo, no volume button on the home screen (sound stays in Settings).
+- Tapping a button opens its sheet at the bottom and the camera steps back so the runner stays visible top left; tapping the same button again closes it.
+- Menu scene: one train behind the runner, one on the right-hand track a little ahead. Camera tilted slightly down, houses 25 % taller (less sky).
+- Runner plays a different pose every 3.5 - 6.5 s in the menu (kick / jump / slide, never the same twice in a row), idle in between.
+- Gold chip next to the coins in the menu.
+- NOT built / NOT run: tune camera numbers in game.ts (menu branch) and the CSS block 'v26' at the end of index.html if anything sits wrong.
+
+# v26 (phase 1)
+- Broken red LHB coach no longer spawns (spawner.ts STYLES, setpieces.ts KINDS). Only Kenney trains with proper nose.
+- More standing trains in a row (0.6 -> 0.85 for two blocked lanes), side trains more often.
+- Gold bar: smaller (0.8), appears every 300-480 m, own sound (audio.gold), run counter in HUD (goldRun).
+- Power-up time: magnet 12 -> 25 s, jetpack 7 -> 13 s.
+- NOT built / NOT run in a browser (no node_modules or network here).
+
 # v25 (2026-12-11)
 
 Not run in a browser or built: see "Checks".
