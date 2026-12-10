@@ -118,6 +118,7 @@
       .shop-grid { width:100%; max-width:430px; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
       .shop-item { min-width:0; border:1px solid rgba(255,255,255,.22); border-radius:17px; padding:12px 9px; background:rgba(7,19,39,.88); display:flex; flex-direction:column; align-items:center; gap:7px; }
       .shop-item strong { font-size:16px; } .shop-item small { color:#b9d5ed; }
+      .goldicon { height:1.15em; width:auto; vertical-align:-.22em; }
       .shop-item button { width:100%; min-height:38px; border:0; border-radius:11px; color:white; font-weight:900; background:linear-gradient(135deg,#178acb,#275bd3); }
       .shop-item button:disabled { opacity:.38; }
       .settings-card { width:min(88vw,380px); padding:15px; border-radius:18px; background:rgba(7,19,39,.9); text-align:left; }
@@ -344,14 +345,14 @@
           <div class="sub">3D RUNNER PREVIEW · Select your hero</div>
         </section>
         <section class="menu-panel hidden" data-menu-panel="shop">
-          <div class="shop-wallet"><span>$ <b id="shopCoins">0</b></span><span>◆ <b id="shopTokens">0</b></span></div>
+          <div class="shop-wallet"><span>$ <b id="shopCoins">0</b></span><span><img class="goldicon" src="tex/goldbar.webp" alt="gold"> <b id="shopTokens">0</b></span></div>
           <div class="shop-grid">
-            <div class="shop-item"><strong>HOVERBOARD</strong><small id="hoverboard-status">LOCKED</small><button id="buy-hoverboard-coins">300 COINS</button><button id="buy-hoverboard-tokens">3 TOKENS</button><button id="equip-hoverboard" disabled>EQUIP</button></div>
-            <div class="shop-item"><strong>CYCLE</strong><small id="bike-status">LOCKED</small><button id="buy-bike-coins">500 COINS</button><button id="buy-bike-tokens">5 TOKENS</button><button id="equip-bike" disabled>EQUIP</button></div>
+            <div id="boardCards" style="display:contents"></div><!-- one card per hoverboard, made by game.ts from boards.ts -->
+            <div class="shop-item"><strong>CYCLE</strong><small id="bike-status">LOCKED</small><button id="buy-bike-coins">500 COINS</button><button id="buy-bike-tokens">5 GOLD</button><button id="equip-bike" disabled>EQUIP</button></div>
           </div>
           <button id="mysteryBtn" class="btn alt" style="font-size:14px;padding:10px 18px">MYSTERY BOX · 250 COINS</button>
           <div id="mysteryResult" class="sub" aria-live="polite"></div>
-          <div class="sub">Collect cyan power tokens during runs or spend coins.</div>
+          <div class="sub">Collect gold bars during runs: gold buys characters and hoverboards.</div>
         </section>
         <section class="menu-panel hidden" data-menu-panel="missions">
           <div class="mission-card"><strong id="missionHead">MISSIONS</strong><div id="missionList"></div></div>
@@ -448,6 +449,6 @@
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>
-  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v22 · characters, anims, sounds</div>
+  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v24 · models, boards, scenery</div>
   </body>
 </html>

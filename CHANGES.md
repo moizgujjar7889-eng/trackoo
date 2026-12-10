@@ -1,26 +1,85 @@
-# v22 (2026-12-06) - 6 new characters, Fly + Kick animations
+# v24 (2026-12-10)
 
-Added on top of v21 (nothing removed; NOT run in a browser, NOT built: no three.js / network where this was made):
-- Characters: Hamza, Rafay, Bilal, Hoorain, Zoya, Mahira (see NEW_CHARACTERS.md). Each has its own idle; run/jump/slide/die/stumble are K-Star's clips.
-- `models/shared/Fly.fbx` (jetpack, all heroes) and `Kick.fbx` (Flying Bicycle Kick when a hoverboard / bike breaks). Both made from the supplied 26 MB files by stripping the mesh (452 KB / 317 KB).
-- Jetpack now follows the upper-back bone (it hung in the air behind the runner in the horizontal flying pose).
-- After the jetpack there is no fall clip: the jump clip's second half is used while dropping (the flying pose used to stay until landing).
-- Quitting from pause mid-run now saves the coins / best score of that run (they were lost).
-- Player.kick() is excluded from the v18 "frozen pose" safety net (it would have cancelled the kick at once).
-- Typecheck with three stubbed to `any`: same 24 stub-related messages before and after, no new ones.
-- Offline precache grows by about 9 MB (new hero folders are not in SKIP_DIRS).
+Not run in a browser or built (no three.js / network where it was made): see "Checks" below.
 
-v22 part 2 - animations + sounds:
-- `models/shared/Fall.fbx` (Mixamo Falling Idle), `Land.fbx` (Hard Landing), `Ride.fbx` (Skateboarding), used by every hero.
-  Fall: dropping off a roof / ramp edge / after the jetpack, or when the jump clip has run out. The normal jump arc is unchanged (no fall pose).
-  Land: only after a drop of more than 4.5 m (the jetpack), 0.7 s, then run. Ride: standing on the hoverboard (the bike keeps idle + pedals).
-  Their hip scale is ESTIMATED (made on a character about 1.2 x K-Star, from bone lengths), the others are measured.
-- Sounds (public/audio, all old placeholder files replaced except horn.mp3): coin, jump, slide, thud, crash, die(grunt), start, step, click, whoosh, jet (jetpack take-off), music.mp3 (background loop, 81 s).
-  `audio.ts` CUT table: start / length / level of the useful part of each file (slide.mp3 holds 3 takes in 7.7 s, coin / thud / start have long tails, step.mp3 is 27 dB quiet, thud / crash / whoosh peak above 0 dBFS).
-  Music: fetched as a blob (an <audio> element cannot read range requests from the service-worker cache on every browser), plays only during a run, stops on pause / hidden tab / mute / music switch.
-- Logic test (three.js mocked, 16 checks: jump, jetpack fly > fall > land, hoverboard ride, kick, drops, slide on landing, sneakers, die, revive): all pass. NOT a rendering / device test.
-- Not used: Crouching_Idle.fbx (no place for it), dog.glb (static model, no skeleton, no animation: purpose unknown).
+## All the supplied models are in
+- Every large model was simplified with a tool written for this (quadric edge collapse in C++, tools not shipped), textures shrunk, baked and oriented:
+  station 1.35 M -> 31 k triangles (1.3 MB), coach 1.66 M -> 16 k (0.7 MB), bridge 1.49 M -> 10 k (0.75 MB), tunnel 14 k -> 5.6 k (0.35 MB), rail tile 10.8 k -> 9 k (0.35 MB).
+- `src/setpieces.ts` shows them now and then while running (one at a time, about every 0.7 - 1.1 km, shuffled), purely decorative, nothing to touch:
+  tunnel = three rings over the track (checked: no geometry inside x +-3.2 m, y 0.5 .. 9.6 m, so wires, poles' zone, camera and runner are free; jetpack flies over it);
+  station / coach (with a rail tile at each end and a siding bed) / bridge = beside the track, the buildings in their way are hidden (`World.setGaps`).
+  They appear at the fog edge (z -190), are removed behind the runner, are off on low graphics, and are skipped if a file is missing.
+- Hoverboards: all six are in the shop (boards.ts): Twin Pod 25, Camo Jet 40, Green Glide 55, Neon Rider 70, Retro Flyer 85, Star Fin 100 gold.
+  Star Fin (Beta Board) went from 350 k to 7 k triangles. Licences / sources: see CREDITS.md (two boards have an unknown source).
+- Bike: wheels touch the sleepers (0.19 m), no hovering; only the hoverboard floats (0.42 m).
 
+# v23 (2026-12-09)
+
+Not run in a browser or built (no three.js / network where it was made): see "Checks" below.
+
+## Coins and gold
+- The normal coin is the star coin (`tex/coin.webp`: a 0.84 m disc with the picture on both faces and a gold rim; `makeStarCoin` in spawner.ts).
+  The old $ coin is the special coin: it is only used for the jetpack coin lines and is worth 2 coins.
+- Gold bar (`tex/goldbar.webp`) replaces the cyan jewel: it is the premium currency (the old "token"; save field `tokens`). It always faces the camera.
+  Characters now cost gold (30 .. 100, `CHAR_PRICE` in game.ts), hoverboards cost gold (25 / 40, boards.ts), the bike stays 500 coins or 5 gold.
+  Gold appears about every 520 - 780 m (spawner.ts `nextToken`): change it if the prices feel too high.
+
+## Hoverboards (src/boards.ts, public/models/boards)
+- Twin Pod (Poly by Google) and Camo Jet (XSTUDIOS15, CC BY 4.0). One shop card per board: buy with gold, use, take off. A hoverboard bought before keeps the first board.
+- The board's bottom is at 0.42 m (above the rail heads, which are 0.40 m) and the runner stands on its deck (`BOARD_BOTTOM`, `deck` in boards.ts).
+- The bike no longer sinks into the sleepers: its wheels rest at 0.20 m and the rider is lifted with it.
+
+## Jetpack
+- Flies at 15.5 m (was 10 m): above the footbridges (deck 12.8 m, railings 13.9 m). Coin lines (3 lanes) are at 16.4 m.
+- Camera follows the runner all the way up and down (`camHigh` in game.ts); on foot it behaves as before.
+
+## Removed
+`src/coinGeo.ts`, `src/coinClassic.ts` and 9 pictures that were lying in `src/` (never imported), `pu-token.glb`.
+
+## Checks
+Type check with three stubbed to `any`: no new messages. Logic test with three mocked (66 checks: characters and clip files, hoverboard / bike height,
+jetpack, kick, drops, dog, save migrations, coin pool): all pass. No rendering, device or sound test.
+
+# v22 (2026-12-08)
+
+Nothing here was run in a browser or built (no three.js / network where it was made): see "Checks" at the end.
+
+## Characters (9, all with English names)
+Saffron (the original hero, folder `zayn`), Ember, Marble, Cobalt, Coral, Maple, Lagoon, Obsidian, Cotton. K-Star is gone.
+- `src/player.ts` (`kid(...)`): names, hip scales. `CHAR_PRICE` in `src/game.ts`: prices (700 ... 1400, Saffron free).
+- Each folder in `public/models/<id>/` holds `Character.fbx` (+ `Idle.fbx`). Every other clip is shared: `public/models/shared/`
+  (Run, Jump, Slide, Die, Stumble, Idle from the old K-Star files; Fly, Kick, Fall, Land, Ride from the Mixamo files supplied).
+- Cotton has no own idle: her supplied "Catwalk Idle To Walk Forward" is a one-time transition (not a loop), so she uses the shared idle.
+- Old saves are carried over (`migrateChars` in `src/save.ts`): old ids renamed, K-Star removed (600 coins refunded), unknown ids -> default hero.
+- Textures were converted to JPEG (Cotton 4096 -> 2048 px), geometry arrays to float32 (largest change 6e-8): Obsidian 10.6 -> 6.1 MB, Cotton 6.3 -> 3.8 MB.
+  The polygon count was NOT reduced (Obsidian 121 k vertices, Cotton 71 k, Saffron 114 k): that needs a mesh tool such as Blender.
+
+## Animations
+- Fly: jetpack, all heroes. Kick: Flying Bicycle Kick when a hoverboard / bike breaks. Fall: dropping off a ramp / roof edge / after the jetpack.
+  Land: only after a drop of more than 4.5 m (jetpack). Ride: standing on the hoverboard (the bike keeps idle + pedals).
+- Fall / Land / Ride were made on Obsidian's skeleton (so his hips scale is exactly 1.0); the others are scaled by idle hip height.
+- The jetpack follows the upper-back bone (it floated behind the runner in the horizontal flying pose); after the jetpack the fall pose is used.
+- Hoverboard: it sat 0.02 m above the ground, i.e. inside the sleepers (top 0.18) and was never seen. It now floats at 0.26 m and the runner stands on it
+  (`HOVER_LIFT` in player.ts; `applyPedal` also had to know about it, it resets the height every frame).
+- Jetpack coins: all three lanes (were one lane, the lane where the jetpack was picked up).
+- Dog (`src/dog.ts`, `public/models/dog/Dog.glb`): chases for the 5 s after a stumble, purely visual. Only its Run clip is used.
+
+## Sounds (`public/audio`, `CUT` table in `src/audio.ts`)
+coin, jump (wolfy_sanic), slide, thud, crash, die, start, step, click, whoosh, jet (jetpack take-off), horn (old file), music.mp3 (loop, plays during a run).
+Each file is cut to its useful part and levelled (slide.mp3 holds 3 takes in 7.7 s: the longest one is used).
+
+## Other fixes
+- Quitting from the pause screen saves the coins / best score of that run (they were lost).
+- Safety net for the "frozen pose" no longer cancels Kick / Land.
+
+## Removed (34 MB, nothing referenced them)
+`models/ch03 ch46 eve granny` (4 unused characters), `models/trains/` (15), the unused ones among `models/kit`, `models/commercial`, `models/industrial`
+(the code loads a fixed list), `models/powerups/pu-coin.glb`, `tex/building.*`, `tex/train*`, `tex/sign_karachi.png`; the stale notes
+AUDIT.md, REVIEW.md, MIXAMO_SETUP.md, CHANGELOG.md. `make-precache.mjs` no longer needs a skip list.
+
+## Checks
+Type check with three stubbed to `any`: no new messages. Logic test with three mocked (jump, jetpack fly > fall > land, hoverboard height, ride, kick, drops,
+sneakers, die, revive, dog, every character / clip file exists, names, save migration): all pass. No rendering, device or sound test.
 
 # v20 (2026-12-05)
 
