@@ -15,7 +15,7 @@ import { C } from './config';
  * the side-track trains stay out of the tunnel, and the tunnel waits until the side tracks are empty.
  */
 type Kind = 'tunnel' | 'station' | 'coach' | 'bridge';
-const KINDS: Kind[] = ['tunnel', 'station', 'coach', 'bridge'];
+const KINDS: Kind[] = ['tunnel', 'station', 'bridge']; // v26: 'coach' left out (same torn red coach model)
 const SPAWN_Z = -190; // the leading edge appears here, inside the fog and inside the camera's far plane (195)
 const GONE_Z = 18; // the trailing edge is this far behind the runner: remove
 const FEED_Z = -115; // where the piece's coins are put in

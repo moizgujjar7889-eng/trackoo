@@ -56,6 +56,8 @@ export class Game {
   private speed = 0;
   private elapsed = 0;
   private coinsRun = 0;
+  private menuTab = 'play'; // which menu panel is open: decides where the runner stands on the screen
+  private goldRun = 0; // gold bars picked up in this run (shown in the HUD)
   private score = 0;
   private save = loadSave();
   private readonly weeklyDoubleCoins = Math.floor(Date.now() / 604800000) % 2 === 0;
@@ -461,11 +463,13 @@ export class Game {
 
   private bindMenuTabs() {
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => {
-      button.addEventListener('click', () => this.setMenuTab(button.dataset.menuTab || 'play'));
+      button.addEventListener('click', () => { const t = button.dataset.menuTab || 'play'; this.setMenuTab(t === this.menuTab && t !== 'play' ? 'play' : t); }); // tapping the open panel's button closes it
     });
   }
 
   private setMenuTab(tab: string) {
+    this.menuTab = tab;
+    document.getElementById('menu')?.classList.toggle('panel-open', tab !== 'play');
     document.querySelectorAll<HTMLElement>('[data-menu-panel]').forEach((panel) => panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab));
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => button.classList.toggle('active', button.dataset.menuTab === tab));
   }
@@ -686,6 +690,7 @@ export class Game {
     this.elapsed = 0;
     this.speed = C.BASE_SPEED * 0.7;
     this.coinsRun = 0;
+    this.goldRun = 0;
     this.score = 0;
     this.shake = 0;
     this.deadT = 0;
@@ -884,7 +889,7 @@ export class Game {
   private power: { type: Exclude<PowerType, 'token'>; t: number; dur: number } | null = null;
   private skyT = 0;
   private boostF = 1; // current speed factor of the 2x power-up (1 = normal)
-  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 12, jetpack: 7, hoverboard: 20, bike: 14, double: 10, sneakers: 12 };
+  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 25, jetpack: 13, hoverboard: 20, bike: 14, double: 10, sneakers: 12 };
 
   private takePower(type: Exclude<PowerType, 'token'>) {
     const rates: Record<string, number> = { magnet: 1, jetpack: 1.25, hoverboard: 0.85, bike: 0.95, double: 1.5, sneakers: 1.15 };
@@ -946,7 +951,7 @@ export class Game {
   private updatePower(dt: number) {
     const got = this.spawner.collectPower(this.player.x, this.player.y);
     if (got === 'token') {
-      this.save.tokens += 1; writeSave(this.save); this.refreshMenu(); audio.coin();
+      this.save.tokens += 1; this.goldRun += 1; writeSave(this.save); this.refreshMenu(); audio.gold();
     } else if (got) this.takePower(got);
     const p = this.power;
     if (!p) return;
@@ -971,6 +976,7 @@ export class Game {
     this.hudT = 0.08;
     $('score').textContent = String(this.score).padStart(6, '0');
     $('coins').textContent = String(this.coinsRun);
+    $('goldRun').textContent = String(this.goldRun);
     $('multPill').textContent = `x${multiplierFor(this.save.missionSet)}`;
     $('cmeterFill').style.width = `${this.coinsRun % 100}%`;
     if (force) $('score').textContent = '000000';
@@ -1040,8 +1046,15 @@ export class Game {
     const look = this.tmpLook;
     if (this.state !== 'run') this.camHigh = false;
     if (this.state === 'menu') {
-      pos.set(1.0, 1.8, 4.4);
-      look.set(0, 1.7, 0); // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
+      if (this.menuTab === 'play') {
+        // v26: the runner stands on the left of the screen (camera moved to the right), a little below the middle; a bit of ground is lowered into view so there is less sky
+        pos.set(0.55, 1.9, 4.3);
+        look.set(0.55, 1.15, 0);
+      } else {
+        // a panel covers the lower half: step back so the whole runner is in the top left
+        pos.set(0.9, 1.9, 7.4);
+        look.set(0.9, -0.1, 0);
+      } // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
       pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);

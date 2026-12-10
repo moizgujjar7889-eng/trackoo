@@ -289,7 +289,7 @@ export class World {
           const t = this.nextBuilding();
           let sc = (10.5 + Math.random() * 1.5) / t.w; // width along the track
           sc = Math.min(sc, 9 / t.d); // not too deep
-          const hMax = t.kind === 'house' ? 12 : 24;
+          const hMax = t.kind === 'house' ? 15 : 24; // v26: houses 25 % taller (less empty sky)
           sc = Math.min(sc, hMax / t.h);
           const sx = Math.min(12.4 / t.w, sc * 1.8); // stretched along the track so no empty gap is left between neighbours
           const stretch = t.kind === 'house' ? 1.0 + Math.random() * 0.5 : 1.0 + Math.random() * 0.12;

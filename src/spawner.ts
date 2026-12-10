@@ -20,7 +20,7 @@ const ROOF_CLEAR = 0.05; // feet rest a hair above the roof so they never sink i
 const roofTop = (roofWorldY: number) => Math.max(roofRootY(roofWorldY) - ROOF_STEP, 2.3);
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
 // EVERY train is a walkable one now (same flat roof): changing from roof to roof sideways can never crash into a freight wagon
-const STYLES: TrainStyle[] = ['br', 'br', 'lhb']; // two thirds Kenney carriages, one third the Indian Railway LHB coach (public/models/world/train_lhb.glb)
+const STYLES: TrainStyle[] = ['br']; // v26: the LHB coach (train_lhb.glb) is no longer spawned: its simplified mesh had torn faces and no engine. Code kept, just not used. // two thirds Kenney carriages, one third the Indian Railway LHB coach (public/models/world/train_lhb.glb)
 /** Trains are drawn 20 % taller than the models are, so they tower over the runner (2.3 m): the width stays (3 lanes 2.6 m apart) and the roof height follows. */
 export const TRAIN_Y = 1.2;
 const LHB_LEN = 25.6; // the supplied model is two coaches coupled
@@ -235,7 +235,9 @@ export class Spawner {
   /** Tidy backdrop for the menu: three parked trains of the same length, one on each track, nothing off the rails. */
   menuScene() {
     this.reset();
-    for (const x of C.LANES) this.addTrain(x, -52, 44, 'br', 0);
+    // v26: one parked train right behind the runner (his own track, nose 9 m away) and one on the right-hand track standing a little ahead of him
+    this.addTrain(C.LANES[1], -9 - 22, 44, 'br', 0);
+    this.addTrain(C.LANES[2], -1.5 - 15, 30, 'br', 0);
   }
 
   update(dz: number, dt: number, dist: number, speed: number) {
@@ -279,7 +281,7 @@ export class Spawner {
     }
     if (dist >= this.nextToken) {
       this.spawnToken();
-      this.nextToken = dist + 520 + Math.random() * 260;
+      this.nextToken = dist + 300 + Math.random() * 180; // v26: more often
     }
     for (let i = this.powerItems.length - 1; i >= 0; i--) {
       const p = this.powerItems[i];
@@ -323,7 +325,7 @@ export class Spawner {
       // gold bar: a picture that always faces the camera (tex/goldbar.webp, 256 x 240)
       const group = new THREE.Group();
       const bar = new THREE.Sprite(this.goldMat);
-      bar.scale.set(1.35, 1.27, 1);
+      bar.scale.set(0.8, 0.75, 1); // v26: smaller
       group.add(bar);
       return group;
     }
@@ -465,7 +467,7 @@ export class Spawner {
     } else {
       // blocking trains / containers: always leave one reachable free lane
       const isContainer = r >= 0.93;
-      const n = diff > 0.1 && Math.random() < 0.6 ? 2 : 1;
+      const n = diff > 0.1 && Math.random() < 0.85 ? 2 : 1; // v26: more standing trains
       const cand = [0, 1, 2].filter((l) => Math.abs(l - this.safeLane) <= 1);
       const free = cand[Math.floor(Math.random() * cand.length)];
       let blocked = [0, 1, 2].filter((l) => l !== free);
@@ -1090,7 +1092,7 @@ export class Spawner {
       const z = -C.SPAWN_DIST - len / 2;
       this.place(g, side * C.OUTER_X, z);
       this.ambient.push({ obj: g, z, len, vz: oncoming ? 22 + Math.random() * 8 : 0, side });
-      this.ambT[s] = 2 + Math.random() * 5;
+      this.ambT[s] = 1 + Math.random() * 3; // v26: more side trains
     }
   }
 

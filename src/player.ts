@@ -706,6 +706,9 @@ export class Player {
     }
   }
   private stumbleAnimT = 0;
+  private menuPoseWait = 3; // menu: seconds until the next show-off pose (kick / jump / slide), then back to the idle loop
+  private menuPoseLeft = 0;
+  private lastMenuPose = '';
 
   /** One-shot Flying Bicycle Kick (played by the game when a hoverboard / bike breaks). Only on the ground, never during the jetpack. */
   kick() {
@@ -808,6 +811,8 @@ export class Player {
     this.slideT = 0;
     this.yawTarget = 0.5;
     this.current = undefined;
+    this.menuPoseWait = 2.5;
+    this.menuPoseLeft = 0;
     this.mixer?.stopAllAction();
     this.resetPose();
     if (this.actions.idle) this.play('idle');
@@ -938,6 +943,22 @@ export class Player {
     if (this.landT > 0) {
       this.landT -= dt;
       if (this.landT <= 0 && this.alive && this.current === 'land') this.play('run');
+    }
+    if (!this.running && this.alive && this.mixer && this.actions.idle) {
+      // menu: not just one pose: every few seconds a different move, then the idle loop again
+      if (this.menuPoseLeft > 0) {
+        this.menuPoseLeft -= dt;
+        if (this.menuPoseLeft <= 0) { this.play('idle'); this.menuPoseWait = 3.5 + Math.random() * 3; }
+      } else if ((this.menuPoseWait -= dt) <= 0) {
+        const opts = (['kick', 'jump', 'slide'] as const).filter((n) => this.actions[n] && n !== this.lastMenuPose);
+        const n = opts[Math.floor(Math.random() * opts.length)];
+        if (n) {
+          const secs = n === 'kick' ? 0.67 : n === 'jump' ? 0.9 : 1.0;
+          this.lastMenuPose = n;
+          this.play(n, true, secs);
+          this.menuPoseLeft = secs + 0.1;
+        } else this.menuPoseWait = 4;
+      }
     }
     if (this.kickT > 0) {
       this.kickT -= dt;

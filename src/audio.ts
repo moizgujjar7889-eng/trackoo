@@ -145,6 +145,11 @@ class AudioManager {
     s.start(now, c.at, c.dur);
   }
 
+  /** gold bar: two higher pings so it sounds different from a coin */
+  gold() {
+    this.play('coin', 1, 1.35);
+    window.setTimeout(() => this.play('coin', 1, 1.8), 90);
+  }
   coin() {
     this.play('coin', 0.9);
   }
