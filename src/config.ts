@@ -1,7 +1,7 @@
 export const C = {
   LANES: [-2.6, 0, 2.6],
   LANE_W: 2.6,
-  OUTER_X: 5.2, // x of the decorative outer tracks
+  OUTER_X: 7.4, // x of the decorative outer tracks: just outside the poles (5.2 m) and the footbridge pillars (5.8 m), in front of the buildings (8.6 m)
 
   SEG_LEN: 24,
   SEG_COUNT: 8,
@@ -18,7 +18,7 @@ export const C = {
   FLOOR_Y: 0.2, // top of the sleepers: where the character's feet really stand
   PLAYER_H: 1.7,
   VISUAL_H: 2.3, // drawn height of the boy (hitbox stays PLAYER_H)
-  OUTER_TRACKS: false, // decorative side tracks + trains (reference uses 3 tracks only)
+  OUTER_TRACKS: true, // two more tracks beside the three lanes with trains passing close to the camera (decoration only, nothing to hit). false = three tracks only
   SLIDE_H: 0.75,
   PLAYER_HW: 0.36,
   PLAYER_HD: 0.3,

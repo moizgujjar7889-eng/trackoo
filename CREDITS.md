@@ -10,7 +10,7 @@ Please check each licence on its source page before publishing. "Simplified" = t
 - Scenery (public/models/world), all simplified:
   - Station: "railway station" by Igor Tretyakov - CC BY 4.0 - https://sketchfab.com/3d-models/railway-station-8dc6346464044ad3be71b47f072e4a34
   - Bridge: "Abbey Street Railway Bridge" by artfletch - CC BY 4.0 - https://sketchfab.com/3d-models/abbey-street-railway-bridge-91c21c5781c54d98943308b51f49432b
-  - Coach: "Indian Railway LHB Coach" by shubham jha 3d - Sketchfab Standard licence (use in games is allowed, the model may not be passed on as a file of its own: the simplified copy in this project is a file a player can extract, check the licence page).
+  - Coach and the LHB train (train_lhb.glb): "Indian Railway LHB Coach" by shubham jha 3d - Sketchfab Standard licence (use in games is allowed, the model may not be passed on as a file of its own: the simplified copy in this project is a file a player can extract, check the licence page).
   - Tunnel: "Railway Underground" by Gert-Jan van den Boom (alphafluff) - CC BY-SA 4.0 - https://sketchfab.com/3d-models/railway-underground-8434d94cfa514fa6a1c842bf665e787c. Share-alike: the modified tunnel.glb must stay under CC BY-SA 4.0.
   - Rail tile: "Modular Railway Section part.2 [derivative]" by romullus - CC BY-SA 4.0 - https://sketchfab.com/3d-models/modular-railway-section-part2-derivative-cd756d531caa4b68b44295620af6bff3. Share-alike, same as above.
 - Jetpack by Roman Miller

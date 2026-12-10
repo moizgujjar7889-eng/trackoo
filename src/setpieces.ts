@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import type { World } from './world';
+import { C } from './config';
 
 /**
  * Big scenery models that show up now and then while running (public/models/world, simplified from the supplied models and already
@@ -10,11 +11,14 @@ import type { World } from './world';
  *   coach   - a parked coach on a siding beside the track, with a curved rail tile at each end
  *   bridge  - the scanned railway-bridge structure beside the track
  * One piece at a time, in a shuffled order, roughly every 0.7 - 1.1 km. If a model is missing it is skipped. Off on "low" graphics.
+ * They are part of the run: coins lie in them (tunnel: two lanes all the way through; station / coach / bridge: a line that snakes between the lanes),
+ * the side-track trains stay out of the tunnel, and the tunnel waits until the side tracks are empty.
  */
 type Kind = 'tunnel' | 'station' | 'coach' | 'bridge';
 const KINDS: Kind[] = ['tunnel', 'station', 'coach', 'bridge'];
 const SPAWN_Z = -190; // the leading edge appears here, inside the fog and inside the camera's far plane (195)
 const GONE_Z = 18; // the trailing edge is this far behind the runner: remove
+const FEED_Z = -115; // where the piece's coins are put in
 
 interface Active {
   kind: Kind;
@@ -33,6 +37,15 @@ export class SetPieces {
   private ballastMat = new THREE.MeshLambertMaterial({ color: 0x6f7378 });
   private ballastGeo = new THREE.BoxGeometry(1, 1, 1);
 
+  /** Extra coin (x, y, z) for the piece: returns false when something stands there. Set by the game (spawner.addBonusCoin). */
+  coin?: (x: number, y: number, z: number) => boolean;
+  /** Side-track trains: how many are on screen / block new ones. Set by the game. */
+  ambient?: { count: () => number; block: (on: boolean) => void };
+  private feed = 0; // distance since the last coin
+  private lane = 1;
+  private laneT = 0;
+  private waiting = false; // a tunnel is next: wait for the side tracks to be empty
+
   constructor(private scene: THREE.Object3D, private a: Assets, private world: World) {}
 
   setEnabled(on: boolean) {
@@ -46,6 +59,8 @@ export class SetPieces {
     for (const p of this.active) this.scene.remove(p.root);
     this.active = [];
     this.world.setGaps([]);
+    this.ambient?.block(false);
+    this.waiting = false;
   }
 
   update(dz: number) {
@@ -58,11 +73,23 @@ export class SetPieces {
     if (this.active.length && this.active[0].z - this.active[0].half > GONE_Z) {
       this.scene.remove(this.active[0].root);
       this.active.shift();
+      this.ambient?.block(false);
     }
     if (!this.active.length && this.travel >= this.nextAt) this.spawn();
+    if (this.active.length) this.feedCoins(dz, this.active[0]);
     this.world.setGaps(
       this.active.map((p) => ({ side: p.side, z0: p.z - p.half - 3, z1: p.z + p.half + 3, all: p.kind === 'tunnel' })),
     );
+  }
+
+  /** The next piece is a tunnel and side-track trains are still on screen: wait (no new ones start meanwhile). */
+  private nextTunnelBlocked() {
+    if (!this.bag.length) this.bag = [...KINDS].sort(() => Math.random() - 0.5);
+    if (this.bag[0] !== 'tunnel' || !this.ambient) return false;
+    this.ambient.block(true);
+    if (this.ambient.count() > 0) { this.waiting = true; return true; }
+    this.waiting = false;
+    return false;
   }
 
   private nextKind(): Kind | undefined {
@@ -84,10 +111,33 @@ export class SetPieces {
     return (b.max.z - b.min.z) / 2;
   }
 
+  /** Coins that belong to the piece, put in at z = FEED_Z (far enough ahead to be seen, near enough that the obstacles there already exist). */
+  private feedCoins(dz: number, p: Active) {
+    if (!this.coin) return;
+    if (p.z - p.half > FEED_Z || p.z + p.half < FEED_Z) return; // the piece does not cover the feeding line right now
+    this.feed += dz;
+    this.laneT -= dz;
+    if (this.laneT <= 0) {
+      this.laneT = p.kind === 'tunnel' ? 14 : 22;
+      this.lane = Math.floor(Math.random() * C.LANES.length);
+    }
+    const gap = 2.4;
+    while (this.feed >= gap) {
+      this.feed -= gap;
+      if (p.kind === 'tunnel') {
+        for (const li of [this.lane, (this.lane + 1) % C.LANES.length]) this.coin(C.LANES[li], 1.0, FEED_Z - this.feed); // two lanes through the tunnel
+      } else this.coin(C.LANES[this.lane], 1.0, FEED_Z - this.feed);
+    }
+  }
+
   private spawn() {
+    if (this.nextTunnelBlocked()) return;
     const kind = this.nextKind();
     this.nextAt = this.travel + (kind ? 700 + Math.random() * 400 : 200);
     if (!kind) return;
+    this.feed = 0;
+    this.laneT = 0;
+    if (kind === 'tunnel') this.ambient?.block(true); // the side-track trains would run through the tunnel wall
     const root = new THREE.Group();
     const pieces = this.a.worldPieces;
     let half = 0;

@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
 export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'sneakers' | 'token';
-export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br';
+export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br' | 'lhb';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 /** feet this high or more count as being ON a roof: moving from one roof to a slightly taller neighbour steps up instead of crashing */
 // Obstacle y1 is a world-space roof surface; Player.y is the root offset.
@@ -20,7 +20,12 @@ const ROOF_CLEAR = 0.05; // feet rest a hair above the roof so they never sink i
 const roofTop = (roofWorldY: number) => Math.max(roofRootY(roofWorldY) - ROOF_STEP, 2.3);
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
 // EVERY train is a walkable one now (same flat roof): changing from roof to roof sideways can never crash into a freight wagon
-const STYLES: TrainStyle[] = ['br'];
+const STYLES: TrainStyle[] = ['br', 'br', 'lhb']; // two thirds Kenney carriages, one third the Indian Railway LHB coach (public/models/world/train_lhb.glb)
+/** Trains are drawn 20 % taller than the models are, so they tower over the runner (2.3 m): the width stays (3 lanes 2.6 m apart) and the roof height follows. */
+export const TRAIN_Y = 1.2;
+const LHB_LEN = 25.6; // the supplied model is two coaches coupled
+const LHB_SCALE_X = 0.88; // 2.86 m -> 2.5 m: two coaches in neighbouring lanes (2.6 m apart) do not touch
+const LHB_TOP = 3.21; // highest point of the model (m)
 
 export interface Obstacle {
   kind: ObstacleKind;
@@ -214,6 +219,7 @@ export class Spawner {
     this.roofCool = 0;
     for (const m of this.ambient) this.scene.remove(m.obj);
     this.ambient = [];
+    this.ambientBlocked = false;
     this.ambT = [2, 5];
     for (const p of this.powerItems) this.scene.remove(p.obj);
     this.powerItems = [];
@@ -479,7 +485,7 @@ export class Spawner {
           if (moving) {
             const mlen = this.lenFor(style, true);
             this.addTrain(lx, z0 - mlen / 2, mlen, style, vz);
-          } else this.addTrain(lx, z0 - len / 2, len, style, 0, style === 'br' && Math.random() < 0.5);
+          } else this.addTrain(lx, z0 - len / 2, len, style, 0, (style === 'br' || style === 'lhb') && Math.random() < 0.5);
         }
       }
       const freeLanes = [0, 1, 2].filter((l) => !blocked.includes(l));
@@ -726,6 +732,8 @@ export class Spawner {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
     if (style === 'br') return (moving ? pick([5, 8]) : pick([8, 11, 14])) * U; // whole cars, long roofs to run on
+    if (style === 'lhb' && this.a.worldPieces['train_lhb']) return moving ? LHB_LEN : pick([LHB_LEN, LHB_LEN, 2 * LHB_LEN]); // 1 or 2 coach pairs
+    if (style === 'lhb') return (moving ? pick([5, 8]) : pick([8, 11, 14])) * U; // model missing: a Kenney train of the same kind of length
     if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
     if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
     return moving ? pick([10, 12, 14]) : pick([12, 16, 20]);
@@ -783,6 +791,7 @@ export class Spawner {
       const d = this.dims(p.name);
       const c = src.clone(true);
       c.scale.z = (p.w * unit) / d.z;
+      c.scale.y = TRAIN_Y; // taller trains
       c.position.set(0, 0.3, z + (p.w * unit) / 2);
       g.add(c);
       z += p.w * unit;
@@ -790,16 +799,37 @@ export class Spawner {
       const sourceBounds = new THREE.Box3().setFromObject(src);
       // Child meshes are placed at y=0.3; use their actual model-space top,
       // not the bounding-box height (which assumes the source origin is at its feet).
-      roofH = Math.min(roofH, 0.3 + sourceBounds.max.y);
+      roofH = Math.min(roofH, 0.3 + sourceBounds.max.y * TRAIN_Y);
     }
-    if (style === 'br' && Number.isFinite(roofH)) g.userData.roof = roofH; // flat collision plane at the lowest carriage roof
+    if ((style === 'br' || style === 'lhb') && Number.isFinite(roofH)) g.userData.roof = roofH; // flat collision plane at the lowest carriage roof
     g.userData.hw = THREE.MathUtils.clamp(hw, 1.0, 1.5);
+    return g;
+  }
+
+  /** The supplied Indian Railway LHB coach (two coaches per model, 25.6 m): one to three of them end to end. */
+  private lhbTrain(len: number) {
+    const src = this.a.worldPieces['train_lhb'];
+    if (!src) return undefined;
+    const n = Math.max(1, Math.round(len / LHB_LEN));
+    const g = new THREE.Group();
+    for (let i = 0; i < n; i++) {
+      const c = src.clone(true);
+      c.scale.set(LHB_SCALE_X, TRAIN_Y, 1);
+      c.position.set(0, 0.3, -len / 2 + (i + 0.5) * LHB_LEN);
+      g.add(c);
+    }
+    g.userData.hw = 1.26; // 2.86 m x 0.88 / 2
+    g.userData.roof = 0.3 + LHB_TOP * TRAIN_Y * 0.95; // flat plane a hair under the highest point of the curved roof
     return g;
   }
 
   private makeTrainObj(len: number, style: TrainStyle) {
     const red = Math.random() < 0.5; // painted carriages: red or green
-    if (this.kit) return this.kitTrain(len, style); // the Kenney train models you sent
+    if (style === 'lhb') {
+      const l = this.lhbTrain(len);
+      if (l) return l;
+    }
+    if (this.kit) return this.kitTrain(len, style === 'lhb' ? 'br' : style); // the Kenney train models you sent
     const car = this.carOf(red);
     if (car) {
       const CAR_LEN = 13.96;
@@ -1046,7 +1076,7 @@ export class Spawner {
         this.ambient.splice(i, 1);
       }
     }
-    if (!C.OUTER_TRACKS) return;
+    if (!C.OUTER_TRACKS || this.ambientBlocked) return;
     for (let s = 0; s < 2; s++) {
       this.ambT[s] -= dt;
       if (this.ambT[s] > 0) continue;
@@ -1055,13 +1085,34 @@ export class Spawner {
       const oncoming = Math.random() < 0.45;
       const style = STYLES[Math.floor(Math.random() * STYLES.length)];
       const len =
-        style === 'br' ? [22, 44][Math.floor(Math.random() * 2)] : oncoming ? [12, 24][Math.floor(Math.random() * 2)] : [12, 24, 36][Math.floor(Math.random() * 3)];
+        style === 'lhb' ? this.lenFor('lhb', oncoming) : style === 'br' ? [22, 44][Math.floor(Math.random() * 2)] : oncoming ? [12, 24][Math.floor(Math.random() * 2)] : [12, 24, 36][Math.floor(Math.random() * 3)];
       const g = this.makeTrainObj(len, style);
       const z = -C.SPAWN_DIST - len / 2;
       this.place(g, side * C.OUTER_X, z);
       this.ambient.push({ obj: g, z, len, vz: oncoming ? 22 + Math.random() * 8 : 0, side });
       this.ambT[s] = 2 + Math.random() * 5;
     }
+  }
+
+  /** set pieces (a tunnel over the track) need the side tracks empty: no new side trains while true */
+  ambientBlocked = false;
+  /** side trains on screen */
+  ambientCount() {
+    return this.ambient.length;
+  }
+
+  /**
+   * One extra coin for a set piece (tunnel / station ...): only where nothing stands (train, container, ramp, bridge, barrier) in that lane at that z.
+   * Returns whether it was placed.
+   */
+  addBonusCoin(x: number, y: number, z: number): boolean {
+    for (const o of this.obstacles) {
+      if (Math.abs(o.x - x) > o.hw + 0.4) continue;
+      const half = o.len / 2 + 1.2;
+      if (z > Math.min(o.z, o.pz) - half && z < Math.max(o.z, o.pz) + half) return false;
+    }
+    this.addCoin(x, y, z);
+    return true;
   }
 
   private addContainer(x: number, z: number, len: number, ramp = false) {

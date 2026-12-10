@@ -102,6 +102,8 @@ export class Game {
     this.player = new Player(assets);
     this.player.addTo(this.scene);
     this.sets = new SetPieces(this.scene, assets, this.world);
+    this.sets.coin = (x, y, z) => this.spawner.addBonusCoin(x, y, z);
+    this.sets.ambient = { count: () => this.spawner.ambientCount(), block: (on) => { this.spawner.ambientBlocked = on; } };
     this.dog = new Dog(this.scene);
     void this.dog.load(); // optional: if the file is missing the game simply has no dog
 
@@ -1038,8 +1040,8 @@ export class Game {
     const look = this.tmpLook;
     if (this.state !== 'run') this.camHigh = false;
     if (this.state === 'menu') {
-      pos.set(1.1, 1.9, 6.2);
-      look.set(0, 1.5, 0); // farther back and higher: the runner sits lower on screen, clear of the logo
+      pos.set(1.0, 1.8, 4.4);
+      look.set(0, 1.7, 0); // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
       pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);

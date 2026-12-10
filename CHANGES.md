@@ -1,3 +1,21 @@
+# v25 (2026-12-11)
+
+Not run in a browser or built: see "Checks".
+
+## The scenery is part of the run
+- Tunnel / station / coach / bridge pieces now bring coins: the tunnel has two coin lanes all the way through, the others one line that snakes between the lanes
+  (put in at z -115 where the obstacles already exist; never inside a train: `Spawner.addBonusCoin`).
+- The tunnel waits until the side-track trains are gone and keeps new ones away while it is there (they would pass through its wall).
+- Real Indian Railway LHB coach as a train (`models/world/train_lhb.glb`, 16 k triangles per 25.6 m pair): one in three trains, 1 or 2 pairs long, roof can be run on
+  (flat plane at 3.96 m), ramps, coin lines on the roof, rushing and parked, exactly like the other trains. 2.5 m wide so neighbouring lanes do not touch.
+- All trains are drawn 20 % taller (`TRAIN_Y` in spawner.ts, roof planes follow): the runner is 2.3 m, the trains 3.4 - 3.9 m.
+- Side tracks are on (`OUTER_TRACKS`, x +-7.4): trains pass right beside the camera, on both sides, nothing to hit. The street props and palms that stood there are not drawn.
+- Menu: the runner is 4.4 m from the camera instead of 6.2 m (about half of the screen height instead of a third).
+
+## Checks
+80 logic checks pass (three mocked): see the earlier list plus set-piece coins, tunnel waiting, side-train blocking, bonus-coin placement, train sizes, menu camera.
+No rendering / device test.
+
 # v24 (2026-12-10)
 
 Not run in a browser or built (no three.js / network where it was made): see "Checks" below.

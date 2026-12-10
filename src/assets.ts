@@ -408,7 +408,7 @@ export async function loadRest(a: Assets): Promise<void> {
 }
 
 /** Scenery models shown now and then beside / over the track (public/models/world, already simplified, baked and oriented). */
-export const WORLD_PIECES = ['tunnel', 'station', 'coach', 'bridge', 'tile'];
+export const WORLD_PIECES = ['train_lhb', 'tunnel', 'station', 'coach', 'bridge', 'tile'];
 
 async function loadWorldPieces(gl: GLTFLoader, a: Assets) {
   for (const n of WORLD_PIECES) {

@@ -324,8 +324,8 @@ export class World {
       dyn.add(b);
     }
 
-    // street life on the pavement: parked cars, bus, bus stop, bench, hydrant, cones...
-    if (this.props.length) {
+    // street life on the pavement: parked cars, bus, bus stop, bench, hydrant, cones... (not with the side tracks: trains pass where they stand)
+    if (this.props.length && !C.OUTER_TRACKS) {
       for (const s of [-1, 1]) {
         if (Math.random() < 0.4) continue;
         const p = this.nextProp();
@@ -342,8 +342,8 @@ export class World {
       }
     }
 
-    // palms
-    for (const s of [-1, 1]) {
+    // palms (not with the side tracks: they stand where the trains pass)
+    for (const s of C.OUTER_TRACKS ? [] : [-1, 1]) {
       for (const z of [-6, 6]) {
         if (Math.random() < 0.25) continue;
         // some slots get a real tree model instead of a palm
