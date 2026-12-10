@@ -1,3 +1,7 @@
+# v29
+- Police officer added (menu + chase). Dog now sits in the menu (Idle clip). 3D glass menu buttons, ring under the hero, finger parallax. Debug labels hidden.
+- Built and checked in headless Chromium, not on a phone.
+
 # v28
 - BLUR: the game drew the screen at 1.5x on a 2.6x phone (default 'Medium'). Menu / game over now render at the full screen resolution (max 2.5x); the run at up to 2.25x (High) / 1.75x (Medium) and steps down by itself if the phone is slower than ~38 fps (Game.updateRatio).
 - Speed: BASE 20 -> MAX 50 (was 42), +0.26 m/s per second (was 0.2).

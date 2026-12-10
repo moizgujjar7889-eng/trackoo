@@ -6,6 +6,7 @@ import { Spawner, SKY_COUNT, SKY_GAP } from './spawner';
 import type { Obstacle, PowerType } from './spawner';
 import { Player, CHARACTERS } from './player';
 import { Dog } from './dog';
+import { Police } from './police';
 import { SetPieces } from './setpieces';
 import { audio } from './audio';
 import { BOARDS, boardDef } from './boards';
@@ -26,6 +27,8 @@ export class Game {
   private spawner: Spawner;
   private player: Player;
   private dog: Dog;
+  private police: Police;
+  private tilt = new THREE.Vector2();
   private sets: SetPieces;
   private clock = new THREE.Clock();
   private loopStarted = false;
@@ -107,6 +110,8 @@ export class Game {
     this.sets.coin = (x, y, z) => this.spawner.addBonusCoin(x, y, z);
     this.sets.ambient = { count: () => this.spawner.ambientCount(), block: (on) => { this.spawner.ambientBlocked = on; } };
     this.dog = new Dog(this.scene);
+    this.police = new Police(this.scene);
+    window.addEventListener('pointermove', (e) => this.tilt.set(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5));
     void this.dog.load(); // optional: if the file is missing the game simply has no dog
 
     window.addEventListener('resize', () => this.resize());
@@ -809,6 +814,7 @@ export class Game {
     if (this.state !== 'run') {
       this.player.setBlink(false, 0);
       this.dog.reset();
+      this.police.hide();
       this.sets.reset();
     }
     if (this.state === 'run' && !this.paused) {
@@ -834,6 +840,7 @@ export class Game {
       this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, this.player.previousSupport());
       this.player.update(dt, this.speed);
       this.dog.update(dt, this.speed, this.player, this.stumbleT > 0); // chases for the 5 s after a stumble
+      this.police.chase(dt, this.player.x, this.player.floorY < 0.05 && this.player.hover <= 0, this.stumbleT > 0);
       this.updatePower(dt);
       // footsteps: one per stride while running on the ground (not while sliding, flying or riding)
       this.stepT -= dt;
@@ -910,6 +917,8 @@ export class Game {
     } else if (this.state === 'menu') {
       this.spawner.update(0, dt, 0, 0); // side trains keep passing behind the menu
       this.player.update(dt, 0);
+      this.police.menu(dt);
+      this.dog.menu(dt);
     }
     this.updateCamera(dt);
   }
@@ -1094,7 +1103,11 @@ export class Game {
         // a panel covers the lower half: step back so the whole runner is in the top left
         pos.set(0.9, 1.9, 7.4);
         look.set(0.9, -0.1, 0);
-      } // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
+      }
+      // 3D parallax: the view follows the finger, with a slow breathing sway
+      pos.x += this.tilt.x * 0.7 + Math.sin(performance.now() / 2600) * 0.08;
+      pos.y -= this.tilt.y * 0.35;
+      // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
       pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);
