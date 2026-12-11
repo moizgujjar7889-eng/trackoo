@@ -1,4 +1,14 @@
 import * as THREE from 'three';
+import { TRACK_GEO, type TrackPart } from './trackGeo';
+
+function partGeo(p: TrackPart): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p.p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(p.n, 3));
+  g.setIndex(p.i);
+  return g;
+}
+
 import { C } from './config';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets, BuildingTpl, Prepped, PropTpl } from './assets';
@@ -14,10 +24,11 @@ export class World {
   private sandGeo = new THREE.PlaneGeometry(200, C.SEG_LEN); // wide ground: no sky can show below / between the buildings
   private sandMat = new THREE.MeshLambertMaterial({ color: 0xd8c39a });
   private paveMat = new THREE.MeshLambertMaterial({ color: 0x9a8f80 });
-  private sleeperGeo = new THREE.BoxGeometry(2.3, 0.18, 0.5);
+  // v29: wooden sleepers + rail profile of the player's railway_track.glb (baked in trackGeo.ts), scaled to the game's gauge: rail head top 0.40, sleeper top 0.18, as before
+  private sleeperGeo = partGeo(TRACK_GEO.sleeper).scale(2.45, 6.5, 2.9);
   private sleeperMat: THREE.MeshStandardMaterial;
-  private railGeo = new THREE.BoxGeometry(0.14, 0.22, C.SEG_LEN);
-  private railMat = new THREE.MeshStandardMaterial({ color: 0x9da6af, metalness: 0.78, roughness: 0.28 });
+  private railGeo = partGeo(TRACK_GEO.rail).scale(1.4, 2.2, 4 / 4.604).translate(0, 0.169, 0); // 4 m long pieces, 6 per segment
+  private railMat = new THREE.MeshStandardMaterial({ color: 0xaab2ba, metalness: 0.35, roughness: 0.42 });
   private plainWall = new THREE.MeshBasicMaterial({ color: 0xd4c19a });
   private facadeMat: THREE.MeshBasicMaterial;
   private darkMat = new THREE.MeshLambertMaterial({ color: 0x3b3f45 });
@@ -78,7 +89,7 @@ export class World {
     this.groundGeo = new THREE.PlaneGeometry(9.6, C.SEG_LEN);
     this.groundMat = new THREE.MeshLambertMaterial({ map: a.gravel, color: 0xb3b6ba }); // greyer stones
     this.paveGeo = new THREE.PlaneGeometry(6, C.SEG_LEN);
-    this.sleeperMat = new THREE.MeshStandardMaterial({ color: 0x42484d, roughness: 0.94, metalness: 0.02 }); // charcoal-grey concrete sleepers
+    this.sleeperMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.42, 0.17, 0.04), roughness: 0.9, metalness: 0.02 }); // wood, the colour of the supplied model
     this.facadeMat = new THREE.MeshBasicMaterial({ map: a.building });
     this.signMat = new THREE.MeshBasicMaterial({
       map: a.sign,
@@ -184,27 +195,34 @@ export class World {
 
     // sleepers (instanced) + rails
     const tracks: number[] = C.OUTER_TRACKS ? [...C.LANES, -C.OUTER_X, C.OUTER_X] : [...C.LANES];
-    const count = tracks.length * L;
-    const inst = new THREE.InstancedMesh(this.sleeperGeo, this.sleeperMat, count);
+    const SLEEPERS = 32; // one every 0.75 m
+    const inst = new THREE.InstancedMesh(this.sleeperGeo, this.sleeperMat, tracks.length * SLEEPERS);
     inst.receiveShadow = true;
     inst.castShadow = true;
+    inst.frustumCulled = false;
     const m = new THREE.Matrix4();
     let n = 0;
     for (const x of tracks) {
-      for (let k = 0; k < L; k++) {
-        m.makeTranslation(x, 0.09, -L / 2 + k + 0.5);
+      for (let k = 0; k < SLEEPERS; k++) {
+        m.makeTranslation(x, 0.043, -L / 2 + (k + 0.5) * (L / SLEEPERS));
         inst.setMatrixAt(n++, m);
       }
     }
     inst.instanceMatrix.needsUpdate = true;
     g.add(inst);
+    const rails = new THREE.InstancedMesh(this.railGeo, this.railMat, tracks.length * 2 * 6);
+    let rn = 0;
     for (const x of tracks) {
       for (const s of [-1, 1]) {
-        const r = new THREE.Mesh(this.railGeo, this.railMat);
-        r.position.set(x + s * 0.72, 0.29, 0);
-        g.add(r);
+        for (let k = 0; k < 6; k++) {
+          m.makeTranslation(x + s * 0.72, 0, -L / 2 + 2 + k * 4);
+          rails.setMatrixAt(rn++, m);
+        }
       }
     }
+    rails.instanceMatrix.needsUpdate = true;
+    rails.frustumCulled = false;
+    g.add(rails);
 
     // buildings + palms: refilled with new random picks every time the segment wraps around
     const dyn = new THREE.Group();

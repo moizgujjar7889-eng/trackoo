@@ -1,6 +1,24 @@
+# v31
+- BUG FIX (v30): the coin / check / lock / heart / star / bolt icons drawn as CSS pictures had their colours double-encoded (%2523), so they would have shown black. Fixed.
+- Game font: Poppins Bold (OFL), subset to 7 KB (public/fonts/ui.woff), used for every text, button and input.
+- Loading screen (3D bar + tip chip), tutorial (icon rows instead of emoji text, mentions double tap), daily reward (coin / gold pictures, glowing today tile, check on collected days), score / pills / pause button, countdown (extruded 3D number that pops for each count).
+- Player shadow: soft radial gradient instead of a hard grey disc (no real-time shadows, no fps cost).
+- Anisotropic filtering (up to 8x) for every texture: ground, rails, walls stay sharp at a slant.
+- NOT run on a device.
+
+# v30
+- Shop: no more names. Each hoverboard / the bike shows its real skin (rendered once from the game's own model into a picture; SVG fallback if that fails), price with the gold-bar picture, 3D buttons. All cards (6 boards, bike, mystery box) are ONE row you swipe sideways.
+- Wallet, character name plaque (lock + gold bar picture instead of emoji), arrows, missions (check badge instead of emoji), settings (3D switches, icons) restyled as 3D graphics. Helper texts removed.
+- An open panel shows a red x on its button; tap the button again to close it.
+- Game over / pause buttons got 3D icons (retry, home, heart, play); stats got icons.
+- Notifications: one small single line with a round 3D badge (star / check / coin / bolt), shown lower so it does not cover the score. Texts shortened: COIN METER +1000, MISSION DONE, SET COMPLETE . x4 . +436.
+- Coins (star + dollar) 30 % smaller (CoinPool.size = 0.7), gold bar 0.8 -> 0.58.
+- NOT run on a device.
+
 # v29
-- Police officer added (menu + chase). Dog now sits in the menu (Idle clip). 3D glass menu buttons, ring under the hero, finger parallax. Debug labels hidden.
-- Built and checked in headless Chromium, not on a phone.
+- Track: the supplied railway_track.glb is used for every track (3 lanes + 2 side tracks): wooden sleepers (32 per 24 m) and its rail profile (6 x 4 m per rail), same gauge and heights as before (rail top 0.40 m, sleeper top 0.18 m) so the runner, trains and bike sit exactly as they did. Geometry is baked into src/trackGeo.ts (no extra file to download).
+- Rails are now 1 instanced draw call instead of 10 meshes per segment.
+- NOT run on a device.
 
 # v28
 - BLUR: the game drew the screen at 1.5x on a 2.6x phone (default 'Medium'). Menu / game over now render at the full screen resolution (max 2.5x); the run at up to 2.25x (High) / 1.75x (Medium) and steps down by itself if the phone is slower than ~38 fps (Game.updateRatio).

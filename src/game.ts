@@ -6,7 +6,6 @@ import { Spawner, SKY_COUNT, SKY_GAP } from './spawner';
 import type { Obstacle, PowerType } from './spawner';
 import { Player, CHARACTERS } from './player';
 import { Dog } from './dog';
-import { Police } from './police';
 import { SetPieces } from './setpieces';
 import { audio } from './audio';
 import { BOARDS, boardDef } from './boards';
@@ -19,6 +18,8 @@ const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 const JET_HEIGHT = 15.5; // jetpack flight height: above the footbridges (deck 12.8 m, railings up to 13.9 m) and their pillars
 
+const BOARD_FALLBACK_SVG = '<svg viewBox="0 0 64 40"><ellipse cx="32" cy="34" rx="22" ry="3" fill="#0006"/><path d="M6 22c6-8 46-8 52 0-6 8-46 8-52 0z" fill="#3b6fe0" stroke="#cfe6ff" stroke-width="2"/><ellipse cx="32" cy="20" rx="20" ry="4" fill="#7fe3ff"/></svg>';
+
 export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -27,8 +28,6 @@ export class Game {
   private spawner: Spawner;
   private player: Player;
   private dog: Dog;
-  private police: Police;
-  private tilt = new THREE.Vector2();
   private sets: SetPieces;
   private clock = new THREE.Clock();
   private loopStarted = false;
@@ -110,8 +109,6 @@ export class Game {
     this.sets.coin = (x, y, z) => this.spawner.addBonusCoin(x, y, z);
     this.sets.ambient = { count: () => this.spawner.ambientCount(), block: (on) => { this.spawner.ambientBlocked = on; } };
     this.dog = new Dog(this.scene);
-    this.police = new Police(this.scene);
-    window.addEventListener('pointermove', (e) => this.tilt.set(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5));
     void this.dog.load(); // optional: if the file is missing the game simply has no dog
 
     window.addEventListener('resize', () => this.resize());
@@ -395,8 +392,9 @@ export class Game {
     try { navigator.vibrate?.(p); } catch { /* vibrate support nahi */ }
   }
 
-  private toast(msg: string, ms = 1900) {
+  private toast(msg: string, ms = 2200, kind: 'star' | 'mission' | 'set' | 'info' = 'star') {
     const el = $('toast');
+    el.dataset.kind = kind;
     el.textContent = msg;
     el.classList.remove('hidden');
     window.clearTimeout(this.toastTimer);
@@ -419,6 +417,7 @@ export class Game {
         return;
       }
       el.textContent = String(n);
+      el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; // each number pops in again
       this.vibrate(25);
       n--;
       window.setTimeout(tick, 800);
@@ -437,7 +436,7 @@ export class Game {
   private showCharName() {
     const id = this.player.charId;
     const name = CHARACTERS.find((c) => c.id === id)?.name ?? '';
-    $('charName').textContent = this.isOwned(id) ? name : `${name} \u{1F512} ${this.charPrice(id)} GOLD`;
+    $('charName').innerHTML = this.isOwned(id) ? name : `${name}<span class="lockrow"><i class="lockicon"></i><img class="gi" src="tex/goldbar.webp" alt="gold">${this.charPrice(id)}</span>`; // v30: lock + gold bar picture instead of emoji / text
     this.refreshPlayBtn();
   }
   private refreshPlayBtn() {
@@ -480,6 +479,7 @@ export class Game {
 
   private setMenuTab(tab: string) {
     this.menuTab = tab;
+    if (tab === 'shop') this.refreshPreviews();
     document.getElementById('menu')?.classList.toggle('panel-open', tab !== 'play');
     document.querySelectorAll<HTMLElement>('[data-menu-panel]').forEach((panel) => panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab));
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => button.classList.toggle('active', button.dataset.menuTab === tab));
@@ -503,15 +503,82 @@ export class Game {
     host.textContent = '';
     for (const b of BOARDS) {
       const card = document.createElement('div');
-      card.className = 'shop-item';
-      const name = document.createElement('strong');
-      name.textContent = b.name.toUpperCase();
+      card.className = 'shop-item gem';
+      card.setAttribute('aria-label', b.name);
+      const prev = document.createElement('div');
+      prev.className = 'preview';
+      prev.dataset.board = b.id;
+      prev.innerHTML = BOARD_FALLBACK_SVG;
       const status = document.createElement('small');
       const btn = document.createElement('button');
       btn.addEventListener('click', () => this.boardAction(b.id));
-      card.append(name, status, btn);
+      card.append(prev, status, btn);
       host.appendChild(card);
       this.boardEls.set(b.id, { status, btn });
+    }
+  }
+
+  /** v30: the shop shows the real skin of each hoverboard / the bike (rendered once from the game's own model), not a name. */
+  private previews = new Set<string>();
+  private refreshPreviews() {
+    const jobs: Array<[string, THREE.Object3D | undefined, string]> = BOARDS.map((b) => [b.id, this.assets.boards[b.id], `.preview[data-board="${b.id}"]`]);
+    jobs.push(['bike', this.assets.powerups?.bike, '#bikePreview']);
+    for (const [id, model, sel] of jobs) {
+      if (!model || this.previews.has(id)) continue;
+      const url = this.previewOf(model);
+      const el = document.querySelector(sel);
+      if (!url || !el) continue;
+      el.innerHTML = `<img alt="" src="${url}">`;
+      this.previews.add(id);
+    }
+  }
+  private previewOf(obj: THREE.Object3D): string | null {
+    const size = 192;
+    const r = this.renderer;
+    const prevRT = r.getRenderTarget();
+    const prevColor = new THREE.Color();
+    r.getClearColor(prevColor);
+    const prevAlpha = r.getClearAlpha();
+    const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    try {
+      const sc = new THREE.Scene();
+      sc.add(new THREE.AmbientLight(0xffffff, 1.7));
+      const dl = new THREE.DirectionalLight(0xffffff, 2.4);
+      dl.position.set(2, 4, 3);
+      sc.add(dl);
+      const clone = obj.clone(true);
+      clone.visible = true;
+      sc.add(clone);
+      const box = new THREE.Box3().setFromObject(clone);
+      const c = box.getCenter(new THREE.Vector3());
+      const sz = box.getSize(new THREE.Vector3());
+      clone.position.sub(c);
+      const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 60);
+      const d = Math.max(sz.x, sz.y, sz.z) * 2.5;
+      cam.position.set(d * 0.62, d * 0.5, d * 0.78);
+      cam.lookAt(0, 0, 0);
+      r.setRenderTarget(rt);
+      r.setClearColor(0x000000, 0);
+      r.clear();
+      r.render(sc, cam);
+      const buf = new Uint8Array(size * size * 4);
+      r.readRenderTargetPixels(rt, 0, 0, size, size, buf);
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = size;
+      const ctx = cv.getContext('2d');
+      if (!ctx) return null;
+      const img = ctx.createImageData(size, size);
+      for (let y = 0; y < size; y++) img.data.set(buf.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+      ctx.putImageData(img, 0, 0);
+      return cv.toDataURL('image/png');
+    } catch (e) {
+      console.warn('[shop] preview failed', e);
+      return null;
+    } finally {
+      r.setRenderTarget(prevRT);
+      r.setClearColor(prevColor, prevAlpha);
+      rt.dispose();
     }
   }
   private boardAction(id: string) {
@@ -561,7 +628,7 @@ export class Game {
         const row = document.createElement('div');
         row.className = 'mrow' + (m.progress >= m.target ? ' done' : '');
         const t = document.createElement('span');
-        t.textContent = (m.progress >= m.target ? '\u2705 ' : '') + missionText(m);
+        t.textContent = missionText(m);
         const n = document.createElement('b');
         n.textContent = `${Math.min(m.progress, m.target)}/${m.target}`;
         row.append(t, n);
@@ -584,7 +651,7 @@ export class Game {
       m.progress = Math.min(m.target, m.progress + amount);
       changed = true;
       if (m.progress >= m.target) {
-        this.toast(`MISSION DONE: ${missionText(m)}`);
+        this.toast('MISSION DONE', 2200, 'mission');
         audio.milestone();
         this.vibrate([40, 40, 40]);
       }
@@ -602,7 +669,7 @@ export class Game {
     writeSave(this.save);
     const mult = multiplierFor(this.save.missionSet);
     const extra = reward.tokens ? ` +${reward.tokens} GOLD` : '';
-    this.toast(`SET COMPLETE! SCORE x${mult} \u00B7 SUPER BOX +${reward.coins} COINS${extra}`, 3200);
+    this.toast(`SET COMPLETE \u00B7 x${mult} \u00B7 +${reward.coins}${extra}`, 3000, 'set');
     this.refreshMenu();
   }
 
@@ -625,7 +692,7 @@ export class Game {
       const label = document.createElement('small');
       label.textContent = `DAY ${i + 1}`;
       const val = document.createElement('b');
-      val.textContent = `${r.coins}$` + (r.tokens ? ` +${r.tokens} GOLD` : '');
+      val.innerHTML = `<span><i class="cn"></i>${r.coins}</span>` + (r.tokens ? `<span><img class="gi" src="tex/goldbar.webp" alt="gold">${r.tokens}</span>` : '');
       cell.append(label, val);
       grid.appendChild(cell);
     });
@@ -671,8 +738,8 @@ export class Game {
       if (!el) continue;
       const owned = this.save.ownedBoards.includes(b.id);
       const on = owned && this.save.board === b.id && this.save.equippedRide === 'hoverboard';
-      el.status.textContent = on ? 'EQUIPPED' : owned ? 'OWNED' : `${b.price} GOLD`;
-      el.btn.textContent = on ? 'TAKE OFF' : owned ? 'USE' : `BUY \u00B7 ${b.price} GOLD`;
+      el.status.textContent = on ? 'IN USE' : owned ? 'OWNED' : '';
+      el.btn.innerHTML = on ? 'TAKE OFF' : owned ? 'USE' : `<img class="gi" src="tex/goldbar.webp" alt="gold">${b.price}`;
       el.btn.disabled = !owned && this.save.tokens < b.price;
     }
     for (const ride of ['bike'] as const) {
@@ -814,7 +881,6 @@ export class Game {
     if (this.state !== 'run') {
       this.player.setBlink(false, 0);
       this.dog.reset();
-      this.police.hide();
       this.sets.reset();
     }
     if (this.state === 'run' && !this.paused) {
@@ -840,7 +906,6 @@ export class Game {
       this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, this.player.previousSupport());
       this.player.update(dt, this.speed);
       this.dog.update(dt, this.speed, this.player, this.stumbleT > 0); // chases for the 5 s after a stumble
-      this.police.chase(dt, this.player.x, this.player.floorY < 0.05 && this.player.hover <= 0, this.stumbleT > 0);
       this.updatePower(dt);
       // footsteps: one per stride while running on the ground (not while sliding, flying or riding)
       this.stepT -= dt;
@@ -870,7 +935,7 @@ export class Game {
         if (ms > this.coinMilestone) {
           this.coinMilestone = ms;
           this.bonusScore += 1000;
-          this.toast('COIN METER! +1000');
+          this.toast('COIN METER +1000');
           audio.milestone();
           this.vibrate([40, 40, 40]);
         }
@@ -917,8 +982,6 @@ export class Game {
     } else if (this.state === 'menu') {
       this.spawner.update(0, dt, 0, 0); // side trains keep passing behind the menu
       this.player.update(dt, 0);
-      this.police.menu(dt);
-      this.dog.menu(dt);
     }
     this.updateCamera(dt);
   }
@@ -934,7 +997,7 @@ export class Game {
   private useRide() {
     if (this.state !== 'run' || this.paused || this.power || this.resuming) return;
     const ride = this.save.equippedRide;
-    if (!ride || !this.save.ownedRides.includes(ride)) { if (this.elapsed - this.rideCoolT > 0) this.toast('BUY & EQUIP A HOVERBOARD OR BIKE IN THE SHOP', 1600); this.rideCoolT = this.elapsed + 3; return; }
+    if (!ride || !this.save.ownedRides.includes(ride)) { if (this.elapsed - this.rideCoolT > 0) this.toast('EQUIP A RIDE IN THE SHOP', 1600, 'info'); this.rideCoolT = this.elapsed + 3; return; }
     if (this.elapsed < this.rideCoolT) return;
     this.rideCoolT = this.elapsed + 30;
     this.takePower(ride);
@@ -1103,11 +1166,7 @@ export class Game {
         // a panel covers the lower half: step back so the whole runner is in the top left
         pos.set(0.9, 1.9, 7.4);
         look.set(0.9, -0.1, 0);
-      }
-      // 3D parallax: the view follows the finger, with a slow breathing sway
-      pos.x += this.tilt.x * 0.7 + Math.sin(performance.now() / 2600) * 0.08;
-      pos.y -= this.tilt.y * 0.35;
-      // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
+      } // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
     } else if (this.state === 'dead') {
       // come close so the fallen runner does not look tiny
       pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);

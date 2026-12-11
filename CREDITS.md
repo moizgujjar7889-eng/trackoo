@@ -23,3 +23,5 @@ Pictures
 - Gold coin (star) and gold bar: Vecteezy (the free Vecteezy licence asks for attribution: "Vecteezy.com")
 
 Sounds: the files in public/audio/ were supplied by the project owner (original file names: Pixabay / freesound community / dragon-studio / lumora_studios / slimeyfox / chieuk / wolfy_sanic / asproductionmusic); check the licence of each before publishing.
+
+- railway_track.glb (sleeper + rail shapes, used in src/trackGeo.ts): supplied by the game's owner; the file names the model's origin as a Sketchfab export, author not stated in the file.

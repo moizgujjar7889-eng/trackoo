@@ -165,9 +165,23 @@ export class Player {
 
   constructor(private assets: Assets) {
     this.root.add(this.visual);
+    // v31: soft-edged shadow (radial gradient texture) instead of a hard-edged grey disc; costs nothing (no real-time shadows)
+    const sc = document.createElement('canvas');
+    sc.width = sc.height = 64;
+    const sx = sc.getContext('2d');
+    if (sx) {
+      const gr = sx.createRadialGradient(32, 32, 2, 32, 32, 31);
+      gr.addColorStop(0, 'rgba(0,0,0,0.75)');
+      gr.addColorStop(0.55, 'rgba(0,0,0,0.38)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      sx.fillStyle = gr;
+      sx.fillRect(0, 0, 64, 64);
+    }
+    const shTex = new THREE.CanvasTexture(sc);
+    shTex.colorSpace = THREE.SRGBColorSpace;
     this.shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 20),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false }),
+      new THREE.PlaneGeometry(1.5, 1.5),
+      new THREE.MeshBasicMaterial({ map: shTex, transparent: true, opacity: 0.8, depthWrite: false }),
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = C.FLOOR_Y + 0.02; // sits on the sleepers

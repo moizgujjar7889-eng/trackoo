@@ -393,14 +393,123 @@
       #power { border:2px solid #9fd8ff; box-shadow:0 4px 0 #061532, 0 8px 14px #0008, inset 0 2px 0 #ffffff33; }
       #power .pbar { height:12px; border:2px solid #9fd8ff55; box-shadow:inset 0 2px 3px #0008; }
     </style>
-  <style>/* v29 menu: 3D glass */
-#menu .btn:not(.play){transform:perspective(500px) rotateY(-16deg);background:linear-gradient(160deg,#3f8dffee,#14296fee);border:1px solid #9fe6ff;box-shadow:inset 0 2px 0 #fff6,0 6px 0 #081440,0 12px 22px #0008,0 0 16px #36c8ff55}
-#menu .btn:not(.play):active{transform:perspective(500px) rotateY(0) translateY(4px)}
-#menu .play{animation:pulse29 1.8s ease-in-out infinite}
-@keyframes pulse29{50%{scale:1.06;filter:brightness(1.15) drop-shadow(0 0 14px #6f8)}}
-#build-ver,#overWhy{display:none}
-@media (prefers-reduced-motion:reduce){#menu .play{animation:none}}</style>
-</head>
+    <style>
+      /* ===== v30: every icon / label as a 3D graphic, compact shop carousel, one-line notifications ===== */
+      .gi { width:22px; height:20px; object-fit:contain; vertical-align:middle; margin-right:5px; filter:drop-shadow(0 2px 1px #0007); }
+      .cn { display:inline-block; width:20px; height:20px; vertical-align:middle; margin-right:5px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff3a0' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial' font-size='16' font-weight='900' fill='%23a86400'%3E%24%3C/text%3E%3C/svg%3E") center/contain no-repeat; filter:drop-shadow(0 2px 1px #0007); }
+      .coinicon { background:radial-gradient(circle at 34% 28%,#fff6b0 0%,#ffd23a 38%,#e39a00 78%,#a86400 100%); border:2px solid #fff0a8; color:#8a4a00; font-weight:900;
+        box-shadow:0 3px 0 #8a4a00, inset 0 -3px 5px #b8680099, inset 0 2px 3px #fffc; text-shadow:0 1px 0 #fff9; }
+      .lockrow { display:inline-flex; align-items:center; gap:3px; margin-left:12px; padding:2px 10px 2px 6px; border-radius:12px; background:#0a1c44; border:2px solid #ffd24a; font-size:17px; color:#ffe27a; vertical-align:middle; }
+      .lockicon { width:20px; height:20px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 14v-4a7 7 0 0 1 14 0v4' fill='none' stroke='%23d9e4f5' stroke-width='3.5'/%3E%3Crect x='5' y='14' width='22' height='15' rx='3.5' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='21' r='2.5' fill='%237a4300'/%3E%3C/svg%3E") center/contain no-repeat; }
+      /* 3D lettering */
+      #charName, .shop-wallet b, .mission-card strong, .slab, #mysteryResult, .mrow b { text-shadow:0 2px 0 #0a2a6a, 0 4px 0 #061a44, 0 7px 8px #0009; }
+      #charName { color:#fff; letter-spacing:3px; font-weight:900; background:linear-gradient(180deg,#27478a,#13285a); border:3px solid #8fd6ff; border-radius:18px;
+        box-shadow:0 5px 0 #050f26, inset 0 2px 0 #ffffff55; }
+      .ribbon .arrow { width:56px; height:56px; padding:10px; border-radius:50%; border:3px solid #cfeaff; background:linear-gradient(180deg,#5fe0ff,#2a8dff 55%,#1b4fd0);
+        box-shadow:0 5px 0 #0a3aa0, 0 9px 12px #0008, inset 0 2px 0 #fffb; }
+      .ribbon .arrow svg { width:100%; height:100%; display:block; filter:drop-shadow(0 2px 0 #0a3aa0); }
+      .ribbon .arrow:active { transform:translateY(4px); box-shadow:0 1px 0 #0a3aa0; }
+      .menu-panel .sub:not(#mysteryResult) { display:none; }
+      #mysteryResult { min-height:0; font-size:13px; color:#ffe27a; }
+      /* shop: one row of cards you swipe sideways */
+      .shop-wallet { gap:12px; background:none; border:0; padding:0; }
+      .shop-wallet span { display:flex; align-items:center; gap:2px; padding:5px 16px 5px 10px; border-radius:16px; font-size:20px; color:#fff;
+        background:linear-gradient(180deg,#27478a,#13285a); border:2px solid #8fd6ff; box-shadow:0 4px 0 #050f26, inset 0 2px 0 #ffffff44; }
+      .shop-wallet .cn { width:26px; height:26px; } .shop-wallet .gi { width:30px; height:28px; }
+      .shop-grid { display:flex; flex-direction:row; flex-wrap:nowrap; overflow-x:auto; gap:12px; max-width:100%; width:100%; padding:8px 16px 14px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+      .shop-grid::-webkit-scrollbar { display:none; }
+      .shop-item.gem { flex:0 0 138px; scroll-snap-align:center; padding:10px 8px 10px; gap:6px; border:3px solid #8fd6ff; border-radius:22px;
+        background:linear-gradient(180deg,#2b4f9a 0%,#16306a 55%,#0d1f48 100%); box-shadow:0 6px 0 #050f26, 0 12px 16px #0007, inset 0 2px 0 #ffffff55; }
+      .shop-item .preview { width:100%; height:78px; display:flex; align-items:center; justify-content:center; border-radius:14px;
+        background:radial-gradient(circle at 50% 35%,#4f86e0 0%,#1c3a7c 70%); box-shadow:inset 0 3px 8px #0009, inset 0 -2px 0 #ffffff22; overflow:hidden; }
+      .shop-item .preview img, .shop-item .preview svg { max-width:92%; max-height:92%; object-fit:contain; filter:drop-shadow(0 4px 3px #0008); }
+      .shop-item small { min-height:18px; padding:1px 10px; border-radius:10px; font-size:11px; font-weight:900; letter-spacing:1.5px; color:#fff; background:#27c24a; box-shadow:0 2px 0 #0d6a22; text-shadow:0 1px 0 #0a4a18; }
+      .shop-item small:empty { display:none; }
+      .shop-item button { min-height:40px; border:2px solid #d7f4ff; border-radius:14px; font-size:14px; font-weight:900; letter-spacing:1.2px; color:#fff; text-shadow:0 2px 0 #0a3aa0;
+        background:linear-gradient(180deg,#5fe0ff 0%,#2a8dff 55%,#1b4fd0 100%); box-shadow:0 4px 0 #0a3aa0, inset 0 2px 0 #fffb; display:flex; align-items:center; justify-content:center; }
+      .shop-item button:active:not(:disabled) { transform:translateY(3px); box-shadow:0 1px 0 #0a3aa0; }
+      .shop-item button:disabled { opacity:1; filter:grayscale(.85) brightness(.75); }
+      #mysteryBtn { background:linear-gradient(180deg,#ffe98a 0%,#ffbf2a 55%,#e08a00 100%); border-color:#fff3c4; color:#5a3000; text-shadow:0 1px 0 #fff9; box-shadow:0 4px 0 #9a5a00, inset 0 2px 0 #fffc; }
+      #buy-bike-tokens, #equip-bike { }
+      /* missions + settings */
+      .mission-card, .settings-card { border:3px solid #8fd6ff; border-radius:22px; background:linear-gradient(180deg,#2b4f9a 0%,#16306a 55%,#0d1f48 100%); box-shadow:0 6px 0 #050f26, 0 12px 16px #0007, inset 0 2px 0 #ffffff55; }
+      .mission-card strong { color:#ffd24a; font-size:18px; letter-spacing:3px; }
+      .mrow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; margin-top:6px; border-radius:14px; background:#0a1c44; border:2px solid #4e86d8; box-shadow:inset 0 2px 4px #0008; font-weight:800; }
+      .mrow b { color:#8ff0ff; }
+      .mrow.done { border-color:#27c24a; }
+      .mrow.done span::before { content:""; display:inline-block; width:20px; height:20px; margin-right:6px; vertical-align:middle; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2327c24a' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      .slab { display:flex; align-items:center; gap:10px; font-size:17px; letter-spacing:2px; font-weight:900; color:#fff; }
+      .sico { width:34px; height:34px; filter:drop-shadow(0 3px 2px #0008); }
+      .setting-row { min-height:56px; }
+      .setting-row input[type=checkbox] { appearance:none; -webkit-appearance:none; width:62px; height:34px; border-radius:20px; position:relative; flex:none; cursor:pointer;
+        background:linear-gradient(180deg,#52607e,#2b3550); border:3px solid #cfdcf5; box-shadow:inset 0 3px 6px #0009, 0 3px 0 #0a1226; transition:background .2s; }
+      .setting-row input[type=checkbox]::after { content:""; position:absolute; top:2px; left:3px; width:24px; height:24px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#fff,#b9c7e0); box-shadow:0 3px 0 #5a6a8c, 0 4px 6px #0008; transition:left .2s; }
+      .setting-row input[type=checkbox]:checked { background:linear-gradient(180deg,#53d6ff,#1b7dff); }
+      .setting-row input[type=checkbox]:checked::after { left:30px; }
+      .setting-row select { font-weight:900; letter-spacing:1px; color:#fff; border:3px solid #cfdcf5; border-radius:14px; padding:8px 10px; background:linear-gradient(180deg,#3e6fc4,#1f3f86); box-shadow:0 3px 0 #091a40, inset 0 2px 0 #fff5; }
+      /* open panel: the active button gets a red x to close it */
+      #menu > .menu-tabs button { position:relative; }
+      #menu.panel-open > .menu-tabs button.active::after { content:"\2715"; position:absolute; top:-8px; right:-8px; width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+        font-size:13px; font-weight:900; color:#fff; background:radial-gradient(circle at 35% 30%,#ff8a8a,#e0243a 70%); border:2px solid #fff; box-shadow:0 3px 0 #7a0a18; }
+      /* buttons with icons (game over, pause) */
+      #over .btn, #pause .btn, #daily .btn { display:flex; align-items:center; justify-content:center; gap:10px; }
+      #over #retryBtn::after, #pause #resumeBtn::after, #over #homeBtn::after, #pause #quitBtn::after, #over #reviveBtn::after { content:""; order:-1; width:26px; height:26px; filter:drop-shadow(0 2px 0 #0007); }
+      #over #retryBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 6a10 10 0 1 0 9.5 7' fill='none' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Cpath d='M27 2v10h-10z' fill='white'/%3E%3C/svg%3E") center/contain no-repeat; }
+      #pause #resumeBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 4l19 12L9 28z' fill='white' stroke='%23000' stroke-opacity='.25' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      #over #homeBtn::after, #pause #quitBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4 3 16h4v11h7v-7h4v7h7V16h4z' fill='white' stroke='%23000' stroke-opacity='.25' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      #over #reviveBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 29C3 20 2 10 9 7c3-1.5 6 0 7 3 1-3 4-4.5 7-3 7 3 6 13-7 22z' fill='%23e0243a' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 11c1-2 3-2 4-1' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      #over .stat small::before { content:""; display:inline-block; width:16px; height:16px; margin-right:5px; vertical-align:-2px; }
+      #over .stat:nth-child(1) small::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l4.2 9 9.8 1.1-7.3 6.7 2 9.7-8.7-5-8.7 5 2-9.7L2 12.100 11.800 11z' fill='%23ffd24a' stroke='%23a86400' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      #over .stat:nth-child(2) small::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff3a0' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial' font-size='16' font-weight='900' fill='%23a86400'%3E%24%3C/text%3E%3C/svg%3E") center/contain no-repeat; }
+      #over #overWhy { display:none; }
+      /* notification: one small line, glossy, with a round 3D badge */
+      #toast { top:34vh; padding:6px 18px 6px 44px; min-height:34px; border-radius:999px; font-size:13px; font-weight:900; letter-spacing:1.4px; white-space:nowrap; max-width:92vw; overflow:visible; line-height:1.2;
+        display:flex; align-items:center; border:2px solid #ffd24a; background:linear-gradient(180deg,#2f58b0 0%,#16336e 55%,#0c1f4a 100%);
+        box-shadow:0 4px 0 #6a3d00, 0 8px 14px #000a, 0 0 18px #ffc83d55, inset 0 2px 0 #ffffff66; }
+      #toast::before { content:""; position:absolute; left:4px; top:50%; width:32px; height:32px; margin-top:-16px; border-radius:50%; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l4.2 9 9.8 1.1-7.3 6.7 2 9.7-8.7-5-8.7 5 2-9.7L2 12.100 11.800 11z' fill='%23ffd24a' stroke='%23a86400' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center/78% no-repeat, radial-gradient(circle at 35% 28%,#5a86e0,#16336e); border:2px solid #ffd24a; box-shadow:0 2px 0 #6a3d00; font-size:0; }
+      #toast[data-kind="mission"] { border-color:#5be07a; box-shadow:0 4px 0 #0d5a22, 0 8px 14px #000a, 0 0 18px #3ee06a55, inset 0 2px 0 #ffffff66; }
+      #toast[data-kind="mission"]::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2327c24a' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/86% no-repeat; border-color:#5be07a; box-shadow:0 2px 0 #0d5a22; }
+      #toast[data-kind="set"]::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff3a0' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial' font-size='16' font-weight='900' fill='%23a86400'%3E%24%3C/text%3E%3C/svg%3E") center/84% no-repeat, radial-gradient(circle at 35% 28%,#5a86e0,#16336e); }
+      #toast[data-kind="info"] { border-color:#7fe3ff; box-shadow:0 4px 0 #0a3aa0, 0 8px 14px #000a, inset 0 2px 0 #ffffff66; }
+      #toast[data-kind="info"]::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M18 2 6 18h8l-2 12 14-18h-9z' fill='%2338d8ff' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center/78% no-repeat, radial-gradient(circle at 35% 28%,#5a86e0,#16336e); border-color:#7fe3ff; box-shadow:0 2px 0 #0a3aa0; }
+    </style>
+  <link rel="preload" href="fonts/ui.woff" as="font" type="font/woff" crossorigin>
+    <style>
+      /* ===== v31: game font, 3D loading / tutorial / daily / HUD / countdown ===== */
+      @font-face { font-family:"TrackooUI"; src:url("fonts/ui.woff") format("woff"); font-weight:100 900; font-style:normal; font-display:swap; }
+      html, body, button, input, select, textarea { font-family:"TrackooUI","Trebuchet MS",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+      /* loading */
+      #loading { background:radial-gradient(ellipse at 50% 38%,#2a7fd6 0%,#14437f 45%,#071a38 100%); gap:26px; }
+      .loadtrack { width:min(76vw,340px); height:26px; padding:3px; border-radius:16px; background:linear-gradient(180deg,#06142f,#0d2350); border:3px solid #9fd8ff; box-shadow:0 5px 0 #050f26, inset 0 3px 6px #000a; }
+      #loadbar { border-radius:11px; background:linear-gradient(180deg,#bff6ff 0%,#38d0ff 35%,#1b7dff 70%,#1450d0 100%); box-shadow:inset 0 2px 0 #fff9, 0 0 14px #27c8ff; }
+      .loadtip { opacity:1; padding:7px 18px; border-radius:999px; font-size:13px; letter-spacing:.6px; background:linear-gradient(180deg,#27478a,#13285a); border:2px solid #8fd6ff; box-shadow:0 3px 0 #050f26, inset 0 2px 0 #ffffff44; }
+      /* tutorial */
+      #tutorial .card { padding:20px 18px 22px; }
+      .howto { width:100%; display:flex; flex-direction:column; gap:8px; }
+      .hrow { display:flex; align-items:center; gap:12px; padding:7px 12px 7px 8px; border-radius:16px; text-align:left; font-size:14px; letter-spacing:.3px; color:#fff;
+        background:linear-gradient(180deg,#27478a,#13285a); border:2px solid #7cc3ff; box-shadow:0 3px 0 #050f26, inset 0 2px 0 #ffffff33; text-shadow:0 2px 0 #06142f; }
+      .hrow i { flex:none; width:40px; height:40px; padding:6px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:radial-gradient(circle at 50% 30%,#4f86e0,#1c3a7c 75%); box-shadow:inset 0 2px 5px #0009; }
+      .hrow i svg { width:100%; height:100%; filter:drop-shadow(0 2px 1px #0008); }
+      /* daily reward */
+      #daily .card { background:linear-gradient(180deg,#1d3a78 0%,#102a5c 38%,#0a1a3e 100%); }
+      #dailyGrid { gap:8px; }
+      .dday { padding:8px 2px 9px; align-items:center; border-radius:16px; font-size:11px; border:2px solid #7cc3ff; background:linear-gradient(180deg,#27478a,#13285a); box-shadow:0 4px 0 #050f26, inset 0 2px 0 #ffffff33; }
+      .dday small { letter-spacing:1px; color:#9fc9ff; }
+      .dday b { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:14px; color:#fff; text-shadow:0 2px 0 #06142f; }
+      .dday b span { display:flex; align-items:center; }
+      .dday b .cn, .dday b .gi { margin-right:3px; }
+      .dday.now { border-color:#ffd24a; background:linear-gradient(180deg,#5a4a1a,#2a2208); box-shadow:0 4px 0 #6a3d00, 0 0 18px #ffc83d99, inset 0 2px 0 #fff6; }
+      .dday.got { opacity:.55; position:relative; }
+      .dday.got::after { content:""; position:absolute; top:-7px; right:-7px; width:22px; height:22px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2327c24a' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      /* HUD */
+      #score { text-shadow:0 2px 0 #0a2a6a, 0 4px 0 #061a44, 0 6px 8px #0009; letter-spacing:3px; }
+      .pill { background:linear-gradient(180deg,#27478a,#13285a); border:2px solid #8fd6ff; box-shadow:0 4px 0 #050f26, 0 8px 12px #0007, inset 0 2px 0 #ffffff44; }
+      #pauseBtn { background:linear-gradient(180deg,#5fe0ff 0%,#2a8dff 55%,#1b4fd0 100%); border:3px solid #d7f4ff; box-shadow:0 5px 0 #0a3aa0, 0 9px 12px #0008, inset 0 2px 0 #fffb; }
+      #pauseBtn i { background:linear-gradient(180deg,#fff,#cfe6ff); box-shadow:0 2px 0 #0a3aa0; }
+      #countdown { font-size:150px; color:#fff; background:rgba(0,8,20,.3); text-shadow:0 4px 0 #2a7bd6, 0 8px 0 #14408a, 0 12px 0 #0a2a6a, 0 20px 24px #000b; animation:cdPop .6s ease-out both; }
+      @keyframes cdPop { from { transform:scale(.55); opacity:.2; } to { transform:scale(1); opacity:1; } }
+    </style>
+  </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe3ff"/><stop offset="1" stop-color="#1f6bff"/></linearGradient>
@@ -438,21 +547,21 @@
         </section>
         <section class="menu-panel hidden" data-menu-panel="characters">
           <div class="ribbon">
-            <button id="charPrev" class="arrow" aria-label="Previous character">&#9664;</button>
+            <button id="charPrev" class="arrow" aria-label="Previous character"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
             <div id="charName">...</div>
-            <button id="charNext" class="arrow" aria-label="Next character">&#9654;</button>
+            <button id="charNext" class="arrow" aria-label="Next character"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </div>
-          <div class="sub">3D RUNNER PREVIEW · Select your hero</div>
+          
         </section>
         <section class="menu-panel hidden" data-menu-panel="shop">
-          <div class="shop-wallet"><span>$ <b id="shopCoins">0</b></span><span><img class="goldicon" src="tex/goldbar.webp" alt="gold"> <b id="shopTokens">0</b></span></div>
+          <div class="shop-wallet"><span><i class="cn"></i><b id="shopCoins">0</b></span><span><img class="gi" src="tex/goldbar.webp" alt="gold"><b id="shopTokens">0</b></span></div>
           <div class="shop-grid">
             <div id="boardCards" style="display:contents"></div><!-- one card per hoverboard, made by game.ts from boards.ts -->
-            <div class="shop-item"><strong>CYCLE</strong><small id="bike-status">LOCKED</small><button id="buy-bike-coins">500 COINS</button><button id="buy-bike-tokens">5 GOLD</button><button id="equip-bike" disabled>EQUIP</button></div>
+            <div class="shop-item gem" aria-label="Mystery box"><div class="preview"><svg viewBox="0 0 64 48"><ellipse cx="32" cy="43" rx="22" ry="3" fill="#0006"/><path d="M10 20h44v22H10z" fill="#d4202e" stroke="#ffd0c8" stroke-width="2"/><path d="M6 14h52v9H6z" fill="#ff5a4a" stroke="#ffd0c8" stroke-width="2"/><path d="M28 14h8v28h-8z" fill="#ffd24a"/><path d="M32 14c-8-12-18-4-8 0M32 14c8-12 18-4 8 0" fill="none" stroke="#ffd24a" stroke-width="3.5" stroke-linecap="round"/><text x="32" y="36" text-anchor="middle" font-size="12" font-weight="900" fill="#fff" stroke="#6a0a14" stroke-width=".6">?</text></svg></div><small id="mysteryResultMini"></small><button id="mysteryBtn"><i class="cn"></i>250</button></div>
+            <div class="shop-item gem" aria-label="Bike"><div class="preview" id="bikePreview"><svg viewBox="0 0 64 40"><circle cx="14" cy="28" r="9" fill="none" stroke="#cfe6ff" stroke-width="3"/><circle cx="50" cy="28" r="9" fill="none" stroke="#cfe6ff" stroke-width="3"/><path d="M14 28l12-14h14l10 14M26 14l8 14h-20M36 14l-3-5h-5" fill="none" stroke="#ff4d5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><small id="bike-status">LOCKED</small><button id="buy-bike-coins"><i class="cn"></i>500</button><button id="buy-bike-tokens"><img class="gi" src="tex/goldbar.webp" alt="gold">5</button><button id="equip-bike" disabled>EQUIP</button></div>
           </div>
-          <button id="mysteryBtn" class="btn alt" style="font-size:14px;padding:10px 18px">MYSTERY BOX · 250 COINS</button>
-          <div id="mysteryResult" class="sub" aria-live="polite"></div>
-          <div class="sub">Collect gold bars during runs: gold buys characters and hoverboards.</div>
+                    <div id="mysteryResult" class="sub" aria-live="polite"></div>
+          
         </section>
         <section class="menu-panel hidden" data-menu-panel="missions">
           <div class="mission-card"><strong id="missionHead">MISSIONS</strong><div id="missionList"></div></div>
@@ -460,11 +569,11 @@
         </section>
         <section class="menu-panel hidden" data-menu-panel="settings">
           <div class="settings-card">
-            <label class="setting-row">Sound effects <input id="soundToggle" type="checkbox" checked></label>
-            <label class="setting-row">Music / start jingle <input id="musicToggle" type="checkbox" checked></label>
-            <label class="setting-row">Graphics quality <select id="qualitySelect"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+            <label class="setting-row"><span class="slab"><svg class="sico" viewBox="0 0 32 32"><path d="M4 12h6l8-7v22l-8-7H4z" fill="url(#gS)" stroke="#34507f" stroke-width="1.5" stroke-linejoin="round"/><path d="M22 11c3 3 3 7 0 10M25 7c6 5 6 13 0 18" fill="none" stroke="#7fe3ff" stroke-width="3" stroke-linecap="round"/></svg>SOUND</span> <input id="soundToggle" type="checkbox" checked></label>
+            <label class="setting-row"><span class="slab"><svg class="sico" viewBox="0 0 32 32"><path d="M12 24V7l14-3v17" fill="none" stroke="#ffd24a" stroke-width="3" stroke-linejoin="round"/><ellipse cx="9" cy="24" rx="5" ry="4" fill="url(#gG)" stroke="#a86400" stroke-width="1.5"/><ellipse cx="23" cy="21" rx="5" ry="4" fill="url(#gG)" stroke="#a86400" stroke-width="1.5"/></svg>MUSIC</span> <input id="musicToggle" type="checkbox" checked></label>
+            <label class="setting-row"><span class="slab"><svg class="sico" viewBox="0 0 32 32"><path d="M2 16C7 8 25 8 30 16 25 24 7 24 2 16z" fill="url(#gS)" stroke="#34507f" stroke-width="1.5"/><circle cx="16" cy="16" r="6" fill="url(#gB)" stroke="#0b3a99" stroke-width="1.5"/><circle cx="16" cy="16" r="2.6" fill="#0a1c44"/><circle cx="14" cy="14" r="1.4" fill="#fff"/></svg>GRAPHICS</span> <select id="qualitySelect"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
           </div>
-          <div class="sub">Low quality reduces rendering resolution for slower phones.</div>
+          
         </section>
       </div>
       <nav class="menu-tabs" aria-label="Main menu">
@@ -476,7 +585,7 @@
         </nav>
     </div>
 
-    <div id="tutorial" class="overlay hidden"><div class="card"><h2>HOW TO PLAY</h2><p>Swipe left/right to change lanes.<br>Swipe up to jump over barriers.<br>Swipe down to slide under signs.<br>Use ramps to reach train and container roofs, jump from roof to roof.<br>&#9889; Star = 2&times; speed &middot; &#128095; Sneakers = super jump.<br>Avoid oncoming trains!</p><button id="tutorialBtn" class="btn">GOT IT · PLAY</button></div></div>
+    <div id="tutorial" class="overlay hidden"><div class="card"><h2>HOW TO PLAY</h2><div class="howto"><div class="hrow"><i><svg viewBox='0 0 40 32'><path d='M14 6 4 16l10 10M26 6l10 10-10 10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe left / right: change track</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M16 28V6M6 15 16 5l10 10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe up: jump</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M16 4v22M6 17l10 10 10-10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe down: slide</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M3 26 18 12h11v14z' fill='#ffd24a' stroke='#a86400' stroke-width='2.5' stroke-linejoin='round'/></svg></i><span>Ramps lead onto train roofs</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 14-18h-9z' fill='#38d8ff' stroke='#fff' stroke-width='2.5' stroke-linejoin='round'/></svg></i><span>Star = double speed</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><circle cx='11' cy='16' r='7' fill='none' stroke='#fff' stroke-width='3.5'/><circle cx='21' cy='16' r='7' fill='#ffd24a' stroke='#a86400' stroke-width='2'/></svg></i><span>Double tap: start your hoverboard / bike</span></div></div><button id="tutorialBtn" class="btn">GOT IT · PLAY</button></div></div>
 
     <div id="pause" class="overlay hidden">
       <div class="card">

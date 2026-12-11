@@ -23,7 +23,6 @@ export class Dog {
   private root = new THREE.Group();
   private mixer?: THREE.AnimationMixer;
   private run?: THREE.AnimationAction;
-  private idle?: THREE.AnimationAction;
   private loading = false;
   private x = 0;
   private y = 0;
@@ -54,8 +53,7 @@ export class Dog {
       const clip = THREE.AnimationClip.findByName(gltf.animations, 'Run');
       if (!clip) throw new Error('Dog.glb has no Run clip');
       this.run = mixer.clipAction(clip);
-      const idle = THREE.AnimationClip.findByName(gltf.animations, 'Idle');
-      if (idle) this.idle = mixer.clipAction(idle);
+      this.run.play();
       this.mixer = mixer;
     } catch (e) {
       console.warn('[Dog] not loaded, the game goes on without it', e);
@@ -67,16 +65,6 @@ export class Dog {
   reset() {
     this.z = FAR;
     this.root.visible = false;
-  }
-
-  /** Menu: the dog stands beside the runner (Idle clip). */
-  menu(dt: number) {
-    if (!this.mixer || !this.idle) return;
-    if (!this.idle.isRunning()) { this.mixer.stopAllAction(); this.idle.play(); }
-    this.root.visible = true;
-    this.root.position.set(0.95, C.FLOOR_Y, 0.35);
-    this.root.rotation.y = -0.5 + Math.PI; // the model is already turned by PI: face the camera
-    this.mixer.update(dt);
   }
 
   /** `chasing` = the stumble window is on. Only called while the game is running and not paused. */
@@ -99,8 +87,6 @@ export class Dog {
       return;
     }
     this.root.position.set(this.x, C.FLOOR_Y + this.y, this.z);
-    if (!this.run.isRunning()) { this.mixer.stopAllAction(); this.run.play(); }
-    this.root.rotation.y = 0;
     this.run.timeScale = THREE.MathUtils.clamp(speed / 12, 0.8, 1.6);
     this.mixer.update(dt);
   }

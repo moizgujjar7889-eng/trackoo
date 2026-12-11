@@ -65,6 +65,7 @@ export const SKY_GAP = 3.3;
 /** One kind of coin: a single InstancedMesh (one draw call) with its own list. `value` = coins you get for one. */
 export class CoinPool {
   items: Coin[] = [];
+  size = 0.7; // v30: smaller coins (was 1)
   readonly mesh: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], private capacity: number, name: string, readonly value: number) {
@@ -79,7 +80,7 @@ export class CoinPool {
     // the coin face looks towards the camera (+Z); it spins around the vertical axis
     this.dummy.position.set(c.x, c.y, c.z);
     this.dummy.rotation.set(0, c.rotation, 0);
-    this.dummy.scale.setScalar(1);
+    this.dummy.scale.setScalar(this.size);
     this.dummy.updateMatrix();
     return this.dummy.matrix;
   }
@@ -327,7 +328,7 @@ export class Spawner {
       // gold bar: a picture that always faces the camera (tex/goldbar.webp, 256 x 240)
       const group = new THREE.Group();
       const bar = new THREE.Sprite(this.goldMat);
-      bar.scale.set(0.8, 0.75, 1); // v26: smaller
+      bar.scale.set(0.58, 0.54, 1); // v30: smaller still
       group.add(bar);
       return group;
     }
