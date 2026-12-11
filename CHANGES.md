@@ -1,3 +1,14 @@
+# v32
+- Version label shows v32 (it still said v28 because only v28 had changed the text), small, menu only.
+- Speed: run resolution lowered (Medium 1.5x, High 1.9x) and drops quicker if fps < ~42; menu stays sharp at 2x; anisotropy 4x.
+- Double tap: the hoverboard (with the skin from the Shop) always starts; the bike if bought and equipped. Every 30 s.
+- Menu buttons, character name bar, arrows, HUD pills / icons / pause button smaller. Power-up bar moved under the pause button (it covered the gold counter). Notification small, on the right under the counters.
+- Coin meter no longer sweeps back at 100 (that looked like blinking).
+- Menu runner stands in idle (MENU_POSES flag in player.ts to bring the poses back).
+- Jetpack: flames from both tanks; legs together and straight (absolute pose over the run clip).
+- Track: narrower, darker wood, slimmer rails.
+- NOT run on a device.
+
 # v31
 - BUG FIX (v30): the coin / check / lock / heart / star / bolt icons drawn as CSS pictures had their colours double-encoded (%2523), so they would have shown black. Fixed.
 - Game font: Poppins Bold (OFL), subset to 7 KB (public/fonts/ui.woff), used for every text, button and input.
