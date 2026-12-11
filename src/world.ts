@@ -25,10 +25,10 @@ export class World {
   private sandMat = new THREE.MeshLambertMaterial({ color: 0xd8c39a });
   private paveMat = new THREE.MeshLambertMaterial({ color: 0x9a8f80 });
   // v29: wooden sleepers + rail profile of the player's railway_track.glb (baked in trackGeo.ts), scaled to the game's gauge: rail head top 0.40, sleeper top 0.18, as before
-  private sleeperGeo = partGeo(TRACK_GEO.sleeper).scale(2.45, 6.5, 2.9);
+  private sleeperGeo = partGeo(TRACK_GEO.sleeper).scale(2.0, 6.5, 2.3);
   private sleeperMat: THREE.MeshStandardMaterial;
-  private railGeo = partGeo(TRACK_GEO.rail).scale(1.4, 2.2, 4 / 4.604).translate(0, 0.169, 0); // 4 m long pieces, 6 per segment
-  private railMat = new THREE.MeshStandardMaterial({ color: 0xaab2ba, metalness: 0.35, roughness: 0.42 });
+  private railGeo = partGeo(TRACK_GEO.rail).scale(1.0, 2.2, 4 / 4.604).translate(0, 0.169, 0); // 4 m long pieces, 6 per segment
+  private railMat = new THREE.MeshStandardMaterial({ color: 0x8d969f, metalness: 0.3, roughness: 0.5 });
   private plainWall = new THREE.MeshBasicMaterial({ color: 0xd4c19a });
   private facadeMat: THREE.MeshBasicMaterial;
   private darkMat = new THREE.MeshLambertMaterial({ color: 0x3b3f45 });
@@ -89,7 +89,7 @@ export class World {
     this.groundGeo = new THREE.PlaneGeometry(9.6, C.SEG_LEN);
     this.groundMat = new THREE.MeshLambertMaterial({ map: a.gravel, color: 0xb3b6ba }); // greyer stones
     this.paveGeo = new THREE.PlaneGeometry(6, C.SEG_LEN);
-    this.sleeperMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.42, 0.17, 0.04), roughness: 0.9, metalness: 0.02 }); // wood, the colour of the supplied model
+    this.sleeperMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.12, 0.06, 0.03), roughness: 0.95, metalness: 0.02 }); // wood, the colour of the supplied model
     this.facadeMat = new THREE.MeshBasicMaterial({ map: a.building });
     this.signMat = new THREE.MeshBasicMaterial({
       map: a.sign,

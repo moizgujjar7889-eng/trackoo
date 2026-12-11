@@ -109,6 +109,9 @@ const BIKE_BOTTOM = 0.19;
 /**
  * Loads only the selected Mixamo character and its animation clips. Falls back to a simple capsule if assets are unavailable.
  */
+/** v32: the runner stands in the idle pose in the menu (set true for kick / jump / slide poses every few seconds) */
+const MENU_POSES = false;
+
 export class Player {
   readonly root = new THREE.Group(); // gameplay position
   private visual = new THREE.Group(); // model + yaw/pose
@@ -139,7 +142,7 @@ export class Player {
   private jetpackBlend = 0;
   /** sneakers power-up: jump velocity multiplier */
   jumpBoost = 1;
-  private jetpackBones: { bone: THREE.Bone; offset: THREE.Quaternion }[] = [];
+  private jetpackBones: { bone: THREE.Bone; offset: THREE.Quaternion; bind: THREE.Quaternion; absolute: boolean }[] = [];
   /** upper-back bone + its bind pose (in `visual` space): the jetpack follows it, so it stays on the back in every pose (flying included) */
   private jetMount?: { bone: THREE.Object3D; bindQ: THREE.Quaternion; bindPos: THREE.Vector3 };
   private jetOff = new THREE.Vector3();
@@ -259,7 +262,35 @@ export class Player {
       if (this.current) this.applyFeet(this.current);
       this.root.add(g);
     }
+    this.flames = [];
+    if (type === 'jetpack') {
+      // v32: fire from both tanks: soft orange cone + bright core, additive, flickering (see flickerFlames)
+      const bb = new THREE.Box3().setFromObject(m);
+      const sx = bb.max.x - bb.min.x;
+      const sz = bb.max.z - bb.min.z;
+      const alongX = sx >= sz;
+      for (const s of [-1, 1]) {
+        const f = new THREE.Group();
+        const outer = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.62, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+        const core = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.4, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+        outer.rotation.x = Math.PI; outer.position.y = -0.31;
+        core.rotation.x = Math.PI; core.position.y = -0.2;
+        f.add(outer, core);
+        const off = s * 0.25 * (alongX ? sx : sz);
+        f.position.set(alongX ? off : 0, 0.04, alongX ? 0 : off);
+        g.add(f);
+        this.flames.push(f);
+      }
+    }
     this.rideObj = g;
+  }
+  private flames: THREE.Group[] = [];
+  private flickerFlames() {
+    if (this.rideKind !== 'jetpack') return;
+    for (let i = 0; i < this.flames.length; i++) {
+      const k = 0.85 + Math.sin(this.t * 55 + i * 2.1) * 0.18 + Math.random() * 0.22;
+      this.flames[i].scale.set(0.9 + Math.random() * 0.2, k * (this.hover > 0 ? 1.25 : 0.8), 0.9 + Math.random() * 0.2);
+    }
   }
   private tilt = 0;
   /** how far towards the camera the runner is pushed when a train hits him (0 normally) */
@@ -466,7 +497,7 @@ export class Player {
   /** Cache bind-pose quaternions and construct a forward-flight pose without accumulating rotations. */
   private captureJetpackPose(root: THREE.Object3D) {
     this.jetpackBones = [];
-    const add = (name: string, axis: THREE.Vector3, angle: number) => {
+    const add = (name: string, axis: THREE.Vector3, angle: number, absolute = false) => {
       const short = name.replace(/^mixamorig:?/, '');
       const candidates = [name, `mixamorig:${short}`, `mixamorig${short}`];
       let bone: THREE.Bone | undefined;
@@ -478,7 +509,7 @@ export class Player {
       const offset = new THREE.Quaternion().setFromAxisAngle(axis, angle);
       const existing = this.jetpackBones.find((item) => item.bone === bone);
       if (existing) existing.offset.multiply(offset);
-      else this.jetpackBones.push({ bone, offset });
+      else this.jetpackBones.push({ bone, offset, bind: bone.quaternion.clone(), absolute });
     };
     const X = new THREE.Vector3(1, 0, 0);
     const Y = new THREE.Vector3(0, 1, 0);
@@ -495,10 +526,11 @@ export class Player {
     add('mixamorigRightArm', Y, -0.38);
     add('mixamorigLeftForeArm', X, -0.58);
     add('mixamorigRightForeArm', X, -0.58);
-    add('mixamorigLeftUpLeg', X, 0.62);
-    add('mixamorigRightUpLeg', X, 0.62);
-    add('mixamorigLeftLeg', X, -0.42);
-    add('mixamorigRightLeg', X, -0.42);
+    // v32: legs together and straight, trailing behind (absolute: the open legs of the run clip are replaced, not added to)
+    add('mixamorigLeftUpLeg', X, 0.5, true);
+    add('mixamorigRightUpLeg', X, 0.5, true);
+    add('mixamorigLeftLeg', X, -0.1, true);
+    add('mixamorigRightLeg', X, -0.1, true);
   }
 
   /** Remember where the upper-back bone is in the bind pose (in `visual` space). */
@@ -539,6 +571,10 @@ export class Player {
       // Mixer writes the current animation pose first. Apply a blended local offset
       // to that pose, never to last frame's result, so it cannot accumulate drift
       // and blends back into the live Run/Idle clip smoothly on landing.
+      if (item.absolute) {
+        item.bone.quaternion.slerp(this.tmpQ2.copy(item.bind).multiply(item.offset), this.jetpackBlend);
+        continue;
+      }
       const offset = new THREE.Quaternion().identity().slerp(item.offset, this.jetpackBlend);
       item.bone.quaternion.multiply(offset);
     }
@@ -968,7 +1004,7 @@ export class Player {
       this.landT -= dt;
       if (this.landT <= 0 && this.alive && this.current === 'land') this.play('run');
     }
-    if (!this.running && this.alive && this.mixer && this.actions.idle) {
+    if (MENU_POSES && !this.running && this.alive && this.mixer && this.actions.idle) {
       // menu: not just one pose: every few seconds a different move, then the idle loop again
       if (this.menuPoseLeft > 0) {
         this.menuPoseLeft -= dt;
@@ -1047,6 +1083,7 @@ export class Player {
       this.applyPedal(dt);
     }
     this.followJetpack();
+    this.flickerFlames();
     this.applyJetpackPose(dt);
     if (!this.animated) this.proceduralPose(speed);
   }

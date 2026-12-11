@@ -58,6 +58,7 @@ export class Game {
   private speed = 0;
   private elapsed = 0;
   private coinsRun = 0;
+  private lastMeter = 0;
   private menuTab = 'play'; // which menu panel is open: decides where the runner stands on the screen
   private goldRun = 0; // gold bars picked up in this run (shown in the HUD)
   private score = 0;
@@ -763,12 +764,12 @@ export class Game {
     if (running) {
       this.frameEma += (Math.min(raw, 0.1) - this.frameEma) * 0.03;
       this.ratioCheckT += raw;
-      if (this.ratioCheckT > 2.5 && this.elapsed > 5) {
+      if (this.ratioCheckT > 1.5 && this.elapsed > 3) {
         this.ratioCheckT = 0;
-        if (this.frameEma > 0.0265 && this.resScale > 0.6) this.resScale = Math.max(0.6, this.resScale - 0.15); // slower than ~38 fps: draw fewer pixels
+        if (this.frameEma > 0.0235 && this.resScale > 0.62) this.resScale = Math.max(0.62, this.resScale - 0.12); // slower than ~42 fps: draw fewer pixels
       }
     } else this.ratioCheckT = 0;
-    let want = q === 'low' ? 1 : running ? Math.min(dpr, q === 'medium' ? 1.75 : 2.25) * this.resScale : Math.min(dpr, 2.5);
+    let want = q === 'low' ? 1 : running ? Math.min(dpr, q === 'medium' ? 1.5 : 1.9) * this.resScale : Math.min(dpr, 2);
     want = Math.max(1, want);
     if (Math.abs(want - this.pr) > 0.05) { this.pr = want; this.renderer.setPixelRatio(want); this.resize(); }
   }
@@ -996,9 +997,9 @@ export class Game {
   /** double tap while running: the hoverboard / bike you bought and equipped (Shop) starts, once every 30 s */
   private useRide() {
     if (this.state !== 'run' || this.paused || this.power || this.resuming) return;
-    const ride = this.save.equippedRide;
-    if (!ride || !this.save.ownedRides.includes(ride)) { if (this.elapsed - this.rideCoolT > 0) this.toast('EQUIP A RIDE IN THE SHOP', 1600, 'info'); this.rideCoolT = this.elapsed + 3; return; }
     if (this.elapsed < this.rideCoolT) return;
+    // v32: the hoverboard (with the skin chosen in the Shop) is always there; if you bought and equipped the bike, the bike comes instead
+    const ride = this.save.equippedRide === 'bike' && this.save.ownedRides.includes('bike') ? 'bike' : 'hoverboard';
     this.rideCoolT = this.elapsed + 30;
     this.takePower(ride);
   }
@@ -1090,7 +1091,11 @@ export class Game {
     $('coins').textContent = String(this.coinsRun);
     $('goldRun').textContent = String(this.goldRun);
     $('multPill').textContent = `x${multiplierFor(this.save.missionSet)}`;
-    $('cmeterFill').style.width = `${this.coinsRun % 100}%`;
+    const mv = this.coinsRun % 100;
+    const fillEl = $('cmeterFill');
+    if (mv < this.lastMeter) { fillEl.style.transition = 'none'; fillEl.style.width = '0%'; } else fillEl.style.transition = 'width .2s ease-out';
+    if (mv !== this.lastMeter) fillEl.style.width = `${mv}%`;
+    this.lastMeter = mv;
     if (force) $('score').textContent = '000000';
     const box = document.getElementById('power');
     if (box) {

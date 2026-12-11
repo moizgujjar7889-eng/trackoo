@@ -7,7 +7,7 @@ try {
   const gl = document.createElement('canvas').getContext('webgl2') as WebGL2RenderingContext | null;
   const ext = gl?.getExtension('EXT_texture_filter_anisotropic');
   const max = ext && gl ? (gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
-  THREE.Texture.DEFAULT_ANISOTROPY = Math.max(1, Math.min(8, max));
+  THREE.Texture.DEFAULT_ANISOTROPY = Math.max(1, Math.min(4, max));
 } catch { /* keep the default */ }
 
 const loading = document.getElementById('loading')!;
