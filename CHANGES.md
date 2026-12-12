@@ -1,3 +1,10 @@
+# v33
+- Menu: the home screen has only PLAY + one menu button (3 bars). It opens a 2x2 page of big 3D tiles (Heroes / Shop / Missions / Settings); Shop, Missions and Settings are full pages with a BACK button and a title, Heroes keeps the runner in view. The old side buttons are hidden.
+- Hoverboard: floats 0.3 m above the rails; the rider faces straight ahead (the side-on stance is removed).
+- Dog: head and neck are forced to the bind pose (looking straight ahead); it barks (synthesized, no file) every ~1 s while it is close behind the runner.
+- NOT done: the supplied characters (GLB 1 M triangles, FBX / OBJ) have no skeleton and are far too heavy for a phone; the new Mixamo animations were not wired in (could not test them).
+- NOT run on a device.
+
 # v32
 - Version label shows v32 (it still said v28 because only v28 had changed the text), small, menu only.
 - Speed: run resolution lowered (Medium 1.5x, High 1.9x) and drops quicker if fps < ~42; menu stays sharp at 2x; anisotropy 4x.
