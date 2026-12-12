@@ -1,3 +1,13 @@
+# v45
+- Heroes strip shows a round 3D face of each hero (cut from the game's own picture the first time that hero is shown, then kept on the phone).
+- FIX: models/coral and models/maple were missing from the zip (Coral / Maple could not load): restored.
+
+# v44
+- Heroes page redesigned: info card with 4 stat bars, character strip, green SELECTED / UNLOCK button. Stats are real: Speed = 2x star time, Magnet and Jetpack = power-up time, Score Boost = score gain (Saffron unchanged).
+
+# v43
+- Police officer added (menu + chase), dog sits in the menu. Built and checked in headless Chromium only.
+
 # v42
 - New logo and app icon, stone ballast texture, TRACKOO signs.
 - Blue / gold / green menu look, station art behind menu pages, no screen dimming.

@@ -717,7 +717,23 @@
       #menu:not(.panel-open) #hubBtn { top:auto; bottom:calc(max(26px, env(safe-area-inset-bottom)) + 92px); }
       #charName, #homeName { background:linear-gradient(180deg,#1f63d6,#082a78) !important; border:2px solid #ffd23c !important; border-radius:12px !important; }
     </style>
-  </head>
+  <style>/* v44 Heroes */
+[data-menu-panel=characters]{gap:8px}
+[data-menu-panel=characters]{position:relative}
+[data-menu-panel=characters] .ribbon .arrow{display:none}
+#heroCard{position:absolute;right:4px;bottom:calc(100% + 6px);z-index:5;width:132px;padding:10px;border-radius:16px;background:linear-gradient(180deg,#1b4cb4ee,#0b2468ee);border:2px solid #7fd6ff;box-shadow:0 5px 0 #061a44,0 10px 18px #0007}
+#heroDesc{font-size:11px;line-height:1.2;font-weight:700;color:#fff;text-align:center;margin-bottom:6px}
+.hb{display:flex;flex-direction:column;gap:2px;margin:3px 0;font-size:10px;white-space:nowrap;font-weight:800;color:#dff}
+.hb b{display:flex;gap:2px}.hb i{flex:1;height:8px;border-radius:2px;background:#0a1d4d;border:1px solid #2a5bb8}.hb i.on{background:linear-gradient(#ffe36a,#f2a000);border-color:#ffd24a}
+#heroThumbs{display:flex;gap:7px;overflow-x:auto;padding:4px 2px;max-width:100%}
+#heroThumbs button{position:relative;flex:none;width:62px;padding:6px 2px;border-radius:14px;border:2px solid #4b8ee8;background:linear-gradient(#2a62cc,#123a8c);color:#fff;font:800 10px system-ui}
+#heroThumbs button.cur{border-color:#ffd24a;background:linear-gradient(#ffd24a,#d98a00);color:#4a2600}
+#heroThumbs .face{display:block;margin:0 auto 2px;width:40px;height:40px;border-radius:50%;background:linear-gradient(#7fd6ff,#1b4fd0);border:2px solid #cfeaff}
+#heroThumbs em{display:block;margin:0 auto 2px;width:34px;height:34px;line-height:34px;border-radius:50%;background:#0b2468;color:#ffd24a;font:900 18px/34px system-ui;font-style:normal}
+#heroThumbs .lockicon{position:absolute;top:2px;right:2px;transform:scale(.7)}
+#heroAct{width:min(86vw,300px);font-size:20px}#heroAct{background:linear-gradient(#8cf26a,#2fb82a 55%,#1b8a1c);border:3px solid #d8ffc8;color:#fff;box-shadow:0 5px 0 #0d5a12,0 10px 16px #0007}#heroAct.sel{filter:saturate(.85)}
+#heroAct .gi{width:22px;height:20px;object-fit:contain;vertical-align:middle}</style>
+</head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe3ff"/><stop offset="1" stop-color="#1f6bff"/></linearGradient>
@@ -759,7 +775,9 @@
             <div id="charName">...</div>
             <button id="charNext" class="arrow" aria-label="Next character"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </div>
-          
+          <div id="heroCard"><div id="heroDesc"></div><div id="heroBars"></div></div>
+          <div id="heroThumbs"></div>
+          <button id="heroAct" class="btn"></button>
         </section>
         <section class="menu-panel hidden" data-menu-panel="shop">
           <div class="shop-wallet"><span><i class="cn"></i><b id="shopCoins">0</b></span><span><img class="gi" src="tex/goldbar.webp" alt="gold"><b id="shopTokens">0</b></span></div>
