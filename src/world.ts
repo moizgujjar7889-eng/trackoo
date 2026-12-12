@@ -35,7 +35,9 @@ export class World {
   private grayMat = new THREE.MeshLambertMaterial({ color: 0x7c8187 });
   private poleGeo = new THREE.CylinderGeometry(0.14, 0.2, 9, 6);
   private armGeo = new THREE.BoxGeometry(10.8, 0.18, 0.18);
-  private wireMat = new THREE.LineBasicMaterial({ color: 0x1d1d1d });
+  private wireMat = new THREE.LineBasicMaterial({ color: 0x1d1d1d, transparent: true });
+  /** v35: the overhead wires fade out when the camera is as high as they are (on a train roof / jumping): they used to cut through the picture */
+  setWireFade(camY: number) { this.wireMat.opacity = Math.min(1, Math.max(0, (7.0 - camY) / 0.8)); }
   private wireGeo: THREE.BufferGeometry;
   private signMat: THREE.MeshBasicMaterial;
   private trunkGeo = new THREE.CylinderGeometry(0.14, 0.26, 7, 7);

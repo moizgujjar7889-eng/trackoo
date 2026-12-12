@@ -10,6 +10,15 @@ try {
   THREE.Texture.DEFAULT_ANISOTROPY = Math.max(1, Math.min(4, max));
 } catch { /* keep the default */ }
 
+// v35: after the game is up and idle, the service worker also downloads the big character folders, so everything works offline
+window.addEventListener('load', () => {
+  window.setTimeout(() => {
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    navigator.serviceWorker?.ready.then((reg) => reg.active?.postMessage({ type: 'cache-rest' })).catch(() => {});
+  }, 20000);
+});
+
 const loading = document.getElementById('loading')!;
 const bar = document.getElementById('loadbar')!;
 

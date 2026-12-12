@@ -65,6 +65,7 @@ export class Game {
   private save = loadSave();
   private readonly weeklyDoubleCoins = Math.floor(Date.now() / 604800000) % 2 === 0;
   private shake = 0;
+  private camBase = 0;
   private deadT = 0;
   private newBestRun = false;
   private hudT = 0;
@@ -126,6 +127,7 @@ export class Game {
       this.resize();
       this.clock.start();
     });
+    try { if (!localStorage.getItem('trackoo_hq35')) { this.save.quality = 'high'; writeSave(this.save); localStorage.setItem('trackoo_hq35', '1'); } } catch { /* private mode */ } // v35: everybody starts on High once; the Settings page can still change it
     this.applyQuality(this.save.quality);
     audio.setMuted(!this.save.soundEnabled);
     audio.setMusicEnabled(this.save.musicEnabled);
@@ -485,6 +487,31 @@ export class Game {
     this.ensureDailyMission();
   }
 
+  private deferredInstall: (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null = null;
+  private bindInstall() {
+    const pop = document.getElementById('installPop');
+    const hubInstall = document.getElementById('hubInstall');
+    const hide = () => pop?.classList.add('hidden');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredInstall = e as never;
+      hubInstall?.classList.remove('hidden');
+      window.setTimeout(() => { if (this.state === 'menu' && this.menuTab === 'play' && !sessionStorage.getItem('trackoo_ipop')) { pop?.classList.remove('hidden'); sessionStorage.setItem('trackoo_ipop', '1'); } }, 2500);
+    });
+    window.addEventListener('appinstalled', () => { this.deferredInstall = null; hide(); hubInstall?.classList.add('hidden'); });
+    const go = async () => {
+      const d = this.deferredInstall;
+      hide();
+      if (!d) return;
+      try { await d.prompt(); await d.userChoice; } catch { /* ignored */ }
+      this.deferredInstall = null;
+      hubInstall?.classList.add('hidden');
+    };
+    document.getElementById('installBtn')?.addEventListener('click', go);
+    hubInstall?.addEventListener('click', () => { document.getElementById('hub')?.classList.add('hidden'); void go(); });
+    document.getElementById('installLater')?.addEventListener('click', hide);
+  }
+
   private trapOn = false;
   /** the phone's back button: closes the menu page / hub, pauses a run, leaves a game-over screen; at the plain home screen it leaves the page as usual (one extra history entry is kept while something can be closed) */
   private ensureTrap() {
@@ -505,6 +532,8 @@ export class Game {
 
   private bindMenuTabs() {
     this.bindBack();
+    this.bindInstall();
+    document.getElementById('hubClose')?.addEventListener('click', () => document.getElementById('hub')?.classList.add('hidden'));
     document.getElementById('hubBtn')?.addEventListener('click', () => { const h = document.getElementById('hub'); h?.classList.toggle('hidden'); if (h && !h.classList.contains('hidden')) this.ensureTrap(); });
     document.getElementById('hub')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) document.getElementById('hub')?.classList.add('hidden'); });
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => {
@@ -797,26 +826,35 @@ export class Game {
   private resScale = 1;
   private frameEma = 0.016;
   private ratioCheckT = 0;
+  private pendingCut = false;
   private updateRatio(raw: number) {
-    const q = this.save.quality;
-    const dpr = window.devicePixelRatio || 1;
+    // v35: the resolution is the same in the menu and in the run (the old switch made the picture blink and drop in quality when a run started).
+    // Only if the phone is clearly too slow, the resolution goes down one step, and only between runs (never in the middle of one).
     const running = this.state === 'run' && !this.paused;
     if (running) {
       this.frameEma += (Math.min(raw, 0.1) - this.frameEma) * 0.03;
       this.ratioCheckT += raw;
-      if (this.ratioCheckT > 1.5 && this.elapsed > 3) {
+      if (this.ratioCheckT > 4 && this.elapsed > 8) {
         this.ratioCheckT = 0;
-        if (this.frameEma > 0.0235 && this.resScale > 0.62) this.resScale = Math.max(0.62, this.resScale - 0.12); // slower than ~42 fps: draw fewer pixels
+        if (this.frameEma > 0.032 && this.resScale > 0.8) this.pendingCut = true; // under ~31 fps for a while
       }
-    } else this.ratioCheckT = 0;
-    let want = q === 'low' ? 1 : running ? Math.min(dpr, q === 'medium' ? 1.5 : 1.9) * this.resScale : Math.min(dpr, 2);
-    want = Math.max(1, want);
-    if (Math.abs(want - this.pr) > 0.05) { this.pr = want; this.renderer.setPixelRatio(want); this.resize(); }
+      return;
+    }
+    this.ratioCheckT = 0;
+    if (this.pendingCut) {
+      this.pendingCut = false;
+      this.resScale = Math.max(0.8, this.resScale - 0.1);
+      const q = this.save.quality;
+      const dpr = window.devicePixelRatio || 1;
+      const base = q === 'low' ? 1 : q === 'medium' ? Math.min(dpr, 1.6) : Math.min(dpr, 2);
+      const want = Math.max(1, base * this.resScale);
+      if (Math.abs(want - this.pr) > 0.05) { this.pr = want; this.renderer.setPixelRatio(want); this.resize(); }
+    }
   }
 
   private applyQuality(quality: GraphicsQuality) {
     const dpr = window.devicePixelRatio || 1;
-    const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
+    const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 1.6) : Math.min(dpr, 2);
     this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize(); this.resScale = 1;
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) fog.far = quality === 'low' ? 125 : quality === 'medium' ? 155 : 175;
@@ -1197,14 +1235,20 @@ export class Game {
   private updateCamera(dt: number) {
     const px = this.player.x;
     // the camera rises together with the runner (ramp, roof, jump) a little faster than it sinks, and follows him fully
-    const camTarget = this.player.y;
+    // v36: camera stays steady on jumps; it only follows the floor (ground / train roof) and the jetpack
+    const py = this.player.y;
+    if (this.state !== 'run' || this.camHigh || this.player.hover > 0 || py <= this.player.floorY + 0.05 || py < this.camBase) this.camBase = py;
+    const camTarget = Math.max(this.camBase + (py - this.camBase) * 0.25, py - 3);
     this.camY += (camTarget - this.camY) * (1 - Math.exp(-dt * (camTarget > this.camY ? 10 : 5)));
     const cy = this.camY * 1.0;
     const pos = this.tmpPos;
     const look = this.tmpLook;
     if (this.state !== 'run') this.camHigh = false;
     if (this.state === 'menu') {
-      if (this.menuTab === 'play') {
+      if (this.menuTab === 'characters') {
+        pos.set(0, 1.9, 4.6); // v35: Heroes page: the runner in the middle, the name tag and arrows are small
+        look.set(0, 1.2, 0);
+      } else if (this.menuTab === 'play') {
         // v26: the runner stands on the left of the screen (camera moved to the right), a little below the middle; a bit of ground is lowered into view so there is less sky
         pos.set(0.55, 1.9, 4.3);
         look.set(0.55, 1.15, 0);
@@ -1228,7 +1272,7 @@ export class Game {
       const lift = this.camHigh ? cy : Math.min(cy, 4.3);
       const up = this.camHigh ? 0 : THREE.MathUtils.clamp((cy - 4.3) / 6, 0, 1);
       const onRoof = this.player.floorY > 1 && this.player.hover <= 0 ? 1 : 0; // v34: on a train roof the camera goes higher and looks further ahead, so the view is never blocked
-      pos.set(px, 3.1 + lift + 1.4 * onRoof, 5.4 + 0.8 * onRoof);
+      pos.set(px, 3.1 + lift + 0.5 * onRoof, 5.4 + 0.6 * onRoof);
       look.set(px * 0.7, 1.3 + cy, -12 + 7 * up - 8 * onRoof);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));
@@ -1241,6 +1285,7 @@ export class Game {
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.5;
     }
     this.camera.lookAt(this.camLook);
+    this.world.setWireFade(this.camera.position.y);
     this.skyDome.position.copy(this.camera.position);
   }
 }

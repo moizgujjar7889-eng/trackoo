@@ -345,19 +345,20 @@ export class Spawner {
   addSkyPattern(y: number, z0 = -C.SPAWN_DIST * 0.55) {
     const L = C.LANES;
     const r = Math.random();
-    if (r < 0.34) {
-      for (const lane of L) this.addSkyCoin(lane, y, z0);
-    } else if (r < 0.67) {
-      for (let i = 0; i < SKY_COUNT; i++) {
-        this.dollars.add(Math.sin(i * 0.7) * L[2], y, z0 - i * SKY_GAP);
-        this.dollars.add(-Math.sin(i * 0.7) * L[2], y, z0 - i * SKY_GAP);
-      }
+    if (r < 0.4) {
+      for (const lane of L) this.addSkyCoin(lane, y, z0); // three straight lines
+    } else if (r < 0.7) {
+      // lane-by-lane staircase: 3 coins in a lane, then the next lane, left - middle - right - middle - left ...
+      const path = [0, 1, 2, 1];
+      const n = SKY_COUNT * 2;
+      for (let k = 0; k < n; k++) this.dollars.add(L[path[Math.floor(k / 3) % 4]], y, z0 - k * (SKY_GAP / 2));
     } else {
-      for (let i = 0; i < SKY_COUNT; i++) {
-        const ph = (i % 6) / 3;
+      // even diagonal zigzag across the three lanes (a straight edge, same spacing everywhere)
+      const n = SKY_COUNT * 2;
+      for (let k = 0; k < n; k++) {
+        const ph = (k % 8) / 4;
         const tri = ph <= 1 ? ph : 2 - ph;
-        this.dollars.add((tri * 2 - 1) * L[2], y, z0 - i * SKY_GAP);
-        this.dollars.add(L[1], y + 1.4, z0 - i * SKY_GAP);
+        this.dollars.add((tri * 2 - 1) * L[2], y, z0 - k * (SKY_GAP / 2));
       }
     }
   }
@@ -612,7 +613,7 @@ export class Spawner {
    * Returns the length of the row.
    */
   private spawnCoinRow(z0: number, lanes: number[]): number {
-    const pattern = this.patternIndex++ % 9; // v34: 5 old patterns + zigzag, wave, ping-pong, scattered
+    const pattern = this.patternIndex++ % 8; // v35: 5 old patterns + zigzag, wave, ping-pong (nothing random)
     const L = C.LANES;
     if (pattern === 0) {
       // three straight lines side by side
@@ -658,12 +659,6 @@ export class Spawner {
       const path = [0, 1, 2, 1, 0, 1, 2];
       path.forEach((lane, k) => { for (let i = 0; i < 2; i++) this.addCoin(L[lane], 0.95, z0 - 1 - (k * 2 + i) * 1.8); });
       return path.length * 2 * 1.8 + 2;
-    }
-    if (pattern === 8) {
-      // scattered: coins here and there in random lanes
-      let z = z0 - 1;
-      for (let i = 0; i < 14; i++) { this.addCoin(L[Math.floor(Math.random() * 3)] + (Math.random() - 0.5) * 0.8, 0.95, z); z -= 1.6 + Math.random() * 1.6; }
-      return z0 - z + 2;
     }
     // two lines in neighbouring lanes
     const a = Math.random() < 0.5 ? 0 : 1;
