@@ -1,3 +1,14 @@
+# v34
+- Double tap = two short, still taps (swipes never count); the ride no longer starts by accident. No hoverboard pick-ups on the track any more.
+- Heights: hoverboard 0.72 -> 1.15 m above the rails; jetpack flight 15.5 -> 19 m.
+- Coins: new patterns zigzag / wave / ping-pong / scattered; jetpack coins: lines, crossing waves or a zigzag.
+- Notification: a small card that slides in from the right edge (title over value).
+- Pause / game over: brighter 3D card, no dark mush; pause icon.
+- Menu: small 3D hero name tag on the left; a train rushes down the right-hand track past the camera every 7 - 12 s.
+- Phone back button: closes the hub / page, pauses a run, leaves game over.
+- Camera: tighter field of view (less empty ground at the sides); on a train roof it sits higher and looks further ahead.
+- NOT run on a device.
+
 # v33
 - Menu: the home screen has only PLAY + one menu button (3 bars). It opens a 2x2 page of big 3D tiles (Heroes / Shop / Missions / Settings); Shop, Missions and Settings are full pages with a BACK button and a title, Heroes keeps the runner in view. The old side buttons are hidden.
 - Hoverboard: floats 0.3 m above the rails; the rider faces straight ahead (the side-on stance is removed).
