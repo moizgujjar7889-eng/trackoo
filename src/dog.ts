@@ -27,6 +27,7 @@ export class Dog {
   private barkT = 0.3;
   /** called when the dog barks (set by the game: plays the bark sound) */
   onBark?: () => void;
+  private idle?: THREE.AnimationAction;
   private loading = false;
   private x = 0;
   private y = 0;
@@ -58,12 +59,24 @@ export class Dog {
       const clip = THREE.AnimationClip.findByName(gltf.animations, 'Run');
       if (!clip) throw new Error('Dog.glb has no Run clip');
       this.run = mixer.clipAction(clip);
+      const idleClip = THREE.AnimationClip.findByName(gltf.animations, 'Idle');
+      if (idleClip) this.idle = mixer.clipAction(idleClip);
       this.run.play();
       this.mixer = mixer;
     } catch (e) {
       console.warn('[Dog] not loaded, the game goes on without it', e);
       this.loading = false;
     }
+  }
+
+  /** Menu: the dog sits beside the runner (Idle clip). */
+  menu(dt: number) {
+    if (!this.mixer || !this.idle) return;
+    if (!this.idle.isRunning()) { this.mixer.stopAllAction(); this.idle.play(); }
+    this.root.visible = true;
+    this.root.position.set(0.95, C.FLOOR_Y, 0.35);
+    this.root.rotation.y = Math.PI - 0.5;
+    this.mixer.update(dt);
   }
 
   /** Not running (menu, game over, revive): the dog is gone. */
@@ -92,6 +105,8 @@ export class Dog {
       return;
     }
     this.root.position.set(this.x, C.FLOOR_Y + this.y, this.z);
+    this.root.rotation.y = 0;
+    if (!this.run.isRunning()) { this.mixer.stopAllAction(); this.run.play(); }
     this.run.timeScale = THREE.MathUtils.clamp(speed / 12, 0.8, 1.6);
     this.mixer.update(dt);
     for (const h of this.headBones) h.bone.quaternion.copy(h.q); // the run clip tilts the head up / back: keep it straight, snout forward

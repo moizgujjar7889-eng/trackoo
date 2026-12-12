@@ -74,7 +74,7 @@ export class Police {
 
   chase(dt: number, x: number, onGround: boolean, chasing: boolean) {
     this.ring.visible = false;
-    const want = chasing && onGround ? 2.1 : 7;
+    const want = chasing && onGround ? 2.5 : 7;
     this.z += (want - this.z) * (1 - Math.exp(-dt * 4));
     this.root.visible = !!this.mixer && this.z < 5.2;
     if (!this.root.visible) return;

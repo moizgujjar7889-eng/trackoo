@@ -51,7 +51,7 @@ window.setTimeout(() => {
     document.body.classList.add('ready');
     loading.classList.add('fade');
     setTimeout(() => loading.classList.add('hidden'), 520);
-    game.run();
+    game.run(); (window as any).g = game; (window as any).g = game;
     // stage 2 (trains, power-ups) opens PLAY; stage 3 (trees, street props, more buildings) loads while you play
     loadRest(assets)
       .then(() => game.onAssetsReady())

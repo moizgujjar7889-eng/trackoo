@@ -6,6 +6,7 @@ import { Spawner, SKY_COUNT, SKY_GAP } from './spawner';
 import type { Obstacle, PowerType } from './spawner';
 import { Player, CHARACTERS } from './player';
 import { Dog } from './dog';
+import { Police } from './police';
 import { SetPieces } from './setpieces';
 import { audio } from './audio';
 import { BOARDS, boardDef } from './boards';
@@ -28,6 +29,7 @@ export class Game {
   private spawner: Spawner;
   private player: Player;
   private dog: Dog;
+  private police: Police;
   private sets: SetPieces;
   private clock = new THREE.Clock();
   private loopStarted = false;
@@ -113,6 +115,7 @@ export class Game {
     this.sets.coin = (x, y, z) => this.spawner.addBonusCoin(x, y, z);
     this.sets.ambient = { count: () => this.spawner.ambientCount(), block: (on) => { this.spawner.ambientBlocked = on; } };
     this.dog = new Dog(this.scene);
+    this.police = new Police(this.scene);
     this.dog.onBark = () => audio.bark();
     void this.dog.load(); // optional: if the file is missing the game simply has no dog
 
@@ -209,6 +212,7 @@ export class Game {
       this.update(dt);
       this.updateRatio(raw);
       this.renderer.render(this.scene, this.camera);
+      this.grabFace();
     };
     loop();
   }
@@ -353,6 +357,13 @@ export class Game {
         this.showCharName();
       }
     };
+    $('heroAct').onclick = () => { if (!this.isOwned(this.player.charId)) this.buyChar(); };
+    $('heroThumbs').onclick = (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      const to = CHARACTERS.findIndex((c) => c.id === b?.getAttribute('data-hid'));
+      const from = CHARACTERS.findIndex((c) => c.id === this.player.charId);
+      if (to >= 0 && to !== from) pick(to - from);
+    };
     $('charPrev').onclick = () => pick(-1);
     $('charNext').onclick = () => pick(1);
     const mute = $('muteBtn');
@@ -447,6 +458,48 @@ export class Game {
 
   private picking = false;
   private static readonly CHAR_PRICE: Record<string, number> = { zayn: 0, ember: 30, marble: 35, cobalt: 40, coral: 45, maple: 55, lagoon: 65, obsidian: 80, cotton: 100 };
+  // v44: hero stats (3 = normal, Zayn is unchanged). speed = star (2x) time, magnet / jet = power-up time, score = score gain
+  private static readonly STATS: Record<string, number[]> = { zayn: [3, 3, 3, 3], ember: [5, 2, 3, 3], marble: [3, 4, 2, 4], cobalt: [4, 3, 4, 3], coral: [3, 5, 3, 4], maple: [4, 3, 5, 4], lagoon: [4, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
+  private static readonly DESC: Record<string, string> = { zayn: 'A cool runner with big dreams!', ember: 'Fast feet, short magnet.', marble: 'Loves coins. Magnet master.', cobalt: 'Quick and balanced.', coral: 'Coins fly to her.', maple: 'Jetpack pro.', lagoon: 'Great at everything.', obsidian: 'Strong in every run.', cotton: 'The best of the best!' };
+  private stat(i: number) { return (Game.STATS[this.player.charId] ?? [3, 3, 3, 3])[i]; }
+  private statMul(i: number, k = 0.08) { return 1 + (this.stat(i) - 3) * k; }
+  // v45: a round 3D portrait of each hero, cut out of the game's own picture the first time that hero is shown on the Heroes page, then kept on the phone
+  private faceId = '';
+  private faceAt = 0;
+  private faceKey(id: string) { return 'trackoo.face.' + id; }
+  private faceSrc(id: string) { try { return localStorage.getItem(this.faceKey(id)) || ''; } catch { return ''; } }
+  private grabFace() {
+    if (!this.faceId || performance.now() < this.faceAt || this.menuTab !== 'characters' || this.state !== 'menu' || Math.abs(this.camera.position.z - 4.6) > 0.15) return;
+    const id = this.faceId;
+    this.faceId = '';
+    if (id !== this.player.charId) return;
+    try {
+      const el = this.renderer.domElement;
+      const head = new THREE.Vector3(0, 2.0, 0).project(this.camera);
+      const edge = new THREE.Vector3(0.3, 2.0, 0).project(this.camera);
+      const r = Math.abs(edge.x - head.x) * el.width / 2 * 1.15;
+      const cx = (head.x * 0.5 + 0.5) * el.width, cy = (-head.y * 0.5 + 0.5) * el.height;
+      const c = document.createElement('canvas');
+      c.width = c.height = 112;
+      const x = c.getContext('2d')!;
+      x.beginPath(); x.arc(56, 56, 56, 0, Math.PI * 2); x.clip();
+      x.drawImage(el, cx - r, cy - r, r * 2, r * 2, 0, 0, 112, 112);
+      localStorage.setItem(this.faceKey(id), c.toDataURL('image/webp', 0.85));
+      this.showHero();
+    } catch { /* no storage: letters stay */ }
+  }
+  private wantFace() { if (!this.faceSrc(this.player.charId)) { this.faceId = this.player.charId; this.faceAt = performance.now() + 900; } }
+  private showHero() {
+    const id = this.player.charId;
+    $('heroDesc').textContent = Game.DESC[id] ?? '';
+    const names = ['Speed', 'Magnet', 'Jetpack', 'Score Boost'];
+    $('heroBars').innerHTML = names.map((n, i) => `<div class="hb"><span>${n}</span><b>${Array.from({ length: 7 }, (_, k) => `<i class="${k < this.stat(i) ? 'on' : ''}"></i>`).join('')}</b></div>`).join('');
+    const owned = this.isOwned(id);
+    const act = $('heroAct');
+    act.innerHTML = owned ? '&#10003; SELECTED' : `UNLOCK \u00B7 <img class="gi" src="tex/goldbar.webp" alt="gold"> ${this.charPrice(id)}`;
+    act.classList.toggle('sel', owned);
+    $('heroThumbs').innerHTML = CHARACTERS.map((c) => `<button data-hid="${c.id}" class="${c.id === id ? 'cur' : ''}">${this.faceSrc(c.id) ? `<img class="face" src="${this.faceSrc(c.id)}" alt="">` : `<em>${c.name[0]}</em>`}<span>${c.name}</span>${this.isOwned(c.id) ? '' : '<i class="lockicon"></i>'}</button>`).join('');
+  }
   private charPrice(id: string) { return Game.CHAR_PRICE[id] ?? 60; } // gold bars
   private isOwned(id: string) { return this.save.unlockedChars.includes(id); }
   private showCharName() {
@@ -456,6 +509,8 @@ export class Game {
     if (tag) tag.innerHTML = this.isOwned(id) ? name : `${name}<i class="lockicon"></i>`;
     $('charName').innerHTML = this.isOwned(id) ? name : `${name}<span class="lockrow"><i class="lockicon"></i><img class="gi" src="tex/goldbar.webp" alt="gold">${this.charPrice(id)}</span>`; // v30: lock + gold bar picture instead of emoji / text
     this.refreshPlayBtn();
+    this.showHero();
+    this.wantFace();
   }
   private refreshPlayBtn() {
     if (!this.ready) return;
@@ -966,6 +1021,7 @@ export class Game {
       this.player.setBlink(false, 0);
       this.dog.reset();
       this.sets.reset();
+      if (this.state === 'dead') this.police.hide();
     }
     if (this.state === 'run' && !this.paused) {
       this.elapsed += dt;
@@ -990,6 +1046,7 @@ export class Game {
       this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, this.player.previousSupport());
       this.player.update(dt, this.speed);
       this.dog.update(dt, this.speed, this.player, this.stumbleT > 0); // chases for the 5 s after a stumble
+      this.police.chase(dt, this.player.x, this.player.floorY < 0.05 && this.player.hover <= 0, this.stumbleT > 0);
       this.updatePower(dt);
       // footsteps: one per stride while running on the ground (not while sliding, flying or riding)
       this.stepT -= dt;
@@ -1024,7 +1081,7 @@ export class Game {
           this.vibrate([40, 40, 40]);
         }
       }
-      this.score = Math.floor((Math.floor(this.dist) + this.coinsRun * 10 + this.bonusScore) * multiplierFor(this.save.missionSet));
+      this.score = Math.floor((Math.floor(this.dist) + this.coinsRun * 10 + this.bonusScore) * multiplierFor(this.save.missionSet) * this.statMul(3, 0.04));
       this.invuln = Math.max(0, this.invuln - dt);
       const km = Math.floor(this.dist / 1000);
       if (km > this.kmShown) { this.kmShown = km; this.toast(`${km * 1000} METERS`, 1800, 'info'); audio.milestone(); }
@@ -1074,6 +1131,7 @@ export class Game {
     } else if (this.state === 'menu') {
       this.spawner.update(0, dt, 0, 0); // side trains keep passing behind the menu
       this.player.update(dt, 0);
+      if (this.menuTab === 'play') { this.police.menu(dt); this.dog.menu(dt); } else { this.police.hide(); this.dog.reset(); }
     }
     this.updateCamera(dt);
   }
@@ -1100,7 +1158,7 @@ export class Game {
     audio.power(rates[type] ?? 1);
     this.trackMission('powers', 1);
     this.endPower(false);
-    const dur = Game.POWER_TIME[type];
+    const dur = Game.POWER_TIME[type] * (type === 'magnet' ? this.statMul(1) : type === 'jetpack' ? this.statMul(2) : type === 'double' ? this.statMul(0) : 1);
     this.power = { type, t: dur, dur };
     if (type === 'jetpack') {
       audio.jet();
