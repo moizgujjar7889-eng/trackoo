@@ -66,6 +66,7 @@ export class Game {
   private readonly weeklyDoubleCoins = Math.floor(Date.now() / 604800000) % 2 === 0;
   private shake = 0;
   private camBase = 0;
+  private kmShown = 0;
   private skyFall = false; // protected from the end of the jetpack until safely down
   private deadT = 0;
   private newBestRun = false;
@@ -870,6 +871,8 @@ export class Game {
     this.dist = 0;
     this.elapsed = 0;
     this.speed = C.BASE_SPEED * 0.7;
+    this.kmShown = 0;
+    window.setTimeout(() => { if (this.state === 'run') this.toast('GOOD LUCK', 1600, 'info'); }, 600);
     this.rideCoolT = 0;
     this.coinsRun = 0;
     this.goldRun = 0;
@@ -1023,6 +1026,8 @@ export class Game {
       }
       this.score = Math.floor((Math.floor(this.dist) + this.coinsRun * 10 + this.bonusScore) * multiplierFor(this.save.missionSet));
       this.invuln = Math.max(0, this.invuln - dt);
+      const km = Math.floor(this.dist / 1000);
+      if (km > this.kmShown) { this.kmShown = km; this.toast(`${km * 1000} METERS`, 1800, 'info'); audio.milestone(); }
       if (this.skyFall) {
         const down = this.player.y <= this.player.floorY + 0.05;
         const clear = !this.spawner.collides(this.player.x, this.player.y, this.player.hitHeight);

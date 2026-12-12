@@ -84,12 +84,12 @@ export class World {
     this.tpls = a.buildings ?? [];
     this.trees = a.trees ?? [];
     this.props = a.props ?? [];
-    a.gravel.wrapS = a.gravel.wrapT = THREE.RepeatWrapping;
-    a.gravel.repeat.set(16, 12);
+    a.gravel.wrapS = a.gravel.wrapT = THREE.MirroredRepeatWrapping;
+    a.gravel.repeat.set(8, 6);
     a.building.wrapS = a.building.wrapT = THREE.MirroredRepeatWrapping;
 
     this.groundGeo = new THREE.PlaneGeometry(9.6, C.SEG_LEN);
-    this.groundMat = new THREE.MeshLambertMaterial({ map: a.gravel, color: 0xb3b6ba }); // greyer stones
+    this.groundMat = new THREE.MeshLambertMaterial({ map: a.gravel, color: 0xffffff }); // greyer stones
     this.paveGeo = new THREE.PlaneGeometry(6, C.SEG_LEN);
     this.sleeperMat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.12, 0.06, 0.03), roughness: 0.95, metalness: 0.02 }); // wood, the colour of the supplied model
     this.facadeMat = new THREE.MeshBasicMaterial({ map: a.building });

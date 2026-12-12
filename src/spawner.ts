@@ -344,9 +344,9 @@ export class Spawner {
   /** v34: one jetpack coin pattern (same length as the three lines it replaces): three lines / two crossing waves / a zigzag */
   addSkyPattern(y: number, z0 = -C.SPAWN_DIST * 0.55) {
     const L = C.LANES;
-    // v40: single-file S curve in the sky as well
-    const n = SKY_COUNT * 2;
-    for (let k = 0; k < n; k++) this.dollars.add(L[1] + Math.sin(k * 0.3) * L[2], y, z0 - k * (SKY_GAP / 2));
+    // v41: one close line; long stretch per lane (middle - left - middle - right)
+    const path = [1, 0, 1, 2];
+    for (let k = 0; k < SKY_COUNT * 2; k++) this.dollars.add(L[path[Math.floor(k / 10) % 4]], y, z0 - k * (SKY_GAP / 2.2));
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
@@ -518,8 +518,8 @@ export class Spawner {
         else {
           // moving trains rush towards the player, only in lanes with nothing ahead
           // (a lot of trains just stand still, only some rush at the player)
-          const vz = 11 + Math.random() * 5 + diff * 6;
-          const moving = dist > 50 && this.canRush(lx, vz, speed) && this.rushOk(l, dist) && Math.random() < Math.min(0.5, 0.25 + diff * 0.25);
+          const vz = 14 + Math.random() * 5 + diff * 9;
+          const moving = dist > 50 && this.canRush(lx, vz, speed) && this.rushOk(l, dist) && Math.random() < Math.min(0.65, 0.32 + diff * 0.33);
           if (moving) {
             const mlen = this.lenFor(style, true);
             this.addTrain(lx, z0 - mlen / 2, mlen, style, vz);
@@ -537,7 +537,7 @@ export class Spawner {
 
     this.bridgeCool--;
     this.roofCool--;
-    const gap = Math.max(14, speed * (0.9 - 0.25 * diff));
+    const gap = Math.max(14, speed * (0.9 - 0.3 * diff));
     this.cursor = dist + rowLen + gap;
   }
 
@@ -603,7 +603,7 @@ export class Spawner {
     const L = C.LANES;
     if (pattern === 0) {
       // three straight lines side by side
-      for (const lane of [0, 1, 2]) this.coinLine(L[lane], 0.95, 8, 2.2, z0 - 1);
+      for (const lane of [lanes[0] === 2 ? 1 : 0, lanes[0] === 2 ? 2 : 1]) this.coinLine(L[lane], 0.95, 8, 2.2, z0 - 1); // v41: never more than two lines
       return 8 * 2.2 + 2;
     }
     if (pattern === 1) {
@@ -612,10 +612,14 @@ export class Spawner {
       return 12 * 2.2 + 2;
     }
     if (pattern === 2 || pattern >= 5) {
-      // v40: one single-file S curve, coin after coin (left or right first)
-      const dir = this.patternIndex % 2 ? 1 : -1;
+      // v41: easy S: stay in a lane, glide to the neighbouring lane, stay, glide back
+      const other = lanes[0] === 1 ? (this.patternIndex % 2 ? 0 : 2) : 1;
       const n = 24;
-      for (let i = 0; i < n; i++) this.addCoin(L[1] + dir * Math.sin((i / (n - 1)) * Math.PI * 2) * L[2], 0.95, z0 - 1 - i * 1.6);
+      for (let i = 0; i < n; i++) {
+        const u = Math.min(1, Math.max(0, i < 14 ? (i - 6) / 4 : (20 - i) / 4));
+        const e = u * u * (3 - 2 * u);
+        this.addCoin(L[lanes[0]] + (L[other] - L[lanes[0]]) * e, 0.95, z0 - 1 - i * 1.6);
+      }
       return n * 1.6 + 2;
     }
     if (pattern === 3) {
