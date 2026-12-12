@@ -23,6 +23,10 @@ export class Dog {
   private root = new THREE.Group();
   private mixer?: THREE.AnimationMixer;
   private run?: THREE.AnimationAction;
+  private headBones: { bone: THREE.Object3D; q: THREE.Quaternion }[] = [];
+  private barkT = 0.3;
+  /** called when the dog barks (set by the game: plays the bark sound) */
+  onBark?: () => void;
   private loading = false;
   private x = 0;
   private y = 0;
@@ -46,6 +50,7 @@ export class Dog {
       model.traverse((o: THREE.Object3D) => {
         if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; // skinned bounds come from the bind pose
       });
+      for (const n of ['neck', 'head']) { const b = model.getObjectByName(n); if (b) this.headBones.push({ bone: b, q: b.quaternion.clone() }); } // v33: bind pose = looking straight ahead
       model.scale.setScalar(SCALE);
       model.rotation.y = Math.PI; // the file faces +z
       this.root.add(model);
@@ -89,5 +94,10 @@ export class Dog {
     this.root.position.set(this.x, C.FLOOR_Y + this.y, this.z);
     this.run.timeScale = THREE.MathUtils.clamp(speed / 12, 0.8, 1.6);
     this.mixer.update(dt);
+    for (const h of this.headBones) h.bone.quaternion.copy(h.q); // the run clip tilts the head up / back: keep it straight, snout forward
+    if (want === NEAR && this.z < 3.5) {
+      this.barkT -= dt;
+      if (this.barkT <= 0) { this.onBark?.(); this.barkT = 0.9 + Math.random() * 0.6; }
+    } else this.barkT = Math.min(this.barkT, 0.25);
   }
 }

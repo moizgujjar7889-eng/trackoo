@@ -150,6 +150,34 @@ class AudioManager {
     this.play('coin', 1, 1.35);
     window.setTimeout(() => this.play('coin', 1, 1.8), 90);
   }
+  /** dog bark: made with the sound engine (no file): two rough, falling-pitch barks */
+  bark() {
+    const c = this.ctx;
+    if (this.muted || !c || !this.master || c.state !== 'running') return;
+    const t0 = c.currentTime;
+    for (const [d, f0] of [[0, 560], [0.21, 500]] as const) {
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.9, t0 + d + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.18);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.4;
+      bp.frequency.setValueAtTime(1000, t0 + d);
+      bp.frequency.exponentialRampToValueAtTime(520, t0 + d + 0.17);
+      bp.connect(g);
+      g.connect(this.master);
+      for (const [type, mul] of [['sawtooth', 1], ['square', 1.5]] as const) {
+        const o = c.createOscillator();
+        o.type = type;
+        o.frequency.setValueAtTime(f0 * mul, t0 + d);
+        o.frequency.exponentialRampToValueAtTime(f0 * mul * 0.55, t0 + d + 0.17);
+        o.connect(bp);
+        o.start(t0 + d);
+        o.stop(t0 + d + 0.2);
+      }
+    }
+  }
   coin() {
     this.play('coin', 0.9);
   }

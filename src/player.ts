@@ -102,7 +102,7 @@ const SETS: CharacterSet[] = [
 export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
 const AIR_TIME = (2 * C.JUMP_V) / C.GRAVITY;
 /** World height of the bottom of the hoverboard (m): just above the rail heads (0.40), clear of the sleepers (0.18). The old board sat at 0.02, inside the track. */
-const BOARD_BOTTOM = 0.42;
+const BOARD_BOTTOM = 0.72; // v33: it floats 0.3 m above the rails (was 0.42, which looked as if it stood on the track)
 /** The bike rides on the track: its wheels touch the sleepers (top 0.18), no hovering and no sinking (it used to sit at 0.02, inside them). */
 const BIKE_BOTTOM = 0.19;
 
@@ -1042,7 +1042,7 @@ export class Player {
     this.root.position.set(this.x, this.y, this.z);
     const laneLean = this.rideKind === 'hoverboard' ? 0.22 : 0.1;
     this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * laneLean, -0.38, 0.38);
-    const stance = this.rideKind === 'hoverboard' && this.alive && this.running ? 0.62 : 0; // v28: side-on surfer stance on the board, not standing square to the camera
+    const stance = 0; // v33: faces straight ahead (the side-on stance of v28 turned the face away) // v28: side-on surfer stance on the board, not standing square to the camera
     const menuYaw = this.running ? this.yawTarget + stance : this.yawTarget + Math.sin(this.t * 0.65) * 0.14;
     this.visual.rotation.y += (menuYaw - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
     // characters without a slide clip lie back while sliding (feet first)

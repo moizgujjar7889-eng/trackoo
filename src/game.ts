@@ -110,6 +110,7 @@ export class Game {
     this.sets.coin = (x, y, z) => this.spawner.addBonusCoin(x, y, z);
     this.sets.ambient = { count: () => this.spawner.ambientCount(), block: (on) => { this.spawner.ambientBlocked = on; } };
     this.dog = new Dog(this.scene);
+    this.dog.onBark = () => audio.bark();
     void this.dog.load(); // optional: if the file is missing the game simply has no dog
 
     window.addEventListener('resize', () => this.resize());
@@ -473,6 +474,8 @@ export class Game {
   }
 
   private bindMenuTabs() {
+    document.getElementById('hubBtn')?.addEventListener('click', () => document.getElementById('hub')?.classList.toggle('hidden'));
+    document.getElementById('hub')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) document.getElementById('hub')?.classList.add('hidden'); });
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => {
       button.addEventListener('click', () => { const t = button.dataset.menuTab || 'play'; this.setMenuTab(t === this.menuTab && t !== 'play' ? 'play' : t); }); // tapping the open panel's button closes it
     });
@@ -482,6 +485,11 @@ export class Game {
     this.menuTab = tab;
     if (tab === 'shop') this.refreshPreviews();
     document.getElementById('menu')?.classList.toggle('panel-open', tab !== 'play');
+    document.getElementById('menu')?.classList.toggle('page-full', tab === 'shop' || tab === 'missions' || tab === 'settings');
+    document.getElementById('hub')?.classList.add('hidden');
+    const titles: Record<string, string> = { characters: 'HEROES', shop: 'SHOP', missions: 'MISSIONS', settings: 'SETTINGS' };
+    const pt = document.getElementById('pageTitle');
+    if (pt) pt.textContent = titles[tab] ?? '';
     document.querySelectorAll<HTMLElement>('[data-menu-panel]').forEach((panel) => panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab));
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => button.classList.toggle('active', button.dataset.menuTab === tab));
   }
