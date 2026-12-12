@@ -1,3 +1,31 @@
+# v39
+- Same 3D gold style on pause, popups, hub and HUD (look only).
+
+# v38
+- FBX models: ~2.3 MB smaller (textures max 1024, tighter array compression).
+- 3D depth and press effect on menu cards and buttons.
+- Collision and physics unchanged.
+
+# v37
+- Shop / Missions / Settings pages: golden title, one line of help, gold-edged cards.
+- Game over: golden title and score, debug line hidden.
+- Blur effects removed for smoother frames on phones.
+
+# v36
+- Camera no longer bounces up and down on every jump.
+- Notification: small gold text at the right side, no box or icon.
+- Build passes; NOT run on a device.
+
+# v35
+- Overhead wires fade out when the camera is as high as they are (train roofs, jumps); the roof camera lift is smaller.
+- Coins: nothing random any more. On foot: lines, zigzag, wave, ping-pong. Jetpack: three lines, a lane-by-lane staircase or an even diagonal zigzag.
+- Graphics: High by default (once), one resolution for the menu and the run (no switch = no blink); if the phone is very slow it steps down only between runs.
+- Loading screen: the logo (2x, smoother) fills the screen, no tip text. Tutorial: pictures only.
+- Menu: opaque page with the options in a list (Heroes, Shop, Missions, Settings, Install) and a red close button.
+- Heroes page: no big bar; small golden 3D name tag, round arrows at the sides, runner in the middle. Home name tag is golden too.
+- Install popup (when the browser offers it) + INSTALL entry in the menu; manifest / icons rebuilt from the logo. Offline: the service worker now also downloads the big character folders 20 s after the game starts (precache-extra.json).
+- NOT run on a device.
+
 # v34
 - Double tap = two short, still taps (swipes never count); the ride no longer starts by accident. No hoverboard pick-ups on the track any more.
 - Heights: hoverboard 0.72 -> 1.15 m above the rails; jetpack flight 15.5 -> 19 m.

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b3d4c" />
+    <meta name="theme-color" content="#0d2a5c" />
     <link rel="icon" type="image/png" href="pwa-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -605,6 +605,84 @@
       #homeName .lockicon { width:15px; height:15px; margin-left:4px; }
       #menu.panel-open #homeName { display:none; }
     </style>
+    <style>
+      /* ===== v35 ===== */
+      /* loading: the logo fills the screen */
+      #loading { background:radial-gradient(ellipse at 50% 34%,#ffb347 0%,#ff7a3d 20%,#2b5fb8 60%,#08183a 100%); justify-content:center; gap:30px; }
+      .loadlogo { width:min(96vw,520px) !important; max-height:68vh; object-fit:contain; filter:drop-shadow(0 10px 18px #000a) !important; }
+      .loadtip { display:none !important; }
+      .loadtrack { width:min(78vw,360px); }
+      /* tutorial: pictures only */
+      #tutorial .card { padding:22px 16px 22px; }
+      .howto { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+      .hrow { flex-direction:column; justify-content:center; padding:10px 6px; min-height:84px; }
+      .hrow span { display:none; }
+      .hrow i { width:54px; height:54px; padding:9px; }
+      /* menu list: opaque page, options in order */
+      #hub { background:linear-gradient(180deg,#1d4a9a 0%,#12306a 45%,#091a3e 100%); flex-direction:column; justify-content:flex-start; padding:calc(max(10px, env(safe-area-inset-top)) + 16px) 18px 24px; gap:16px; overflow-y:auto; }
+      .hubtitle { margin-top:6px; font-size:30px; letter-spacing:6px; color:#ffd24a; text-shadow:0 2px 0 #c97a00, 0 4px 0 #8a4a00, 0 8px 10px #000a; }
+      #hubClose { align-self:flex-end; width:48px; height:48px; padding:11px; border-radius:50%; border:3px solid #d7f4ff; background:linear-gradient(180deg,#ff8a8a,#e0243a 60%,#b01028); box-shadow:0 5px 0 #7a0a18, 0 9px 12px #0008, inset 0 2px 0 #fffb; }
+      #hubClose svg { width:100%; height:100%; filter:drop-shadow(0 2px 0 #7a0a18); }
+      .hubgrid { display:flex; flex-direction:column; gap:14px; width:min(88vw,380px); margin-top:8px; }
+      .hubtile { flex-direction:row; justify-content:flex-start; height:78px; padding:0 18px 0 14px; gap:16px; border-radius:22px; position:relative; }
+      .hubtile i { width:54px; height:54px; flex:none; }
+      .hubtile span { font-size:19px; letter-spacing:3px; }
+      .hubtile::after { content:""; position:absolute; right:18px; top:50%; width:14px; height:14px; margin-top:-8px; border-right:5px solid #cfeaff; border-top:5px solid #cfeaff; transform:rotate(45deg); border-radius:2px; filter:drop-shadow(0 2px 0 #06142f); }
+      .hubtile.hidden { display:none !important; }
+      /* heroes page: no big bar; a small golden tag, round arrows at the sides */
+      #menu.panel-open:not(.page-full) .bottom { background:none !important; border:0 !important; box-shadow:none !important; min-height:0; max-height:none; padding:0 0 max(26px, env(safe-area-inset-bottom)); pointer-events:none; overflow:visible; }
+      #menu.panel-open:not(.page-full) .bottom::before { display:none; }
+      #menu.panel-open:not(.page-full) .ribbon { pointer-events:none; }
+      #menu.panel-open:not(.page-full) .ribbon .arrow { pointer-events:auto; position:fixed; top:50%; margin-top:-24px; width:50px; height:50px; }
+      #menu.panel-open:not(.page-full) #charPrev { left:10px; }
+      #menu.panel-open:not(.page-full) #charNext { right:10px; }
+      #charName, #homeName { color:#5a3000 !important; background:linear-gradient(180deg,#fff0a0 0%,#ffcf3a 45%,#e8960a 100%) !important; border:2px solid #fff6c8 !important;
+        box-shadow:0 4px 0 #9a5a00, 0 8px 10px #000a, inset 0 2px 0 #fffc !important; text-shadow:0 1px 0 #fff9 !important; }
+      #charName { width:auto !important; min-width:0; flex:none !important; align-self:center; margin:0 auto; font-size:16px !important; letter-spacing:2px; padding:4px 18px !important; border-radius:14px !important; pointer-events:none; }
+      #homeName { font-size:12px; padding:2px 11px; }
+      #charName .lockrow { background:#5a3000; color:#ffe27a; border-color:#fff0a8; }
+      /* install popup */
+      #installPop { z-index:7; }
+      .instico { width:84px; height:84px; border-radius:20px; box-shadow:0 5px 0 #050f26, 0 10px 14px #0008; }
+      #installPop .btn { width:100%; max-width:240px; }
+    </style>
+      <style>
+      /* v36: notification = small gold text at the side; no box, line or icon */
+      #toast, #toast[data-kind] { background:none; border:0; box-shadow:none; padding:0; min-height:0; right:12px; align-items:flex-end; }
+      #toast[data-kind]::before { display:none; }
+      #toast b, #toast em { color:#ffd24a; text-shadow:0 1px 0 #7a4300, 0 2px 4px #000c; }
+      #toast b { font-size:11px; }
+      #toast em { font-size:13px; }
+    </style>
+      <style>
+      /* v37: menu pages + game over polish; blur removed (cheaper to draw on phones) */
+      *, *::before, *::after { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+      #pageTitle { color:#ffd24a; text-shadow:0 2px 0 #7a4300, 0 3px 6px #000a; }
+      #menu.page-full [data-menu-panel]::before { display:block; margin:0 0 10px; text-align:center; font-size:12px; font-weight:700; line-height:1.4; color:#dcebff; text-shadow:0 1px 2px #000a; }
+      #menu.page-full [data-menu-panel="shop"]::before { content:"Buy and equip boards and the bike. Double tap in a run to ride."; }
+      #menu.page-full [data-menu-panel="missions"]::before { content:"Finish all missions of a set to raise your score multiplier."; }
+      #menu.page-full [data-menu-panel="settings"]::before { content:"Sound, music and graphics quality. Use Low if the game feels slow."; }
+      #menu.page-full .shop-item, #menu.page-full .mission-card, #menu.page-full .settings-card { border:2px solid #ffd24a99; box-shadow:0 4px 0 #050f26, 0 8px 16px #0007, inset 0 1px 0 #ffffff33; }
+      #over .card { border:2px solid #ffd24a; box-shadow:0 6px 0 #050f26, 0 14px 30px #000a; }
+      #over h2, #over .big { color:#ffd24a; text-shadow:0 3px 0 #7a4300, 0 4px 10px #000a; }
+      #overWhy { display:none; }
+    </style>
+      <style>
+      /* v38: 3D depth + press effect on all menu buttons and cards (CSS only, costs no frame rate) */
+      #menu button:not(.arrow), #over button, #menu .shop-item button { transition:transform .08s, filter .08s; }
+      #menu button:active, #over button:active { filter:brightness(1.15); translate:0 3px; }
+      #menu .shop-item, #menu .mission-card, #menu .settings-card, #over .stat { background-image:linear-gradient(165deg,#ffffff26,#ffffff00 42%); box-shadow:0 6px 0 #050f26, 0 12px 20px #0008, inset 0 2px 0 #ffffff44, inset 0 -4px 8px #0005; }
+      #menu .shop-item .preview svg { transform:perspective(200px) rotateX(12deg) scale(1.08); filter:drop-shadow(0 6px 3px #0009); }
+      #menu .setting-row { border-radius:12px; box-shadow:0 3px 0 #050f26, inset 0 1px 0 #ffffff33; padding-inline:10px; margin-bottom:8px; }
+    </style>
+      <style>
+      /* v39: same 3D gold style on pause, popups, hub, tutorial and HUD (look only) */
+      .overlay .card { border:2px solid #ffd24a; box-shadow:0 7px 0 #050f26, 0 16px 34px #000a, inset 0 2px 0 #ffffff44; }
+      .overlay .card h2 { color:#ffd24a; text-shadow:0 3px 0 #7a4300, 0 4px 10px #000a; }
+      .overlay .card button:active, #pauseBtn:active, #hubBtn:active { translate:0 3px; filter:brightness(1.15); }
+      #hud .pill { box-shadow:0 3px 0 #050f26, 0 5px 8px #0007, inset 0 2px 0 #ffffff44; }
+      #hub button:not(#hubClose) { box-shadow:0 5px 0 #050f26, 0 8px 14px #0008, inset 0 2px 0 #ffffff44; }
+    </style>
   </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -681,11 +759,13 @@
         </nav>
       <div id="homeName"></div>
       <button id="hubBtn" aria-label="Menu"><svg viewBox='0 0 40 40'><defs><linearGradient id='gH' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#ffffff'/><stop offset='1' stop-color='#b7d6ff'/></linearGradient></defs><rect x='6' y='9' width='28' height='6' rx='3' fill='url(#gH)' stroke='#0a3aa0' stroke-width='1.5'/><rect x='6' y='17' width='28' height='6' rx='3' fill='url(#gH)' stroke='#0a3aa0' stroke-width='1.5'/><rect x='6' y='25' width='28' height='6' rx='3' fill='url(#gH)' stroke='#0a3aa0' stroke-width='1.5'/></svg></button>
-      <div id="hub" class="hidden"><div class="hubgrid"><button class="hubtile" data-menu-tab="characters"><i><svg viewBox="0 0 40 40"><ellipse cx="20" cy="37" rx="12" ry="2.2" fill="#0006"/><path d="M6 36c0-9 6-13 14-13s14 4 14 13z" fill="url(#gB)" stroke="#0b3a99" stroke-width="1.5"/><circle cx="20" cy="14" r="8.5" fill="url(#gK)" stroke="#a5642f" stroke-width="1.5"/><path d="M11 13c0-6 4-9 9-9s9 3 9 9c-4-3-14-3-18 0z" fill="url(#gR)" stroke="#8a1018" stroke-width="1.5"/><path d="M26 11h9" stroke="#8a1018" stroke-width="3" stroke-linecap="round"/><ellipse cx="16.5" cy="9" rx="3" ry="1.4" fill="#fff8"/></svg></i><span>HEROES</span></button><button class="hubtile" data-menu-tab="shop"><i><svg viewBox="0 0 40 40"><ellipse cx="20" cy="37" rx="12" ry="2.2" fill="#0006"/><path d="M13 14v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#7a4300" stroke-width="3" stroke-linecap="round"/><path d="M6 14h28l-2.5 21H8.5z" fill="url(#gR)" stroke="#8a1018" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 17h24" stroke="#fff6" stroke-width="2"/><path d="M20 20l2 4.2 4.6.6-3.4 3.2.9 4.5-4.1-2.3-4.1 2.3.9-4.5-3.4-3.2 4.6-.6z" fill="url(#gG)" stroke="#a86400" stroke-width="1"/></svg></i><span>SHOP</span></button><button class="hubtile" data-menu-tab="missions"><i><svg viewBox="0 0 40 40"><ellipse cx="19" cy="37" rx="12" ry="2.2" fill="#0006"/><circle cx="19" cy="21" r="15" fill="url(#gS)" stroke="#34507f" stroke-width="1.5"/><circle cx="19" cy="21" r="11" fill="url(#gR)"/><circle cx="19" cy="21" r="7" fill="url(#gS)"/><circle cx="19" cy="21" r="3.6" fill="url(#gR)"/><path d="M19 21L33 7" stroke="#6b3a10" stroke-width="2.6" stroke-linecap="round"/><path d="M30 4l6.5-.5-.5 6.5-2-1.8-2.8 2.8-1.4-1.4 2.8-2.8z" fill="url(#gG)" stroke="#a86400" stroke-width="1"/></svg></i><span>MISSIONS</span></button><button class="hubtile" data-menu-tab="settings"><i><svg viewBox="0 0 40 40"><ellipse cx="20" cy="38" rx="12" ry="2" fill="#0006"/><path d="M33.2 17.3 L36.9 18.0 L36.9 22.0 L33.2 22.7 L31.3 27.5 L33.4 30.5 L30.5 33.4 L27.5 31.3 L22.7 33.2 L22.0 36.9 L18.0 36.9 L17.3 33.2 L12.5 31.3 L9.5 33.4 L6.6 30.5 L8.7 27.5 L6.8 22.7 L3.1 22.0 L3.1 18.0 L6.8 17.3 L8.7 12.5 L6.6 9.5 L9.5 6.6 L12.5 8.7 L17.3 6.8 L18.0 3.1 L22.0 3.1 L22.7 6.8 L27.5 8.7 L30.5 6.6 L33.4 9.5 L31.3 12.5 Z" fill="url(#gS)" stroke="#34507f" stroke-width="1.5" stroke-linejoin="round"/><circle cx="20" cy="20" r="6" fill="#16304f" stroke="#34507f" stroke-width="1.5"/><circle cx="20" cy="20" r="2.6" fill="url(#gB)"/><path d="M9 12c2-3 5-5 9-5.5" stroke="#fff9" stroke-width="2" stroke-linecap="round" fill="none"/></svg></i><span>SETTINGS</span></button></div></div>
+      <div id="hub" class="hidden"><button id="hubClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/></svg></button><div class="hubtitle">MENU</div><div class="hubgrid"><button class="hubtile" data-menu-tab="characters"><i><svg viewBox="0 0 40 40"><ellipse cx="20" cy="37" rx="12" ry="2.2" fill="#0006"/><path d="M6 36c0-9 6-13 14-13s14 4 14 13z" fill="url(#gB)" stroke="#0b3a99" stroke-width="1.5"/><circle cx="20" cy="14" r="8.5" fill="url(#gK)" stroke="#a5642f" stroke-width="1.5"/><path d="M11 13c0-6 4-9 9-9s9 3 9 9c-4-3-14-3-18 0z" fill="url(#gR)" stroke="#8a1018" stroke-width="1.5"/><path d="M26 11h9" stroke="#8a1018" stroke-width="3" stroke-linecap="round"/><ellipse cx="16.5" cy="9" rx="3" ry="1.4" fill="#fff8"/></svg></i><span>HEROES</span></button><button class="hubtile" data-menu-tab="shop"><i><svg viewBox="0 0 40 40"><ellipse cx="20" cy="37" rx="12" ry="2.2" fill="#0006"/><path d="M13 14v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#7a4300" stroke-width="3" stroke-linecap="round"/><path d="M6 14h28l-2.5 21H8.5z" fill="url(#gR)" stroke="#8a1018" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 17h24" stroke="#fff6" stroke-width="2"/><path d="M20 20l2 4.2 4.6.6-3.4 3.2.9 4.5-4.1-2.3-4.1 2.3.9-4.5-3.4-3.2 4.6-.6z" fill="url(#gG)" stroke="#a86400" stroke-width="1"/></svg></i><span>SHOP</span></button><button class="hubtile" data-menu-tab="missions"><i><svg viewBox="0 0 40 40"><ellipse cx="19" cy="37" rx="12" ry="2.2" fill="#0006"/><circle cx="19" cy="21" r="15" fill="url(#gS)" stroke="#34507f" stroke-width="1.5"/><circle cx="19" cy="21" r="11" fill="url(#gR)"/><circle cx="19" cy="21" r="7" fill="url(#gS)"/><circle cx="19" cy="21" r="3.6" fill="url(#gR)"/><path d="M19 21L33 7" stroke="#6b3a10" stroke-width="2.6" stroke-linecap="round"/><path d="M30 4l6.5-.5-.5 6.5-2-1.8-2.8 2.8-1.4-1.4 2.8-2.8z" fill="url(#gG)" stroke="#a86400" stroke-width="1"/></svg></i><span>MISSIONS</span></button><button class="hubtile" data-menu-tab="settings"><i><svg viewBox="0 0 40 40"><ellipse cx="20" cy="38" rx="12" ry="2" fill="#0006"/><path d="M33.2 17.3 L36.9 18.0 L36.9 22.0 L33.2 22.7 L31.3 27.5 L33.4 30.5 L30.5 33.4 L27.5 31.3 L22.7 33.2 L22.0 36.9 L18.0 36.9 L17.3 33.2 L12.5 31.3 L9.5 33.4 L6.6 30.5 L8.7 27.5 L6.8 22.7 L3.1 22.0 L3.1 18.0 L6.8 17.3 L8.7 12.5 L6.6 9.5 L9.5 6.6 L12.5 8.7 L17.3 6.8 L18.0 3.1 L22.0 3.1 L22.7 6.8 L27.5 8.7 L30.5 6.6 L33.4 9.5 L31.3 12.5 Z" fill="url(#gS)" stroke="#34507f" stroke-width="1.5" stroke-linejoin="round"/><circle cx="20" cy="20" r="6" fill="#16304f" stroke="#34507f" stroke-width="1.5"/><circle cx="20" cy="20" r="2.6" fill="url(#gB)"/><path d="M9 12c2-3 5-5 9-5.5" stroke="#fff9" stroke-width="2" stroke-linecap="round" fill="none"/></svg></i><span>SETTINGS</span></button><button id="hubInstall" class="hubtile hidden"><i><svg viewBox="0 0 32 32"><rect x="4" y="3" width="24" height="26" rx="5" fill="url(#gB)" stroke="#0b3a99" stroke-width="2"/><path d="M16 8v11M10 14l6 6 6-6" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="9" y="23" width="14" height="3" rx="1.5" fill="#fff"/></svg></i><span>INSTALL</span></button></div></div>
       <div id="pageBar"><button id="pageBack" data-menu-tab="play" aria-label="Back"><svg viewBox='0 0 24 24'><path d='M15 4 7 12l8 8' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></button><div id="pageTitle"></div></div>
     </div>
 
-    <div id="tutorial" class="overlay hidden"><div class="card"><h2>HOW TO PLAY</h2><div class="howto"><div class="hrow"><i><svg viewBox='0 0 40 32'><path d='M14 6 4 16l10 10M26 6l10 10-10 10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe left / right: change track</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M16 28V6M6 15 16 5l10 10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe up: jump</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M16 4v22M6 17l10 10 10-10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe down: slide</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M3 26 18 12h11v14z' fill='#ffd24a' stroke='#a86400' stroke-width='2.5' stroke-linejoin='round'/></svg></i><span>Ramps lead onto train roofs</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 14-18h-9z' fill='#38d8ff' stroke='#fff' stroke-width='2.5' stroke-linejoin='round'/></svg></i><span>Star = double speed</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><circle cx='11' cy='16' r='7' fill='none' stroke='#fff' stroke-width='3.5'/><circle cx='21' cy='16' r='7' fill='#ffd24a' stroke='#a86400' stroke-width='2'/></svg></i><span>Double tap: start your hoverboard / bike</span></div></div><button id="tutorialBtn" class="btn">GOT IT · PLAY</button></div></div>
+    <div id="tutorial" class="overlay hidden"><div class="card"><div class="howto"><div class="hrow"><i><svg viewBox='0 0 40 32'><path d='M14 6 4 16l10 10M26 6l10 10-10 10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe left / right: change track</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M16 28V6M6 15 16 5l10 10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe up: jump</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M16 4v22M6 17l10 10 10-10' fill='none' stroke='#fff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/></svg></i><span>Swipe down: slide</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M3 26 18 12h11v14z' fill='#ffd24a' stroke='#a86400' stroke-width='2.5' stroke-linejoin='round'/></svg></i><span>Ramps lead onto train roofs</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><path d='M18 2 6 18h8l-2 12 14-18h-9z' fill='#38d8ff' stroke='#fff' stroke-width='2.5' stroke-linejoin='round'/></svg></i><span>Star = double speed</span></div><div class="hrow"><i><svg viewBox='0 0 32 32'><circle cx='11' cy='16' r='7' fill='none' stroke='#fff' stroke-width='3.5'/><circle cx='21' cy='16' r='7' fill='#ffd24a' stroke='#a86400' stroke-width='2'/></svg></i><span>Double tap: start your hoverboard / bike</span></div></div><button id="tutorialBtn" class="btn">GOT IT · PLAY</button></div></div>
+
+    <div id="installPop" class="overlay hidden"><div class="card"><img src="pwa-192.png" alt="" class="instico"><h2>INSTALL</h2><button id="installBtn" class="btn">INSTALL</button><button id="installLater" class="btn alt">LATER</button></div></div>
 
     <div id="pause" class="overlay hidden">
       <div class="card">
@@ -722,16 +802,16 @@
     </div>
 
     <div id="loading">
-      <img class="loadlogo" src="logo.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
+      <img class="loadlogo" src="logo-big.webp" alt="Trackoo" onerror="this.outerHTML='&lt;div class=&quot;title&quot;&gt;TRACKOO&lt;/div&gt;'" />
       <div class="loadtrack"><div id="loadbar"></div></div>
-      <div class="loadtip" id="loadtip">Ramp se train ki chhat par chadho!</div>
+      <div class="loadtip" id="loadtip"></div>
     </div>
 
     <script>
       (function () {
-        var tips = ['Ramp se train ki chhat par chadho!', 'Coins jama karo, naye characters kholo.', 'Train ke saamne se takrana khatarnak hai!', 'Jump se barrier paar karo, slide se neeche se niklo.'];
+        var tips = [];
         var tip = document.getElementById('loadtip');
-        if (tip) tip.textContent = tips[Math.floor(Math.random() * tips.length)];
+        
         function show(m) {
           var l = document.getElementById('loading');
           if (!l || l.classList.contains('hidden')) return;
@@ -765,6 +845,6 @@
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>
-  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v34</div>
+  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v39</div>
   </body>
 </html>
