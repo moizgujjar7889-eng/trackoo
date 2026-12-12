@@ -683,6 +683,14 @@
       #hud .pill { box-shadow:0 3px 0 #050f26, 0 5px 8px #0007, inset 0 2px 0 #ffffff44; }
       #hub button:not(#hubClose) { box-shadow:0 5px 0 #050f26, 0 8px 14px #0008, inset 0 2px 0 #ffffff44; }
     </style>
+      <style>
+      /* v40: luxury theme: midnight and gold */
+      #hud .pill, #power, #pauseBtn, #hubBtn, #pageBack, #menu .chip { background:linear-gradient(165deg,#2b2f45,#0b0d18 70%) !important; border:2px solid #e8c46a !important; box-shadow:0 4px 0 #5a4315, 0 8px 14px #0008, inset 0 1px 0 #ffffff33 !important; }
+      .overlay .card, #menu .shop-item, #menu .mission-card, #menu .settings-card, #over .stat { background:linear-gradient(165deg,#2b2f45,#0b0d18 65%) !important; border-color:#e8c46a !important; }
+      #menu.page-full .bottom, #menu.panel-open.page-full { background-color:#0b0d18 !important; background-image:radial-gradient(circle at 50% 0,#2e3350,#07080f 70%) !important; }
+      #playBtn, #retryBtn, #resumeBtn { background:linear-gradient(180deg,#ffe9a8,#d9a93c 55%,#a97a1c) !important; color:#1a1204 !important; text-shadow:0 1px 0 #fff8 !important; border-color:#fff0c2 !important; box-shadow:0 6px 0 #5a4315, 0 10px 18px #0008 !important; }
+      #over #reviveBtn { white-space:nowrap; font-size:15px; letter-spacing:1px; }
+    </style>
   </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -845,6 +853,6 @@
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>
-  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v39</div>
+  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v40</div>
   </body>
 </html>

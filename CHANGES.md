@@ -1,3 +1,9 @@
+# v40
+- Coins: single-file S curves (track and jetpack).
+- Jetpack: protected until safely down.
+- Hoverboard: stands still, lower board, higher camera.
+- Midnight and gold theme.
+
 # v39
 - Same 3D gold style on pause, popups, hub and HUD (look only).
 
