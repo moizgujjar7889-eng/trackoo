@@ -1,3 +1,7 @@
+# v42
+- New logo and app icon, stone ballast texture, TRACKOO signs.
+- Blue / gold / green menu look, station art behind menu pages, no screen dimming.
+
 # v41
 - Menu theme and new gold icons, new hero name style, one-line notifications (start, every 1000 m).
 - Faster ramp, faster and more oncoming trains.

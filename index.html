@@ -700,6 +700,23 @@
       #toast, #toast[data-kind] { flex-direction:row !important; }
       #toast b::before { content:"\2726  "; }
     </style>
+      <style>
+      /* v42: bright blue / gold / green look from the artwork */
+      #vignette { display:none !important; }
+      #pause, #over { background:#0000 !important; }
+      #hud .pill, #power, #pauseBtn, #hubBtn, #pageBack, #menu .chip, #hub button:not(#hubClose) { background:linear-gradient(180deg,#2f7ff0,#0b3fa8 60%,#082d7c) !important; border:3px solid #7fd0ff !important; box-shadow:0 4px 0 #04184a, 0 8px 14px #0006, inset 0 2px 0 #ffffff66 !important; }
+      .overlay .card, #menu .shop-item, #menu .mission-card, #menu .settings-card, #over .stat { background:linear-gradient(180deg,#1f63d6,#0a2f86) !important; border:3px solid #6cc6ff !important; }
+      #hub { background:linear-gradient(#0b2f8acc,#061a55f2),url(tex/station_bg.jpg) center/cover !important; }
+      #menu.page-full .bottom, #menu.panel-open.page-full { background:linear-gradient(#0a2f8600 0,#0a2f86dd 34%,#06205ef5),url(tex/station_bg.jpg) top center/cover !important; }
+      #pageTitle { background:linear-gradient(180deg,#1d55c4,#082a78); border:3px solid #ffd23c; border-radius:18px; padding:4px 22px; }
+      #playBtn, #resumeBtn, #retryBtn { background:linear-gradient(180deg,#8ff04a,#35b51c 55%,#1f8a10) !important; color:#fff !important; text-shadow:0 3px 0 #145c08 !important; border:4px solid #ffe36a !important; box-shadow:0 6px 0 #8a6400, 0 10px 18px #0007 !important; }
+      #menu:not(.panel-open)::before { content:""; position:fixed; left:14%; right:14%; top:calc(max(14px, env(safe-area-inset-top)) + 46px); height:19vh; background:url(logo.webp) center/contain no-repeat; pointer-events:none; }
+      #menu:not(.panel-open) #homeName { top:auto; bottom:calc(max(26px, env(safe-area-inset-bottom)) + 16px); }
+      #menu:not(.panel-open) > .menu-tabs { display:flex !important; flex-direction:column; right:8px; top:56%; width:74px; max-width:74px; background:none; border:0; }
+      #menu:not(.panel-open) > .menu-tabs button { background:linear-gradient(180deg,#2f7ff0,#082d7c); border:3px solid #7fd0ff; color:#fff; }
+      #menu:not(.panel-open) #hubBtn { top:auto; bottom:calc(max(26px, env(safe-area-inset-bottom)) + 92px); }
+      #charName, #homeName { background:linear-gradient(180deg,#1f63d6,#082a78) !important; border:2px solid #ffd23c !important; border-radius:12px !important; }
+    </style>
   </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -862,6 +879,6 @@
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>
-  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v41</div>
+  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v42</div>
   </body>
 </html>
