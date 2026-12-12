@@ -344,23 +344,9 @@ export class Spawner {
   /** v34: one jetpack coin pattern (same length as the three lines it replaces): three lines / two crossing waves / a zigzag */
   addSkyPattern(y: number, z0 = -C.SPAWN_DIST * 0.55) {
     const L = C.LANES;
-    const r = Math.random();
-    if (r < 0.4) {
-      for (const lane of L) this.addSkyCoin(lane, y, z0); // three straight lines
-    } else if (r < 0.7) {
-      // lane-by-lane staircase: 3 coins in a lane, then the next lane, left - middle - right - middle - left ...
-      const path = [0, 1, 2, 1];
-      const n = SKY_COUNT * 2;
-      for (let k = 0; k < n; k++) this.dollars.add(L[path[Math.floor(k / 3) % 4]], y, z0 - k * (SKY_GAP / 2));
-    } else {
-      // even diagonal zigzag across the three lanes (a straight edge, same spacing everywhere)
-      const n = SKY_COUNT * 2;
-      for (let k = 0; k < n; k++) {
-        const ph = (k % 8) / 4;
-        const tri = ph <= 1 ? ph : 2 - ph;
-        this.dollars.add((tri * 2 - 1) * L[2], y, z0 - k * (SKY_GAP / 2));
-      }
-    }
+    // v40: single-file S curve in the sky as well
+    const n = SKY_COUNT * 2;
+    for (let k = 0; k < n; k++) this.dollars.add(L[1] + Math.sin(k * 0.3) * L[2], y, z0 - k * (SKY_GAP / 2));
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
@@ -625,40 +611,17 @@ export class Spawner {
       this.coinLine(L[lanes[0]], 0.95, 12, 2.2, z0 - 1);
       return 12 * 2.2 + 2;
     }
-    if (pattern === 2) {
-      // snake: 4 coins per lane, stepping lane by lane (middle - left - middle - right)
-      const path = [1, 0, 1, 2];
-      path.forEach((lane, k) => {
-        for (let i = 0; i < 4; i++) this.addCoin(L[lane], 0.95, z0 - 1 - (k * 4 + i) * 1.8);
-      });
-      return 16 * 1.8 + 2;
+    if (pattern === 2 || pattern >= 5) {
+      // v40: one single-file S curve, coin after coin (left or right first)
+      const dir = this.patternIndex % 2 ? 1 : -1;
+      const n = 24;
+      for (let i = 0; i < n; i++) this.addCoin(L[1] + dir * Math.sin((i / (n - 1)) * Math.PI * 2) * L[2], 0.95, z0 - 1 - i * 1.6);
+      return n * 1.6 + 2;
     }
     if (pattern === 3) {
       // one arc to jump through (9 coins, smooth)
       for (let i = 0; i < 9; i++) this.addCoin(L[lanes[0]], 0.95 + 1.9 * Math.sin((Math.PI * i) / 8), z0 - 1 - i * 1.7);
       return 9 * 1.7 + 2;
-    }
-    if (pattern === 5) {
-      // zigzag: a sharp diagonal ladder left - right - left
-      const n = 18;
-      for (let i = 0; i < n; i++) {
-        const ph = (i % 8) / 4; // 0..2
-        const tri = ph <= 1 ? ph : 2 - ph; // 0..1..0
-        this.addCoin(L[1] + (tri * 2 - 1) * L[2], 0.95, z0 - 1 - i * 1.7);
-      }
-      return n * 1.7 + 2;
-    }
-    if (pattern === 6) {
-      // smooth wave across the three lanes
-      const n = 20;
-      for (let i = 0; i < n; i++) this.addCoin(L[1] + Math.sin(i * 0.5) * L[2], 0.95, z0 - 1 - i * 1.6);
-      return n * 1.6 + 2;
-    }
-    if (pattern === 7) {
-      // ping-pong: two coins in a lane, two in the next, back and forth
-      const path = [0, 1, 2, 1, 0, 1, 2];
-      path.forEach((lane, k) => { for (let i = 0; i < 2; i++) this.addCoin(L[lane], 0.95, z0 - 1 - (k * 2 + i) * 1.8); });
-      return path.length * 2 * 1.8 + 2;
     }
     // two lines in neighbouring lanes
     const a = Math.random() < 0.5 ? 0 : 1;

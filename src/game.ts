@@ -66,6 +66,7 @@ export class Game {
   private readonly weeklyDoubleCoins = Math.floor(Date.now() / 604800000) % 2 === 0;
   private shake = 0;
   private camBase = 0;
+  private skyFall = false; // protected from the end of the jetpack until safely down
   private deadT = 0;
   private newBestRun = false;
   private hudT = 0;
@@ -1022,6 +1023,12 @@ export class Game {
       }
       this.score = Math.floor((Math.floor(this.dist) + this.coinsRun * 10 + this.bonusScore) * multiplierFor(this.save.missionSet));
       this.invuln = Math.max(0, this.invuln - dt);
+      if (this.skyFall) {
+        const down = this.player.y <= this.player.floorY + 0.05;
+        const clear = !this.spawner.collides(this.player.x, this.player.y, this.player.hitHeight);
+        if (down && clear) { this.skyFall = false; this.invuln = Math.max(this.invuln, 1.2); }
+        else this.invuln = Math.max(this.invuln, 0.5);
+      }
       this.player.setBlink(this.invuln > 0.35, this.elapsed); // hide-and-seek blink while protected (after a hoverboard / bike crash, revive)
       this.stumbleT = Math.max(0, this.stumbleT - dt);
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
@@ -1137,6 +1144,7 @@ export class Game {
     this.player.jumpBoost = 1;
     if (silent) this.boostF = 1;
     this.player.setRide(null);
+    this.skyFall = !silent && p?.type === 'jetpack';
     if (p && !silent && p.type !== 'magnet' && p.type !== 'double' && p.type !== 'sneakers') this.invuln = Math.max(this.invuln, p.type === 'jetpack' ? 1.6 : 1.0); // safe landing
   }
 
@@ -1272,7 +1280,8 @@ export class Game {
       const lift = this.camHigh ? cy : Math.min(cy, 4.3);
       const up = this.camHigh ? 0 : THREE.MathUtils.clamp((cy - 4.3) / 6, 0, 1);
       const onRoof = this.player.floorY > 1 && this.player.hover <= 0 ? 1 : 0; // v34: on a train roof the camera goes higher and looks further ahead, so the view is never blocked
-      pos.set(px, 3.1 + lift + 0.5 * onRoof, 5.4 + 0.6 * onRoof);
+      const onBoard = this.power?.type === 'hoverboard' ? 1 : 0; // v40: higher camera on the board, so the track ahead stays visible
+      pos.set(px, 3.1 + lift + 0.5 * onRoof + 1.1 * onBoard, 5.4 + 0.6 * onRoof + 0.5 * onBoard);
       look.set(px * 0.7, 1.3 + cy, -12 + 7 * up - 8 * onRoof);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));

@@ -102,7 +102,7 @@ const SETS: CharacterSet[] = [
 export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
 const AIR_TIME = (2 * C.JUMP_V) / C.GRAVITY;
 /** World height of the bottom of the hoverboard (m): just above the rail heads (0.40), clear of the sleepers (0.18). The old board sat at 0.02, inside the track. */
-const BOARD_BOTTOM = 1.15; // v33: it floats 0.3 m above the rails (was 0.42, which looked as if it stood on the track)
+const BOARD_BOTTOM = 0.65; // v33: it floats 0.3 m above the rails (was 0.42, which looked as if it stood on the track)
 /** The bike rides on the track: its wheels touch the sleepers (top 0.18), no hovering and no sinking (it used to sit at 0.02, inside them). */
 const BIKE_BOTTOM = 0.19;
 
@@ -907,14 +907,14 @@ export class Player {
     if (boardOn) {
       // v28: knees bent, body leaning forward: a rider, not a statue
       const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(this.visual.getWorldQuaternion(new THREE.Quaternion())).normalize();
-      this.rotWorld(m.getObjectByName('mixamorigLeftUpLeg'), ax, -0.32);
-      this.rotWorld(m.getObjectByName('mixamorigRightUpLeg'), ax, -0.32);
-      this.rotWorld(m.getObjectByName('mixamorigLeftLeg'), ax, 0.5);
-      this.rotWorld(m.getObjectByName('mixamorigRightLeg'), ax, 0.5);
+      this.rotWorld(m.getObjectByName('mixamorigLeftUpLeg'), ax, -0.14);
+      this.rotWorld(m.getObjectByName('mixamorigRightUpLeg'), ax, -0.14);
+      this.rotWorld(m.getObjectByName('mixamorigLeftLeg'), ax, 0.22);
+      this.rotWorld(m.getObjectByName('mixamorigRightLeg'), ax, 0.22);
       this.rotWorld(m.getObjectByName('mixamorigSpine'), ax, -0.16);
     }
     const on = this.rideKind === 'bike' && this.alive && this.running && this.current === 'idle' && this.y <= this.floorY + 0.05;
-    const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y) + this.rideLift; // + the hoverboard lift: this runs every frame
+    const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y) + this.rideLift - (this.rideKind === 'hoverboard' ? 0.04 : 0); // + the hoverboard lift: this runs every frame
     m.position.y += ((on ? base - 0.38 : base) - m.position.y) * (1 - Math.exp(-dt * 12));
     if (!on) return;
     this.pedalT += dt * 9;
@@ -929,7 +929,7 @@ export class Player {
   }
   private play(name: Anim, once = false, fitSeconds?: number) {
     if (!this.mixer) return;
-    if (this.rideMode && name === 'run') name = this.rideKind === 'hoverboard' && this.actions.ride ? 'ride' : 'idle';
+    if (this.rideMode && name === 'run') name = 'idle'; // v40: stand still on the board (the skate clip kicked the ground)
     const a = this.actions[name];
     if (!a) return;
     if (this.current === name && !once) return;
