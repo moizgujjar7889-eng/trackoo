@@ -1,3 +1,8 @@
+# v41
+- Menu theme and new gold icons, new hero name style, one-line notifications (start, every 1000 m).
+- Faster ramp, faster and more oncoming trains.
+- Coins: max two lines; easy S; closer jetpack line.
+
 # v40
 - Coins: single-file S curves (track and jetpack).
 - Jetpack: protected until safely down.
