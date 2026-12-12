@@ -16,7 +16,7 @@ type State = 'menu' | 'run' | 'dead';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
-const JET_HEIGHT = 15.5; // jetpack flight height: above the footbridges (deck 12.8 m, railings up to 13.9 m) and their pillars
+const JET_HEIGHT = 19; // v34 (was 15.5): higher flight // jetpack flight height: above the footbridges (deck 12.8 m, railings up to 13.9 m) and their pillars
 
 const BOARD_FALLBACK_SVG = '<svg viewBox="0 0 64 40"><ellipse cx="32" cy="34" rx="22" ry="3" fill="#0006"/><path d="M6 22c6-8 46-8 52 0-6 8-46 8-52 0z" fill="#3b6fe0" stroke="#cfe6ff" stroke-width="2"/><ellipse cx="32" cy="20" rx="20" ry="4" fill="#7fe3ff"/></svg>';
 
@@ -236,7 +236,7 @@ export class Game {
     const h = Math.max(1, this.host.clientHeight || window.innerHeight);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = w / h < 1 ? 68 : 55;
+    this.camera.fov = w / h < 1 ? 61 : 52; // v34: a tighter picture (was 68 / 55): less empty ground at the sides
     this.camera.updateProjectionMatrix();
   }
 
@@ -282,10 +282,10 @@ export class Game {
     let lastTapT = 0;
     let lastTapX = 0;
     let lastTapY = 0;
+    let downT = 0;
     el.addEventListener('pointerdown', (e) => {
       audio.unlock();
-      const now = performance.now();
-      if (now - lastTapT < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 60) { this.useRide(); lastTapT = 0; } else { lastTapT = now; lastTapX = e.clientX; lastTapY = e.clientY; }
+      downT = performance.now();
       down = true;
       fired = false;
       sx = e.clientX;
@@ -300,9 +300,16 @@ export class Game {
       if (Math.abs(dx) > Math.abs(dy)) this.act(dx > 0 ? 'right' : 'left');
       else this.act(dy > 0 ? 'slide' : 'jump');
     });
-    const up = () => (down = false);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
+    // v34: a tap = a short touch that does not move; two taps close together = the ride. Swipes (even quick left-right-left) never count.
+    el.addEventListener('pointerup', (e) => {
+      const now = performance.now();
+      const still = down && !fired && Math.hypot(e.clientX - sx, e.clientY - sy) < 12 && now - downT < 230;
+      if (still) {
+        if (now - lastTapT < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 50) { this.useRide(); lastTapT = 0; } else { lastTapT = now; lastTapX = e.clientX; lastTapY = e.clientY; }
+      } else lastTapT = 0;
+      down = false;
+    });
+    el.addEventListener('pointercancel', () => { down = false; lastTapT = 0; });
   }
 
   private bindUi() {
@@ -397,7 +404,10 @@ export class Game {
   private toast(msg: string, ms = 2200, kind: 'star' | 'mission' | 'set' | 'info' = 'star') {
     const el = $('toast');
     el.dataset.kind = kind;
-    el.textContent = msg;
+    const cut = msg.search(/ \+| \u00B7 /);
+    const title = cut > 0 ? msg.slice(0, cut) : msg;
+    const rest = cut > 0 ? msg.slice(cut).replace(/^ \u00B7 /, '').trim() : '';
+    el.innerHTML = `<b>${title}</b>${rest ? `<em>${rest}</em>` : ''}`;
     el.classList.remove('hidden');
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => el.classList.add('hidden'), ms);
@@ -438,6 +448,8 @@ export class Game {
   private showCharName() {
     const id = this.player.charId;
     const name = CHARACTERS.find((c) => c.id === id)?.name ?? '';
+    const tag = document.getElementById('homeName');
+    if (tag) tag.innerHTML = this.isOwned(id) ? name : `${name}<i class="lockicon"></i>`;
     $('charName').innerHTML = this.isOwned(id) ? name : `${name}<span class="lockrow"><i class="lockicon"></i><img class="gi" src="tex/goldbar.webp" alt="gold">${this.charPrice(id)}</span>`; // v30: lock + gold bar picture instead of emoji / text
     this.refreshPlayBtn();
   }
@@ -473,8 +485,27 @@ export class Game {
     this.ensureDailyMission();
   }
 
+  private trapOn = false;
+  /** the phone's back button: closes the menu page / hub, pauses a run, leaves a game-over screen; at the plain home screen it leaves the page as usual (one extra history entry is kept while something can be closed) */
+  private ensureTrap() {
+    if (this.trapOn) return;
+    history.pushState({ trackoo: 1 }, '');
+    this.trapOn = true;
+  }
+  private bindBack() {
+    window.addEventListener('popstate', () => {
+      this.trapOn = false;
+      const hub = document.getElementById('hub');
+      if (hub && !hub.classList.contains('hidden')) { hub.classList.add('hidden'); return; }
+      if (this.state === 'menu' && this.menuTab !== 'play') { this.setMenuTab('play'); return; }
+      if (this.state === 'run') { if (!this.paused) this.setPaused(true); this.ensureTrap(); return; }
+      if (this.state === 'dead') { this.show('over', false); this.toMenu(); }
+    });
+  }
+
   private bindMenuTabs() {
-    document.getElementById('hubBtn')?.addEventListener('click', () => document.getElementById('hub')?.classList.toggle('hidden'));
+    this.bindBack();
+    document.getElementById('hubBtn')?.addEventListener('click', () => { const h = document.getElementById('hub'); h?.classList.toggle('hidden'); if (h && !h.classList.contains('hidden')) this.ensureTrap(); });
     document.getElementById('hub')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) document.getElementById('hub')?.classList.add('hidden'); });
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => {
       button.addEventListener('click', () => { const t = button.dataset.menuTab || 'play'; this.setMenuTab(t === this.menuTab && t !== 'play' ? 'play' : t); }); // tapping the open panel's button closes it
@@ -483,6 +514,7 @@ export class Game {
 
   private setMenuTab(tab: string) {
     this.menuTab = tab;
+    if (tab !== 'play') this.ensureTrap();
     if (tab === 'shop') this.refreshPreviews();
     document.getElementById('menu')?.classList.toggle('panel-open', tab !== 'play');
     document.getElementById('menu')?.classList.toggle('page-full', tab === 'shop' || tab === 'missions' || tab === 'settings');
@@ -792,6 +824,7 @@ export class Game {
   }
 
   private startGame() {
+    this.ensureTrap();
     if (!this.ready) return;
     this.spawner.reset();
     this.endPower(true);
@@ -1026,7 +1059,7 @@ export class Game {
       this.skyT = 0;
       // a long coin line is there from the very first second (the regular lines below start at -77 m): fill -11 .. -75 m now
       // two lines per lane now (-11 .. -73 m); the regular line, one line-length further, is spawned at -77 m by updatePower
-      for (const z0 of [-11, -11 - SKY_COUNT * SKY_GAP]) for (const lane of C.LANES) this.spawner.addSkyCoin(lane, JET_HEIGHT + 0.9, z0); // all three lanes
+      for (const z0 of [-11, -11 - SKY_COUNT * SKY_GAP]) this.spawner.addSkyPattern(JET_HEIGHT + 0.9, z0);
     } else if (type === 'hoverboard' || type === 'bike') {
       if (type === 'hoverboard') {
         // the board you bought / chose; a hoverboard pick-up without one bought uses the first board
@@ -1084,7 +1117,7 @@ export class Game {
         this.skyT -= dt;
         if (this.skyT <= 0) {
           this.skyT = (SKY_COUNT * SKY_GAP) / Math.max(this.speed, 8); // exactly one line-length of travel: the next line starts where the last one ended
-          for (const lane of C.LANES) this.spawner.addSkyCoin(lane, JET_HEIGHT + 0.9); // coins up in the sky, in all three lanes
+          this.spawner.addSkyPattern(JET_HEIGHT + 0.9); // coins up in the sky: lines / waves / zigzag
         }
       }
       // it only blinks in the last 2 seconds as a warning, it never disappears before that
@@ -1194,8 +1227,9 @@ export class Game {
       else if (this.player.y < 5) this.camHigh = false;
       const lift = this.camHigh ? cy : Math.min(cy, 4.3);
       const up = this.camHigh ? 0 : THREE.MathUtils.clamp((cy - 4.3) / 6, 0, 1);
-      pos.set(px, 3.1 + lift, 5.4);
-      look.set(px * 0.7, 1.3 + cy, -12 + 7 * up);
+      const onRoof = this.player.floorY > 1 && this.player.hover <= 0 ? 1 : 0; // v34: on a train roof the camera goes higher and looks further ahead, so the view is never blocked
+      pos.set(px, 3.1 + lift + 1.4 * onRoof, 5.4 + 0.8 * onRoof);
+      look.set(px * 0.7, 1.3 + cy, -12 + 7 * up - 8 * onRoof);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));
     this.camPos.lerp(pos, k);

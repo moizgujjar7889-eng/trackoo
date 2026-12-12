@@ -102,7 +102,7 @@ const SETS: CharacterSet[] = [
 export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
 const AIR_TIME = (2 * C.JUMP_V) / C.GRAVITY;
 /** World height of the bottom of the hoverboard (m): just above the rail heads (0.40), clear of the sleepers (0.18). The old board sat at 0.02, inside the track. */
-const BOARD_BOTTOM = 0.72; // v33: it floats 0.3 m above the rails (was 0.42, which looked as if it stood on the track)
+const BOARD_BOTTOM = 1.15; // v33: it floats 0.3 m above the rails (was 0.42, which looked as if it stood on the track)
 /** The bike rides on the track: its wheels touch the sleepers (top 0.18), no hovering and no sinking (it used to sit at 0.02, inside them). */
 const BIKE_BOTTOM = 0.19;
 

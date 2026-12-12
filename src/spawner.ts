@@ -212,6 +212,7 @@ export class Spawner {
   }
 
   reset() {
+    this.menuMode = false;
     for (const o of this.obstacles) this.scene.remove(o.obj);
     this.stars.clear();
     this.dollars.clear();
@@ -234,16 +235,33 @@ export class Spawner {
   }
 
   /** Tidy backdrop for the menu: three parked trains of the same length, one on each track, nothing off the rails. */
+  private menuMode = false;
+  private menuPassT = 2.5;
+  /** menu only: every 7 - 12 s a train comes down the right-hand track at speed and passes right beside the camera */
+  private menuPass(dt: number) {
+    this.menuPassT -= dt;
+    if (this.menuPassT > 0 || this.ambient.some((m) => m.obj.userData.menuPass)) return;
+    const len = 44;
+    const g = this.makeTrainObj(len, 'br');
+    g.userData.menuPass = true;
+    const z = -120 - len / 2;
+    this.place(g, C.LANES[2], z);
+    this.ambient.push({ obj: g, z, len, vz: 32, side: 1 });
+    this.menuPassT = 7 + Math.random() * 5;
+  }
+
   menuScene() {
     this.reset();
+    this.menuMode = true;
+    this.menuPassT = 2;
     // v26: one parked train right behind the runner (his own track, nose 9 m away) and one on the right-hand track standing a little ahead of him
     this.addTrain(C.LANES[1], -9 - 22, 44, 'br', 0);
-    this.addTrain(C.LANES[2], -1.5 - 15, 30, 'br', 0);
     this.addTrain(C.LANES[0], -14 - 22, 44, 'br', 0); // v28: more trains in the menu: left track
     this.addTrain(C.LANES[1], -58 - 22, 44, 'br', 0); // and a second one further back on the runner's track
   }
 
   update(dz: number, dt: number, dist: number, speed: number) {
+    if (this.menuMode) this.menuPass(dt);
     if (dist >= this.cursor) this.spawnRow(dist, speed);
 
     for (let i = this.obstacles.length - 1; i >= 0; i--) {
@@ -323,6 +341,27 @@ export class Spawner {
     for (let i = 0; i < count; i++) this.dollars.add(x, y, z0 - i * SKY_GAP);
   }
 
+  /** v34: one jetpack coin pattern (same length as the three lines it replaces): three lines / two crossing waves / a zigzag */
+  addSkyPattern(y: number, z0 = -C.SPAWN_DIST * 0.55) {
+    const L = C.LANES;
+    const r = Math.random();
+    if (r < 0.34) {
+      for (const lane of L) this.addSkyCoin(lane, y, z0);
+    } else if (r < 0.67) {
+      for (let i = 0; i < SKY_COUNT; i++) {
+        this.dollars.add(Math.sin(i * 0.7) * L[2], y, z0 - i * SKY_GAP);
+        this.dollars.add(-Math.sin(i * 0.7) * L[2], y, z0 - i * SKY_GAP);
+      }
+    } else {
+      for (let i = 0; i < SKY_COUNT; i++) {
+        const ph = (i % 6) / 3;
+        const tri = ph <= 1 ? ph : 2 - ph;
+        this.dollars.add((tri * 2 - 1) * L[2], y, z0 - i * SKY_GAP);
+        this.dollars.add(L[1], y + 1.4, z0 - i * SKY_GAP);
+      }
+    }
+  }
+
   private makePowerObj(type: PowerType): THREE.Group | null {
     if (type === 'token') {
       // gold bar: a picture that always faces the camera (tex/goldbar.webp, 256 x 240)
@@ -354,7 +393,7 @@ export class Spawner {
 
   private spawnPower() {
     const bag: PowerType[] = ['magnet', 'magnet', 'jetpack', 'double', 'sneakers'];
-    if (this.equippedRide) bag.push(this.equippedRide, this.equippedRide); 
+    if (this.equippedRide && this.equippedRide !== 'hoverboard') bag.push(this.equippedRide, this.equippedRide); // v34: no hoverboard pick-ups (it only comes with a double tap)
     const type = bag[Math.floor(Math.random() * bag.length)];
     const obj = this.makePowerObj(type);
     if (!obj) return;
@@ -573,7 +612,7 @@ export class Spawner {
    * Returns the length of the row.
    */
   private spawnCoinRow(z0: number, lanes: number[]): number {
-    const pattern = this.patternIndex++ % 5;
+    const pattern = this.patternIndex++ % 9; // v34: 5 old patterns + zigzag, wave, ping-pong, scattered
     const L = C.LANES;
     if (pattern === 0) {
       // three straight lines side by side
@@ -597,6 +636,34 @@ export class Spawner {
       // one arc to jump through (9 coins, smooth)
       for (let i = 0; i < 9; i++) this.addCoin(L[lanes[0]], 0.95 + 1.9 * Math.sin((Math.PI * i) / 8), z0 - 1 - i * 1.7);
       return 9 * 1.7 + 2;
+    }
+    if (pattern === 5) {
+      // zigzag: a sharp diagonal ladder left - right - left
+      const n = 18;
+      for (let i = 0; i < n; i++) {
+        const ph = (i % 8) / 4; // 0..2
+        const tri = ph <= 1 ? ph : 2 - ph; // 0..1..0
+        this.addCoin(L[1] + (tri * 2 - 1) * L[2], 0.95, z0 - 1 - i * 1.7);
+      }
+      return n * 1.7 + 2;
+    }
+    if (pattern === 6) {
+      // smooth wave across the three lanes
+      const n = 20;
+      for (let i = 0; i < n; i++) this.addCoin(L[1] + Math.sin(i * 0.5) * L[2], 0.95, z0 - 1 - i * 1.6);
+      return n * 1.6 + 2;
+    }
+    if (pattern === 7) {
+      // ping-pong: two coins in a lane, two in the next, back and forth
+      const path = [0, 1, 2, 1, 0, 1, 2];
+      path.forEach((lane, k) => { for (let i = 0; i < 2; i++) this.addCoin(L[lane], 0.95, z0 - 1 - (k * 2 + i) * 1.8); });
+      return path.length * 2 * 1.8 + 2;
+    }
+    if (pattern === 8) {
+      // scattered: coins here and there in random lanes
+      let z = z0 - 1;
+      for (let i = 0; i < 14; i++) { this.addCoin(L[Math.floor(Math.random() * 3)] + (Math.random() - 0.5) * 0.8, 0.95, z); z -= 1.6 + Math.random() * 1.6; }
+      return z0 - z + 2;
     }
     // two lines in neighbouring lanes
     const a = Math.random() < 0.5 ? 0 : 1;
