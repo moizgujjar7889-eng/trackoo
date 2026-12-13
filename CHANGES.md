@@ -1,3 +1,12 @@
+# v59
+- Heroes: runner and podium much bigger, podium is a 3D stepped disc (dark body, gold rim, cyan ring) centred under the runner; crisp vector stat icons; glossy 3D EQUIP button with gold wings; layout re-spaced so nothing overlaps.
+- Maple removed (model, face, game-over art, stats, price).
+- Game Over: runner stands straight, facing the camera (neutral pose).
+
+# v58
+- Heroes: podium is fully on screen above the strip (camera stepped back, podium smaller); wallet pill refreshes when the page opens.
+- Game Over: shows the chosen hero's own 3D picture (the old Saffron art is only a fallback). Continue button text shortened to fit.
+
 # v48
 - Some parked trains (about 1 in 4, the longer ones) carry the TRACKOO graffiti on both sides (public/tex/train_graffiti.webp).
 - Heroes page rebuilt like the reference: gold name card, SELECTED / price chip, blue podium under the hero, wallet pill, face strip with yellow arrows, big EQUIP / UNLOCK button with wings.
