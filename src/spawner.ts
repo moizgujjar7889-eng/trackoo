@@ -129,9 +129,19 @@ function makeStarCoin(tex: THREE.Texture): { geo: THREE.BufferGeometry; mat: THR
   return { geo, mat: [new THREE.MeshBasicMaterial({ color: 0xe08a0c, fog: false }), face, face] };
 }
 
+let graffitiTex: THREE.Texture | undefined;
 const TRAIN_TEX_M = 11.2; // metres of train covered by one copy of the side texture
 
 export class Spawner {
+  static graffiti() {
+    if (!graffitiTex) {
+      graffitiTex = new THREE.TextureLoader().load('tex/train_graffiti.webp');
+      graffitiTex.colorSpace = THREE.SRGBColorSpace;
+      graffitiTex.anisotropy = 4;
+      graffitiTex.wrapS = THREE.RepeatWrapping;
+    }
+    return graffitiTex;
+  }
   obstacles: Obstacle[] = [];
   ambient: Ambient[] = [];
   onHorn: () => void = () => {};
@@ -841,6 +851,23 @@ export class Spawner {
       // Child meshes are placed at y=0.3; use their actual model-space top,
       // not the bounding-box height (which assumes the source origin is at its feet).
       roofH = Math.min(roofH, 0.3 + sourceBounds.max.y * TRAIN_Y);
+    }
+    // v48: some parked trains carry the TRACKOO graffiti on both sides (about 1 in 4, never the short ones)
+    if (style === 'br' && len >= 16 && Number.isFinite(roofH) && Math.random() < 0.25) {
+      const tex = Spawner.graffiti();
+      const dh = Math.min(2.4, (roofH - 0.3) * 0.75);
+      const dw = len - 1.2; // the paint runs the whole length: the picture repeats every dh * 5.3 m
+      const rep = Math.max(1, Math.round(dw / (dh * 5.3)));
+      const mat = new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.FrontSide });
+      for (const sgn of [1, -1]) {
+        const pg = new THREE.PlaneGeometry(dw, dh);
+        const uv = pg.getAttribute('uv');
+        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * rep);
+        const m = new THREE.Mesh(pg, mat);
+        m.rotation.y = sgn * Math.PI / 2;
+        m.position.set(sgn * (hw + 0.03), 0.3 + (roofH - 0.3) * 0.5, 0);
+        g.add(m);
+      }
     }
     if ((style === 'br' || style === 'lhb') && Number.isFinite(roofH)) g.userData.roof = roofH; // flat collision plane at the lowest carriage roof
     g.userData.hw = THREE.MathUtils.clamp(hw, 1.0, 1.5);

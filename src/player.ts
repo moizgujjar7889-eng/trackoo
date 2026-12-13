@@ -32,6 +32,37 @@ interface CharacterSet {
  *   gs = idle hip height / 0.8952 (Obsidian: Fall / Land / Ride were made on his rig)
  * `ownIdle`: the character has its own idle file (Idle.fbx inside its folder); otherwise the shared idle is used and scaled with `ks`.
  */
+
+/** v46: some hero FBX files (Ember, Marble, Cobalt, Coral, Maple, Lagoon) ship without normals, so they were lit black. Build smooth normals (shared by position). */
+function smoothNormals(geo: THREE.BufferGeometry) {
+  if (!geo || geo.getAttribute('normal')) return;
+  const pos = geo.getAttribute('position');
+  if (!pos) return;
+  const idx = geo.index;
+  const n = idx ? idx.count : pos.count;
+  const key = (i: number) => `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+  const acc = new Map<string, THREE.Vector3>();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const vi = (k: number) => (idx ? idx.getX(k) : k);
+  for (let k = 0; k + 2 < n; k += 3) {
+    const i0 = vi(k), i1 = vi(k + 1), i2 = vi(k + 2);
+    a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+    const f = c.sub(b).cross(a.sub(b)); // area-weighted face normal
+    for (const i of [i0, i1, i2]) {
+      const kk = key(i);
+      const v = acc.get(kk);
+      if (v) v.add(f); else acc.set(kk, f.clone());
+    }
+  }
+  const out = new Float32Array(pos.count * 3);
+  const t = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    t.copy(acc.get(key(i)) ?? new THREE.Vector3(0, 1, 0)).normalize();
+    out[i * 3] = t.x; out[i * 3 + 1] = t.y; out[i * 3 + 2] = t.z;
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+}
+
 function kid(id: string, name: string, ks: number, zs: number, gs: number, ownIdle = true): CharacterSet {
   return {
     id,
@@ -60,39 +91,12 @@ function kid(id: string, name: string, ks: number, zs: number, gs: number, ownId
   };
 }
 
-// Saffron (the original hero, folder "zayn") is the default; the other characters are selectable and unlocked with coins.
+// Ember is the default hero (Saffron and Coral were removed in v47); the other characters are selectable and unlocked with coins.
 const SETS: CharacterSet[] = [
-  {
-    // Saffron (default hero): Mixamo rig with its own clips. The supplied stumble clip uses the same rig.
-    id: 'zayn',
-    name: 'Saffron',
-    dir: 'models/zayn/',
-    main: 'Character.fbx',
-    mainHasRun: false,
-    keepMaps: true,
-    jumpLand: 0.73,
-    dieStart: 0.5,
-    flattenJump: true,
-    hipScale: { stumble: 1.096, fall: 0.894, land: 0.894, ride: 0.894 }, // Fall / Land / Ride were made on a character with idle hip height 0.8952 (Zayn 0.8006)
-    clips: [
-      ['run', 'Run.fbx'],
-      ['idle', 'Idle.fbx'],
-      ['jump', 'Jump.fbx'],
-      ['slide', 'Slide.fbx'],
-      ['die', 'Die.fbx'],
-      ['stumble', 'Stumble.fbx'],
-      ['fly', '../shared/Fly.fbx'], // jetpack flight (Mixamo "Flying", made on the Zayn rig)
-      ['kick', '../shared/Kick.fbx'], // one-shot Flying Bicycle Kick, played when a hoverboard / bike breaks
-      ['fall', '../shared/Fall.fbx'], // Mixamo "Falling Idle": dropping off a roof / ramp edge / after the jetpack
-      ['land', '../shared/Land.fbx'], // Mixamo "Hard Landing": only after a long fall (jetpack)
-      ['ride', '../shared/Ride.fbx'], // Mixamo "Skateboarding": standing on the hoverboard
-    ],
-  },
   //        id          name        ks     zs     gs
   kid('ember', 'Ember', 0.689, 0.630, 0.563),
   kid('marble', 'Marble', 0.645, 0.590, 0.527),
   kid('cobalt', 'Cobalt', 0.689, 0.630, 0.563),
-  kid('coral', 'Coral', 0.579, 0.529, 0.473),
   kid('maple', 'Maple', 0.736, 0.673, 0.602),
   kid('lagoon', 'Lagoon', 0.673, 0.615, 0.550),
   kid('obsidian', 'Obsidian', 1.223, 1.118, 1.0), // its idle is the one the Fall / Land / Ride clips were made on: no scaling needed
@@ -688,6 +692,7 @@ export class Player {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.frustumCulled = false;
+      smoothNormals(mesh.geometry);
       const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const converted = source.map((material) => {
         const phong = material as THREE.MeshPhongMaterial;

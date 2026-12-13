@@ -30,6 +30,7 @@ export class Game {
   private player: Player;
   private dog: Dog;
   private police: Police;
+  private podium!: THREE.Group;
   private sets: SetPieces;
   private clock = new THREE.Clock();
   private loopStarted = false;
@@ -116,6 +117,22 @@ export class Game {
     this.sets.ambient = { count: () => this.spawner.ambientCount(), block: (on) => { this.spawner.ambientBlocked = on; } };
     this.dog = new Dog(this.scene);
     this.police = new Police(this.scene);
+    {
+      const pod = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.08, 0.14, 48), new THREE.MeshBasicMaterial({ color: 0x123f9c }));
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.02, 48), new THREE.MeshBasicMaterial({ color: 0x2a7bff }));
+      top.position.y = 0.08;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.035, 8, 64), new THREE.MeshBasicMaterial({ color: 0x7fe9ff }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.1;
+      const gold = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.04, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffc72a }));
+      gold.rotation.x = Math.PI / 2; gold.position.y = 0.0;
+      pod.add(disc, top, ring, gold);
+      pod.position.y = C.FLOOR_Y + 0.07;
+      pod.visible = false;
+      pod.scale.setScalar(0.72);
+      this.podium = pod;
+      this.scene.add(pod);
+    }
     this.dog.onBark = () => audio.bark();
     void this.dog.load(); // optional: if the file is missing the game simply has no dog
 
@@ -173,7 +190,7 @@ export class Game {
     this.setReady(false);
     // the menu opens right away; the character appears as soon as its files arrive
     $('charName').textContent = 'Loading...';
-    this.playerLoad = this.player.load(this.save.char ?? 'zayn').then(() => {
+    this.playerLoad = this.player.load(this.save.char ?? 'ember').then(() => {
       this.showCharName();
       this.refreshMenu();
     });
@@ -357,7 +374,9 @@ export class Game {
         this.showCharName();
       }
     };
-    $('heroAct').onclick = () => { if (!this.isOwned(this.player.charId)) this.buyChar(); };
+    $('heroAct').onclick = () => { if (!this.isOwned(this.player.charId)) this.buyChar(); else ($('pageBack') as HTMLElement).click(); };
+    $('heroL').onclick = () => $('heroThumbs').scrollBy({ left: -200 });
+    $('heroR').onclick = () => $('heroThumbs').scrollBy({ left: 200 });
     $('heroThumbs').onclick = (e) => {
       const b = (e.target as HTMLElement).closest('button');
       const to = CHARACTERS.findIndex((c) => c.id === b?.getAttribute('data-hid'));
@@ -457,10 +476,10 @@ export class Game {
   }
 
   private picking = false;
-  private static readonly CHAR_PRICE: Record<string, number> = { zayn: 0, ember: 30, marble: 35, cobalt: 40, coral: 45, maple: 55, lagoon: 65, obsidian: 80, cotton: 100 };
+  private static readonly CHAR_PRICE: Record<string, number> = { ember: 0, marble: 35, cobalt: 40, maple: 55, lagoon: 65, obsidian: 80, cotton: 100 };
   // v44: hero stats (3 = normal, Zayn is unchanged). speed = star (2x) time, magnet / jet = power-up time, score = score gain
-  private static readonly STATS: Record<string, number[]> = { zayn: [3, 3, 3, 3], ember: [5, 2, 3, 3], marble: [3, 4, 2, 4], cobalt: [4, 3, 4, 3], coral: [3, 5, 3, 4], maple: [4, 3, 5, 4], lagoon: [4, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
-  private static readonly DESC: Record<string, string> = { zayn: 'A cool runner with big dreams!', ember: 'Fast feet, short magnet.', marble: 'Loves coins. Magnet master.', cobalt: 'Quick and balanced.', coral: 'Coins fly to her.', maple: 'Jetpack pro.', lagoon: 'Great at everything.', obsidian: 'Strong in every run.', cotton: 'The best of the best!' };
+  private static readonly STATS: Record<string, number[]> = { ember: [5, 2, 3, 3], marble: [3, 4, 2, 4], cobalt: [4, 3, 4, 3], maple: [4, 3, 5, 4], lagoon: [4, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
+  private static readonly DESC: Record<string, string> = { ember: 'Fast feet, short magnet.', marble: 'Loves coins. Magnet master.', cobalt: 'Quick and balanced.', maple: 'Jetpack pro.', lagoon: 'Great at everything.', obsidian: 'Strong in every run.', cotton: 'The best of the best!' };
   private stat(i: number) { return (Game.STATS[this.player.charId] ?? [3, 3, 3, 3])[i]; }
   private statMul(i: number, k = 0.08) { return 1 + (this.stat(i) - 3) * k; }
   // v45: a round 3D portrait of each hero, cut out of the game's own picture the first time that hero is shown on the Heroes page, then kept on the phone
@@ -475,8 +494,13 @@ export class Game {
     if (id !== this.player.charId) return;
     try {
       const el = this.renderer.domElement;
-      const head = new THREE.Vector3(0, 2.0, 0).project(this.camera);
-      const edge = new THREE.Vector3(0.3, 2.0, 0).project(this.camera);
+      let bone: THREE.Object3D | undefined;
+      (this.player as unknown as { main: THREE.Object3D }).main.traverse((o) => { if (!bone && /head$/i.test(o.name)) bone = o; });
+      if (!bone) return;
+      const hp = bone.getWorldPosition(new THREE.Vector3());
+      hp.y += C.VISUAL_H * 0.025; hp.x -= C.VISUAL_H * 0.03;
+      const head = hp.clone().project(this.camera);
+      const edge = hp.clone().add(new THREE.Vector3(C.VISUAL_H * 0.105, 0, 0)).project(this.camera);
       const r = Math.abs(edge.x - head.x) * el.width / 2 * 1.15;
       const cx = (head.x * 0.5 + 0.5) * el.width, cy = (-head.y * 0.5 + 0.5) * el.height;
       const c = document.createElement('canvas');
@@ -495,8 +519,12 @@ export class Game {
     const names = ['Speed', 'Magnet', 'Jetpack', 'Score Boost'];
     $('heroBars').innerHTML = names.map((n, i) => `<div class="hb"><span>${n}</span><b>${Array.from({ length: 7 }, (_, k) => `<i class="${k < this.stat(i) ? 'on' : ''}"></i>`).join('')}</b></div>`).join('');
     const owned = this.isOwned(id);
+    $('heroTitle').textContent = CHARACTERS.find((c) => c.id === id)?.name ?? '';
+    $('heroState').innerHTML = owned ? '<b>&#10003; SELECTED</b>' : `<b><i class="lockicon"></i><img class="gi" src="tex/goldbar.webp" alt="gold"> ${this.charPrice(id)}</b>`;
+    $('heroCoins').textContent = String(this.save.coins);
+    $('heroGold').textContent = String(this.save.tokens);
     const act = $('heroAct');
-    act.innerHTML = owned ? '&#10003; SELECTED' : `UNLOCK \u00B7 <img class="gi" src="tex/goldbar.webp" alt="gold"> ${this.charPrice(id)}`;
+    act.textContent = owned ? 'EQUIP' : 'UNLOCK';
     act.classList.toggle('sel', owned);
     $('heroThumbs').innerHTML = CHARACTERS.map((c) => `<button data-hid="${c.id}" class="${c.id === id ? 'cur' : ''}">${this.faceSrc(c.id) ? `<img class="face" src="${this.faceSrc(c.id)}" alt="">` : `<em>${c.name[0]}</em>`}<span>${c.name}</span>${this.isOwned(c.id) ? '' : '<i class="lockicon"></i>'}</button>`).join('');
   }
@@ -1132,6 +1160,8 @@ export class Game {
       this.spawner.update(0, dt, 0, 0); // side trains keep passing behind the menu
       this.player.update(dt, 0);
       if (this.menuTab === 'play') { this.police.menu(dt); this.dog.menu(dt); } else { this.police.hide(); this.dog.reset(); }
+      this.podium.visible = this.menuTab === 'characters';
+      if (this.podium.visible) { const m = (this.player as unknown as { main?: THREE.Object3D }).main; if (m) { const p = m.getWorldPosition(new THREE.Vector3()); this.podium.position.x = p.x; this.podium.position.z = p.z; } }
     }
     this.updateCamera(dt);
   }

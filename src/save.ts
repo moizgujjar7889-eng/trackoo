@@ -32,7 +32,7 @@ const DEFAULTS: SaveData = {
   best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '',
   soundEnabled: true, musicEnabled: true, quality: 'medium',
   tutorialSeen: false, missionDate: '', missionProgress: 0, missionClaimed: false,
-  missions: [], missionSet: 0, unlockedChars: ['zayn'], loginDate: '', loginDay: 0,
+  missions: [], missionSet: 0, unlockedChars: ['ember'], loginDate: '', loginDay: 0,
 };
 
 export function loadSave(): SaveData {
@@ -68,13 +68,13 @@ export function loadSave(): SaveData {
               .map((m: any) => ({ k: m.k as MissionKind, target: Number(m.target), progress: Math.max(0, Number(m.progress) || 0) }))
           : [],
         missionSet: Math.max(0, Math.floor(Number(d.missionSet) || 0)),
-        unlockedChars: Array.isArray(d.unlockedChars) ? [...new Set<string>(['zayn', ...d.unlockedChars.filter((v: unknown) => typeof v === 'string')])] : ['zayn'],
+        unlockedChars: Array.isArray(d.unlockedChars) ? [...new Set<string>(['ember', ...d.unlockedChars.filter((v: unknown) => typeof v === 'string')])] : ['ember'],
         loginDate: typeof d.loginDate === 'string' ? d.loginDate : '',
         loginDay: Math.max(0, Math.min(6, Math.floor(Number(d.loginDay) || 0))),
       };
     }
   } catch { /* ignore corrupt/old saves */ }
-  return { ...DEFAULTS, ownedRides: [...DEFAULTS.ownedRides], ownedBoards: [], missions: [], unlockedChars: ['zayn'] };
+  return { ...DEFAULTS, ownedRides: [...DEFAULTS.ownedRides], ownedBoards: [], missions: [], unlockedChars: ['ember'] };
 }
 
 export function writeSave(d: SaveData) {
@@ -87,12 +87,13 @@ export function migrateChars(d: SaveData, validIds: string[]): boolean {
   const before = JSON.stringify([d.char, d.charV, d.coins, d.unlockedChars]);
   if (d.charV !== 5) {
     if (d.unlockedChars.includes('kstar')) d.coins += 600; // K-Star was bought for 600 coins: refunded
-    d.unlockedChars = [...new Set(['zayn', ...d.unlockedChars.map((id) => RENAMED_CHARS[id] ?? id).filter((id) => validIds.includes(id))])];
-    const was = d.char ?? 'zayn';
-    d.char = (d.charV ?? 0) < 4 ? 'zayn' : RENAMED_CHARS[was] ?? was; // saves older than v4 always started with the default hero
+    d.unlockedChars = [...new Set(['ember', ...d.unlockedChars.map((id) => RENAMED_CHARS[id] ?? id).filter((id) => validIds.includes(id))])];
+    const was = d.char ?? 'ember';
+    d.char = (d.charV ?? 0) < 4 ? 'ember' : RENAMED_CHARS[was] ?? was; // saves older than v4 always started with the default hero
     d.charV = 5;
   }
-  if (!d.unlockedChars.includes(d.char ?? 'zayn') || !validIds.includes(d.char ?? 'zayn')) d.char = 'zayn';
+  if (!d.unlockedChars.includes('ember')) d.unlockedChars.push('ember'); // the default hero is always owned
+  if (!d.unlockedChars.includes(d.char ?? 'ember') || !validIds.includes(d.char ?? 'ember')) d.char = 'ember';
   return JSON.stringify([d.char, d.charV, d.coins, d.unlockedChars]) !== before;
 }
 
