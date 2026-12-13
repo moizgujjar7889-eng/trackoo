@@ -733,6 +733,28 @@
 #heroThumbs .lockicon{position:absolute;top:2px;right:2px;transform:scale(.7)}
 #heroAct{width:min(86vw,300px);font-size:20px}#heroAct{background:linear-gradient(#8cf26a,#2fb82a 55%,#1b8a1c);border:3px solid #d8ffc8;color:#fff;box-shadow:0 5px 0 #0d5a12,0 10px 16px #0007}#heroAct.sel{filter:saturate(.85)}
 #heroAct .gi{width:22px;height:20px;object-fit:contain;vertical-align:middle}</style>
+<style>/* v48 Heroes like the reference */
+[data-menu-panel=characters] .ribbon{display:none}
+#heroWallet{position:absolute;right:4px;bottom:calc(100vh - 58px);display:flex;gap:6px;z-index:6}
+#heroWallet span{display:flex;align-items:center;gap:5px;padding:3px 8px 3px 4px;border-radius:20px;background:linear-gradient(#2a62cc,#0e2f80);border:2px solid #ffd24a;color:#fff;font:900 12px system-ui;box-shadow:0 3px 0 #061a44}
+#heroWallet .gi{width:22px;height:18px;object-fit:contain}
+#heroCard{padding:10px 10px 12px;border-radius:18px;background:linear-gradient(180deg,#1d52c4f2,#0a2468f2);border:2px solid #5fc3ff;box-shadow:0 0 14px #36c8ff66,0 5px 0 #061a44,0 10px 18px #0007;width:150px}
+#heroTitle{font:900 italic 24px system-ui;text-align:center;color:#ffd24a;text-shadow:0 2px 0 #7a4a00,0 0 8px #ffb30088;border-bottom:2px solid #38a9ff88;padding-bottom:3px;margin-bottom:5px;letter-spacing:1px;text-transform:uppercase}
+#heroState{margin-top:8px;display:flex;justify-content:center}
+#heroState b{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:14px;background:linear-gradient(#2d8cff,#103f9a);border:2px solid #9fe6ff;color:#fff;font:900 13px system-ui}
+#heroState .gi{width:20px;height:16px;object-fit:contain}
+#heroStrip{display:flex;align-items:center;gap:4px;width:100%;padding:6px 2px 4px;background:linear-gradient(#0d2f8acc,#07194f)}
+#heroL,#heroR{flex:none;width:26px;height:44px;border:0;background:linear-gradient(#ffe36a,#f2a000);clip-path:polygon(100% 0,100% 100%,0 50%);filter:drop-shadow(0 2px 0 #7a4a00)}
+#heroR{clip-path:polygon(0 0,0 100%,100% 50%)}
+#heroThumbs{flex:1;scroll-behavior:smooth}
+#heroThumbs button{width:66px}
+#heroThumbs .face{width:48px;height:48px}
+#heroThumbs button.cur::after{content:"\2713";position:absolute;top:-6px;right:-4px;width:20px;height:20px;border-radius:50%;background:#2fb82a;color:#fff;font:900 13px/20px system-ui;border:2px solid #fff}
+#heroAct{overflow:visible;position:relative;width:min(70vw,260px);height:58px;font-size:26px;letter-spacing:2px;margin:6px auto 4px}
+#heroAct::before,#heroAct::after{content:"";position:absolute;top:2px;width:44px;height:54px;background:linear-gradient(#ffe36a,#f2a000);filter:drop-shadow(0 2px 0 #7a4a00);z-index:-1}
+#heroAct::before{left:-30px;clip-path:polygon(100% 0,40% 8%,0 30%,50% 40%,0 62%,55% 70%,20% 92%,100% 100%)}
+#heroAct::after{right:-30px;clip-path:polygon(0 0,60% 8%,100% 30%,50% 40%,100% 62%,45% 70%,80% 92%,0 100%)}
+</style>
 </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -775,8 +797,9 @@
             <div id="charName">...</div>
             <button id="charNext" class="arrow" aria-label="Next character"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </div>
-          <div id="heroCard"><div id="heroDesc"></div><div id="heroBars"></div></div>
-          <div id="heroThumbs"></div>
+          <div id="heroWallet"><span><i class="cn"></i><b id="heroCoins">0</b></span><span><img class="gi" src="tex/goldbar.webp" alt="gold"><b id="heroGold">0</b></span></div>
+          <div id="heroCard"><div id="heroTitle"></div><div id="heroDesc"></div><div id="heroBars"></div><div id="heroState"></div></div>
+          <div id="heroStrip"><button id="heroL" aria-label="Scroll left"></button><div id="heroThumbs"></div><button id="heroR" aria-label="Scroll right"></button></div>
           <button id="heroAct" class="btn"></button>
         </section>
         <section class="menu-panel hidden" data-menu-panel="shop">

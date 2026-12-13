@@ -1,3 +1,15 @@
+# v48
+- Some parked trains (about 1 in 4, the longer ones) carry the TRACKOO graffiti on both sides (public/tex/train_graffiti.webp).
+- Heroes page rebuilt like the reference: gold name card, SELECTED / price chip, blue podium under the hero, wallet pill, face strip with yellow arrows, big EQUIP / UNLOCK button with wings.
+
+# v47
+- Saffron and Coral removed from the game (models deleted). Ember is now the free default hero. Old saves move to Ember.
+- Remaining hero textures shrunk to 512 px. Face portraits follow the head bone.
+
+# v46
+- FIX: Ember, Marble, Cobalt, Coral, Maple and Lagoon were lit black (their FBX files have no normals): smooth normals are now built when loading.
+- Textures shrunk: Saffron 2.2->0.7 MB, Police 3.8->0.5 MB, Cotton, Obsidian; train/sign PNGs. Police is loaded on demand, not pre-downloaded.
+
 # v45
 - Heroes strip shows a round 3D face of each hero (cut from the game's own picture the first time that hero is shown, then kept on the phone).
 - FIX: models/coral and models/maple were missing from the zip (Coral / Maple could not load): restored.
