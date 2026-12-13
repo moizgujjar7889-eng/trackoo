@@ -4,7 +4,13 @@ export type MissionKind = 'coins' | 'dist' | 'jumps' | 'slides' | 'powers';
 export interface MissionState { k: MissionKind; target: number; progress: number }
 const MISSION_KINDS: MissionKind[] = ['coins', 'dist', 'jumps', 'slides', 'powers'];
 
+import { newQuests, type Quests } from './quests';
+
 export interface SaveData {
+  boost: string;
+  offerDay: string;
+  x2Run: boolean;
+  quests: Quests;
   best: number;
   coins: number;
   char?: string;
@@ -18,6 +24,8 @@ export interface SaveData {
   musicEnabled: boolean;
   quality: GraphicsQuality;
   tutorialSeen: boolean;
+  language: 'en' | 'ur';
+  controls: 'swipe' | 'tap';
   missionDate: string;
   missionProgress: number;
   missionClaimed: boolean;
@@ -29,9 +37,9 @@ export interface SaveData {
 }
 const KEY = 'karachi-dash-3d-save';
 const DEFAULTS: SaveData = {
-  best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '',
+  boost: '', offerDay: '', x2Run: false, quests: newQuests(), best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '',
   soundEnabled: true, musicEnabled: true, quality: 'medium',
-  tutorialSeen: false, missionDate: '', missionProgress: 0, missionClaimed: false,
+  tutorialSeen: false, language: 'en', controls: 'swipe', missionDate: '', missionProgress: 0, missionClaimed: false,
   missions: [], missionSet: 0, unlockedChars: ['ember'], loginDate: '', loginDay: 0,
 };
 
@@ -45,6 +53,10 @@ export function loadSave(): SaveData {
       const equipped = d.equippedRide === 'hoverboard' || d.equippedRide === 'bike' ? d.equippedRide : null;
       const quality = d.quality === 'low' || d.quality === 'high' ? d.quality : 'medium';
       return {
+        quests: { ...newQuests(), ...(d.quests && typeof d.quests === 'object' ? d.quests : {}) },
+        boost: ['magnet', 'jetpack', 'sneakers', 'double'].includes(d.boost) ? d.boost : '',
+        offerDay: typeof d.offerDay === 'string' ? d.offerDay : '',
+        x2Run: d.x2Run === true,
         best: Number(d.best) || 0,
         coins: Number(d.coins) || 0,
         char: typeof d.char === 'string' ? d.char : undefined,
@@ -57,6 +69,8 @@ export function loadSave(): SaveData {
         soundEnabled: d.soundEnabled !== false,
         musicEnabled: d.musicEnabled !== false,
         quality,
+        language: d.language === 'ur' ? 'ur' : 'en',
+        controls: d.controls === 'tap' ? 'tap' : 'swipe',
         tutorialSeen: d.tutorialSeen === true,
         missionDate: typeof d.missionDate === 'string' ? d.missionDate : '',
         missionProgress: Math.max(0, Number(d.missionProgress) || 0),
@@ -74,7 +88,13 @@ export function loadSave(): SaveData {
       };
     }
   } catch { /* ignore corrupt/old saves */ }
-  return { ...DEFAULTS, ownedRides: [...DEFAULTS.ownedRides], ownedBoards: [], missions: [], unlockedChars: ['ember'] };
+  return { ...DEFAULTS, quests: newQuests(), ownedRides: [...DEFAULTS.ownedRides], ownedBoards: [], missions: [], unlockedChars: ['ember'] };
+}
+
+/** Erase coins, unlocks and records; the player's settings stay. */
+export function resetProgress(d: SaveData) {
+  const { soundEnabled, musicEnabled, quality, language, controls } = d;
+  writeSave({ ...DEFAULTS, quests: newQuests(), ownedRides: [], ownedBoards: [], missions: [], unlockedChars: ['ember'], soundEnabled, musicEnabled, quality, language, controls });
 }
 
 export function writeSave(d: SaveData) {

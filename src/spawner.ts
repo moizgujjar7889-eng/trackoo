@@ -130,12 +130,13 @@ function makeStarCoin(tex: THREE.Texture): { geo: THREE.BufferGeometry; mat: THR
 }
 
 let graffitiTex: THREE.Texture | undefined;
+const graffitiMat = new THREE.MeshBasicMaterial({ visible: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const TRAIN_TEX_M = 11.2; // metres of train covered by one copy of the side texture
 
 export class Spawner {
   static graffiti() {
     if (!graffitiTex) {
-      graffitiTex = new THREE.TextureLoader().load('tex/train_graffiti.webp');
+      graffitiTex = new THREE.TextureLoader().load('tex/train_graffiti.webp', () => { graffitiMat.map = graffitiTex!; graffitiMat.visible = true; graffitiMat.needsUpdate = true; });
       graffitiTex.colorSpace = THREE.SRGBColorSpace;
       graffitiTex.anisotropy = 4;
       graffitiTex.wrapS = THREE.RepeatWrapping;
@@ -853,17 +854,16 @@ export class Spawner {
       roofH = Math.min(roofH, 0.3 + sourceBounds.max.y * TRAIN_Y);
     }
     // v48: some parked trains carry the TRACKOO graffiti on both sides (about 1 in 4, never the short ones)
-    if (style === 'br' && len >= 16 && Number.isFinite(roofH) && Math.random() < 0.25) {
-      const tex = Spawner.graffiti();
+    if (style === 'br' && len >= 10 && Number.isFinite(roofH)) {
+      Spawner.graffiti();
       const dh = Math.min(2.4, (roofH - 0.3) * 0.75);
-      const dw = len - 1.2; // the paint runs the whole length: the picture repeats every dh * 5.3 m
-      const rep = Math.max(1, Math.round(dw / (dh * 5.3)));
-      const mat = new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.FrontSide });
+      const dw = len - 1.2; // the paint runs the whole length: the picture repeats every dh * 4.92 m
+      const rep = Math.max(1, Math.round(dw / (dh * 4.92)));
       for (const sgn of [1, -1]) {
         const pg = new THREE.PlaneGeometry(dw, dh);
         const uv = pg.getAttribute('uv');
         for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * rep);
-        const m = new THREE.Mesh(pg, mat);
+        const m = new THREE.Mesh(pg, graffitiMat);
         m.rotation.y = sgn * Math.PI / 2;
         m.position.set(sgn * (hw + 0.03), 0.3 + (roofH - 0.3) * 0.5, 0);
         g.add(m);

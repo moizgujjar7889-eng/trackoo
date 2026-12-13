@@ -97,7 +97,6 @@ const SETS: CharacterSet[] = [
   kid('ember', 'Ember', 0.689, 0.630, 0.563),
   kid('marble', 'Marble', 0.645, 0.590, 0.527),
   kid('cobalt', 'Cobalt', 0.689, 0.630, 0.563),
-  kid('maple', 'Maple', 0.736, 0.673, 0.602),
   kid('lagoon', 'Lagoon', 0.673, 0.615, 0.550),
   kid('obsidian', 'Obsidian', 1.223, 1.118, 1.0), // its idle is the one the Fall / Land / Ride clips were made on: no scaling needed
   kid('cotton', 'Cotton', 1.441, 1.317, 1.178, false), // her supplied clip is a one-time "idle to walk", not a loop: she uses the shared idle

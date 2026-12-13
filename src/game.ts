@@ -1,3 +1,6 @@
+import { renderOffers, type Boost } from './offers';
+import { bumpQuests, renderQuests } from './quests';
+import { setLanguage } from './i18n';
 import * as THREE from 'three';
 import { C } from './config';
 import type { Assets } from './assets';
@@ -10,8 +13,10 @@ import { Police } from './police';
 import { SetPieces } from './setpieces';
 import { audio } from './audio';
 import { BOARDS, boardDef } from './boards';
-import { loadSave, writeSave, migrateChars, migrateBoards, type RideId, type GraphicsQuality, type MissionKind } from './save';
+import { HeroStage } from './heroStage';
+import { loadSave, writeSave, resetProgress, migrateChars, migrateBoards, type RideId, type GraphicsQuality, type MissionKind } from './save';
 import { newMissionSet, missionText, multiplierFor, superBoxReward, DAILY_REWARDS } from './missions';
+
 
 type State = 'menu' | 'run' | 'dead';
 
@@ -21,8 +26,19 @@ const JET_HEIGHT = 19; // v34 (was 15.5): higher flight // jetpack flight height
 
 const BOARD_FALLBACK_SVG = '<svg viewBox="0 0 64 40"><ellipse cx="32" cy="34" rx="22" ry="3" fill="#0006"/><path d="M6 22c6-8 46-8 52 0-6 8-46 8-52 0z" fill="#3b6fe0" stroke="#cfe6ff" stroke-width="2"/><ellipse cx="32" cy="20" rx="20" ry="4" fill="#7fe3ff"/></svg>';
 
+
+// v59: crisp vector stat icons (glossy, no pixels to blur)
+const SV = (body: string) => `<svg class="hi" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="gy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a0"/><stop offset=".5" stop-color="#ffc21f"/><stop offset="1" stop-color="#e07a00"/></linearGradient><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a7a"/><stop offset="1" stop-color="#c4101f"/></linearGradient><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd3ff"/><stop offset="1" stop-color="#1c63e0"/></linearGradient></defs>${body}</svg>`;
+const HERO_ICONS = [
+  SV('<path d="M8 33l8-4 6 3 10-9 6 2 4 8-4 5H10z" fill="url(#gb)" stroke="#0b2f8f" stroke-width="2" stroke-linejoin="round"/><path d="M14 36h26" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M4 22l8-2M2 28l7-1" stroke="#ffd24a" stroke-width="3" stroke-linecap="round"/>'),
+  SV('<path d="M10 40V22a14 14 0 0 1 28 0v18H30V22a6 6 0 0 0-12 0v18z" fill="url(#gr)" stroke="#7d0a14" stroke-width="2" stroke-linejoin="round"/><path d="M10 33h8v7h-8zM30 33h8v7h-8z" fill="#e8eef8" stroke="#5b6b86" stroke-width="2" stroke-linejoin="round"/><path d="M15 17a10 10 0 0 1 8-6" stroke="#fff" stroke-opacity=".7" stroke-width="2.5" fill="none" stroke-linecap="round"/>'),
+  SV('<path d="M24 4c7 6 9 15 8 25H16C15 19 17 10 24 4z" fill="#f4f7ff" stroke="#3a4a78" stroke-width="2" stroke-linejoin="round"/><circle cx="24" cy="19" r="4.5" fill="url(#gb)" stroke="#0b2f8f" stroke-width="2"/><path d="M16 22l-7 10 7-2zM32 22l7 10-7-2z" fill="url(#gr)" stroke="#7d0a14" stroke-width="2" stroke-linejoin="round"/><path d="M19 31h10l-5 13z" fill="url(#gy)" stroke="#a85a00" stroke-width="2" stroke-linejoin="round"/>'),
+  SV('<path d="M24 3l6.2 13.2 14.3 1.8-10.5 9.9 2.7 14.2L24 34.9 11.3 42.1 14 27.9 3.5 18l14.3-1.8z" fill="url(#gy)" stroke="#b86500" stroke-width="2.2" stroke-linejoin="round"/><path d="M17 15l7-6" stroke="#fff" stroke-opacity=".8" stroke-width="2.5" stroke-linecap="round"/>'),
+];
+
 export class Game {
   private renderer: THREE.WebGLRenderer;
+  private heroStage = new HeroStage();
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private world: World;
@@ -61,6 +77,8 @@ export class Game {
   private speed = 0;
   private elapsed = 0;
   private coinsRun = 0;
+  private x2Coins = false; // shop offer, this run only
+  private pendingBoost = '';
   private lastMeter = 0;
   private menuTab = 'play'; // which menu panel is open: decides where the runner stands on the screen
   private goldRun = 0; // gold bars picked up in this run (shown in the HUD)
@@ -119,17 +137,17 @@ export class Game {
     this.police = new Police(this.scene);
     {
       const pod = new THREE.Group();
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.08, 0.14, 48), new THREE.MeshBasicMaterial({ color: 0x123f9c }));
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.02, 48), new THREE.MeshBasicMaterial({ color: 0x2a7bff }));
-      top.position.y = 0.08;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.035, 8, 64), new THREE.MeshBasicMaterial({ color: 0x7fe9ff }));
-      ring.rotation.x = Math.PI / 2; ring.position.y = 0.1;
-      const gold = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.04, 8, 64), new THREE.MeshBasicMaterial({ color: 0xffc72a }));
-      gold.rotation.x = Math.PI / 2; gold.position.y = 0.0;
-      pod.add(disc, top, ring, gold);
-      pod.position.y = C.FLOOR_Y + 0.07;
+      const M = (c: number, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e });
+      const add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; pod.add(m); return m; };
+      add(new THREE.CylinderGeometry(1.32, 1.4, 0.62, 64), M(0x0a1f5c, 0x040d2a), -0.13); // dark blue body, sunk to the sleepers
+      add(new THREE.CylinderGeometry(1.2, 1.3, 0.16, 64), M(0x1d56d8, 0x0a2a78), 0.26); // lighter step
+      const rim = add(new THREE.TorusGeometry(1.2, 0.055, 12, 96), M(0xffc83a, 0x7a4c00), 0.34); rim.rotation.x = Math.PI / 2; // gold rim
+      add(new THREE.CylinderGeometry(1.14, 1.14, 0.06, 64), M(0x2d86ff, 0x0f4fb8), 0.37); // glossy top
+      const glow = add(new THREE.TorusGeometry(0.98, 0.04, 12, 96), new THREE.MeshBasicMaterial({ color: 0x8ff2ff }), 0.41); glow.rotation.x = Math.PI / 2; // cyan ring
+      const glow2 = add(new THREE.TorusGeometry(1.28, 0.03, 12, 96), new THREE.MeshBasicMaterial({ color: 0x4fd8ff, transparent: true, opacity: 0.8 }), 0.1); glow2.rotation.x = Math.PI / 2;
+      pod.position.y = 0.5 - 0.4 * 0.58; // the top face (local 0.4, scaled 0.58) sits at 0.5 where the runner stands
       pod.visible = false;
-      pod.scale.setScalar(0.72);
+      pod.scale.setScalar(0.58);
       this.podium = pod;
       this.scene.add(pod);
     }
@@ -211,6 +229,7 @@ export class Game {
   async onAssetsReady() {
     await this.playerLoad;
     this.spawner.prewarm();
+    if (this.menuTab === 'shop') this.refreshPreviews();
     this.renderer.compile(this.scene, this.camera);
     this.spawner.menuScene(); // the warm-up trains (some stood beside the tracks) are replaced by a tidy row
     this.setReady(true);
@@ -228,7 +247,8 @@ export class Game {
       if (this.contextLost || this.renderer.getContext().isContextLost()) return;
       this.update(dt);
       this.updateRatio(raw);
-      this.renderer.render(this.scene, this.camera);
+      if (this.state === 'menu' && this.menuTab === 'characters') this.heroStage.render(this.renderer, this.scene, this.camera, this.player.root, this.podium, (this.player as unknown as { shadow?: THREE.Object3D }).shadow, C.VISUAL_H);
+      else this.renderer.render(this.scene, this.camera);
       this.grabFace();
     };
     loop();
@@ -329,7 +349,10 @@ export class Game {
     el.addEventListener('pointerup', (e) => {
       const now = performance.now();
       const still = down && !fired && Math.hypot(e.clientX - sx, e.clientY - sy) < 12 && now - downT < 230;
-      if (still) {
+      if (this.save.controls === 'tap') {
+        // tap mode: a short tap moves, holding for half a second uses the ride
+        if (down && !fired && Math.hypot(e.clientX - sx, e.clientY - sy) < 20) { if (now - downT > 450) this.useRide(); else this.tapAct(e.clientX, e.clientY); }
+      } else if (still) {
         if (now - lastTapT < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 50) { this.useRide(); lastTapT = 0; } else { lastTapT = now; lastTapX = e.clientX; lastTapY = e.clientY; }
       } else lastTapT = 0;
       down = false;
@@ -375,6 +398,7 @@ export class Game {
       }
     };
     $('heroAct').onclick = () => { if (!this.isOwned(this.player.charId)) this.buyChar(); else ($('pageBack') as HTMLElement).click(); };
+    $('heroPlus').onclick = () => document.querySelector<HTMLElement>('[data-menu-tab="missions"]')?.click(); // earn more coins
     $('heroL').onclick = () => $('heroThumbs').scrollBy({ left: -200 });
     $('heroR').onclick = () => $('heroThumbs').scrollBy({ left: 200 });
     $('heroThumbs').onclick = (e) => {
@@ -397,6 +421,7 @@ export class Game {
       writeSave(this.save);
     };
     this.bindMenuTabs();
+    this.bindSettings();
     this.bindShop();
     document.getElementById('mysteryBtn')?.addEventListener('click', () => this.buyMysteryBox());
     const soundToggle = document.getElementById('soundToggle') as HTMLInputElement | null;
@@ -405,6 +430,28 @@ export class Game {
     if (soundToggle) { soundToggle.checked = this.save.soundEnabled; soundToggle.onchange = () => { this.save.soundEnabled = soundToggle.checked; audio.setMuted(!soundToggle.checked); $('muteBtn').textContent = soundToggle.checked ? '\u{1F50A}' : '\u{1F507}'; writeSave(this.save); }; }
     if (musicToggle) { musicToggle.checked = this.save.musicEnabled; musicToggle.onchange = () => { this.save.musicEnabled = musicToggle.checked; audio.setMusicEnabled(musicToggle.checked); writeSave(this.save); }; }
     if (qualitySelect) { qualitySelect.value = this.save.quality; qualitySelect.onchange = () => { this.save.quality = qualitySelect.value as GraphicsQuality; this.applyQuality(this.save.quality); writeSave(this.save); }; }
+  }
+
+  private bindSettings() {
+    const lang = $('langSelect') as HTMLSelectElement, ctl = $('controlSelect') as HTMLSelectElement;
+    lang.value = this.save.language; ctl.value = this.save.controls; setLanguage(this.save.language);
+    lang.onchange = () => { this.save.language = lang.value === 'ur' ? 'ur' : 'en'; setLanguage(this.save.language); writeSave(this.save); };
+    ctl.onchange = () => { this.save.controls = ctl.value === 'tap' ? 'tap' : 'swipe'; writeSave(this.save); };
+    let armed = 0;
+    $('resetBtn').onclick = () => {
+      if (armed) { clearTimeout(armed); resetProgress(this.save); location.reload(); return; }
+      $('resetBtn').textContent = 'SURE?';
+      armed = window.setTimeout(() => { armed = 0; $('resetBtn').textContent = 'RESET'; }, 3000);
+    };
+    $('saveBtn').onclick = () => {
+      writeSave(this.save); $('saveBtn').textContent = 'SAVED \u2713';
+      window.setTimeout(() => { $('saveBtn').textContent = 'SAVE'; }, 1200);
+    };
+  }
+
+  /** Tap controls: left / right third changes track, middle top jumps, middle bottom slides. */
+  private tapAct(x: number, y: number) {
+    this.act(x < innerWidth / 3 ? 'left' : x > (innerWidth * 2) / 3 ? 'right' : y < innerHeight * 0.6 ? 'jump' : 'slide');
   }
 
   // -------------------------------------------------------------- state
@@ -476,19 +523,20 @@ export class Game {
   }
 
   private picking = false;
-  private static readonly CHAR_PRICE: Record<string, number> = { ember: 0, marble: 35, cobalt: 40, maple: 55, lagoon: 65, obsidian: 80, cotton: 100 };
+  private static readonly CHAR_PRICE: Record<string, number> = { ember: 0, marble: 35, cobalt: 40, lagoon: 65, obsidian: 80, cotton: 100 };
   // v44: hero stats (3 = normal, Zayn is unchanged). speed = star (2x) time, magnet / jet = power-up time, score = score gain
-  private static readonly STATS: Record<string, number[]> = { ember: [5, 2, 3, 3], marble: [3, 4, 2, 4], cobalt: [4, 3, 4, 3], maple: [4, 3, 5, 4], lagoon: [4, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
-  private static readonly DESC: Record<string, string> = { ember: 'Fast feet, short magnet.', marble: 'Loves coins. Magnet master.', cobalt: 'Quick and balanced.', maple: 'Jetpack pro.', lagoon: 'Great at everything.', obsidian: 'Strong in every run.', cotton: 'The best of the best!' };
+  private static readonly STATS: Record<string, number[]> = { ember: [5, 2, 3, 3], marble: [3, 4, 2, 4], cobalt: [4, 3, 4, 3], lagoon: [4, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
+  private static readonly DESC: Record<string, string> = { ember: 'Fast feet, short magnet.', marble: 'Loves coins. Magnet master.', cobalt: 'Quick and balanced.', lagoon: 'Great at everything.', obsidian: 'Strong in every run.', cotton: 'The best of the best!' };
   private stat(i: number) { return (Game.STATS[this.player.charId] ?? [3, 3, 3, 3])[i]; }
   private statMul(i: number, k = 0.08) { return 1 + (this.stat(i) - 3) * k; }
   // v45: a round 3D portrait of each hero, cut out of the game's own picture the first time that hero is shown on the Heroes page, then kept on the phone
   private faceId = '';
   private faceAt = 0;
   private faceKey(id: string) { return 'trackoo.face.' + id; }
-  private faceSrc(id: string) { try { return localStorage.getItem(this.faceKey(id)) || ''; } catch { return ''; } }
+  private faceSrc(id: string) { return `faces/${id}.webp?v=61`; } // 3D head shots rendered from the models
   private grabFace() {
-    if (!this.faceId || performance.now() < this.faceAt || this.menuTab !== 'characters' || this.state !== 'menu' || Math.abs(this.camera.position.z - 4.6) > 0.15) return;
+    if (this.menuTab === 'characters') return; // v60: portraits are shipped in faces/
+    if (!this.faceId || performance.now() < this.faceAt || this.menuTab !== 'characters' || this.state !== 'menu' || Math.abs(this.camera.position.z - 3.75) > 0.15) return;
     const id = this.faceId;
     this.faceId = '';
     if (id !== this.player.charId) return;
@@ -517,14 +565,15 @@ export class Game {
     const id = this.player.charId;
     $('heroDesc').textContent = Game.DESC[id] ?? '';
     const names = ['Speed', 'Magnet', 'Jetpack', 'Score Boost'];
-    $('heroBars').innerHTML = names.map((n, i) => `<div class="hb"><span>${n}</span><b>${Array.from({ length: 7 }, (_, k) => `<i class="${k < this.stat(i) ? 'on' : ''}"></i>`).join('')}</b></div>`).join('');
+    $('heroBars').innerHTML = names.map((n, i) => `<div class="hb">${HERO_ICONS[i]}<span>${n}</span><b>${Array.from({ length: 7 }, (_, k) => `<i class="${k < this.stat(i) ? 'on' : ''}"></i>`).join('')}</b></div>`).join('');
     const owned = this.isOwned(id);
     $('heroTitle').textContent = CHARACTERS.find((c) => c.id === id)?.name ?? '';
-    $('heroState').innerHTML = owned ? '<b>&#10003; SELECTED</b>' : `<b><i class="lockicon"></i><img class="gi" src="tex/goldbar.webp" alt="gold"> ${this.charPrice(id)}</b>`;
+    $('heroState').innerHTML = owned ? '<b><i class="ok">&#10003;</i>SELECTED</b>' : `<b><i class="lockicon"></i><img class="gi" src="tex/goldbar.webp" alt="gold"> ${this.charPrice(id)}</b>`;
     $('heroCoins').textContent = String(this.save.coins);
     $('heroGold').textContent = String(this.save.tokens);
     const act = $('heroAct');
     act.textContent = owned ? 'EQUIP' : 'UNLOCK';
+    act.setAttribute('aria-label', act.textContent);
     act.classList.toggle('sel', owned);
     $('heroThumbs').innerHTML = CHARACTERS.map((c) => `<button data-hid="${c.id}" class="${c.id === id ? 'cur' : ''}">${this.faceSrc(c.id) ? `<img class="face" src="${this.faceSrc(c.id)}" alt="">` : `<em>${c.name[0]}</em>`}<span>${c.name}</span>${this.isOwned(c.id) ? '' : '<i class="lockicon"></i>'}</button>`).join('');
   }
@@ -567,6 +616,7 @@ export class Game {
   private refreshMenu() {
     $('menuBest').textContent = String(this.save.best);
     $('menuCoins').textContent = String(this.save.coins);
+    $('setCoins').textContent = String(this.save.coins);
     const tokens = document.getElementById('menuTokens'); if (tokens) tokens.textContent = String(this.save.tokens);
     this.refreshShop();
     this.ensureDailyMission();
@@ -628,16 +678,25 @@ export class Game {
 
   private setMenuTab(tab: string) {
     this.menuTab = tab;
+    if (tab === 'characters') this.showHero(); // refresh the wallet pill and the cards
     if (tab !== 'play') this.ensureTrap();
-    if (tab === 'shop') this.refreshPreviews();
+    if (tab === 'shop') { this.refreshPreviews(); this.renderShopExtras(); }
     document.getElementById('menu')?.classList.toggle('panel-open', tab !== 'play');
-    document.getElementById('menu')?.classList.toggle('page-full', tab === 'shop' || tab === 'missions' || tab === 'settings');
+    document.getElementById('menu')?.classList.toggle('page-full', false);
+    document.getElementById('menu')?.classList.toggle('page-heroes', tab === 'characters');
+    document.getElementById('menu')?.classList.toggle('page-set', tab === 'settings' || tab === 'missions' || tab === 'shop');
+    if (tab === 'missions') this.ensureDailyMission();
     document.getElementById('hub')?.classList.add('hidden');
     const titles: Record<string, string> = { characters: 'HEROES', shop: 'SHOP', missions: 'MISSIONS', settings: 'SETTINGS' };
     const pt = document.getElementById('pageTitle');
     if (pt) pt.textContent = titles[tab] ?? '';
     document.querySelectorAll<HTMLElement>('[data-menu-panel]').forEach((panel) => panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab));
     document.querySelectorAll<HTMLButtonElement>('[data-menu-tab]').forEach((button) => button.classList.toggle('active', button.dataset.menuTab === tab));
+  }
+
+  private renderShopExtras() {
+    renderOffers(this.save, () => { this.refreshMenu(); this.renderShopExtras(); });
+    $('shopCoins').textContent = String(this.save.coins);
   }
 
   private bindShop() {
@@ -648,6 +707,11 @@ export class Game {
       bind(`equip-${ride}`, () => this.equipRide(ride));
     }
     this.renderBoardCards();
+    const tabs = document.querySelectorAll<HTMLButtonElement>('.shop-tabs button');
+    tabs.forEach((t) => t.addEventListener('click', () => {
+      tabs.forEach((o) => o.classList.toggle('on', o === t));
+      document.querySelector<HTMLElement>('.shop-grid')!.dataset.show = t.dataset.cat;
+    }));
   }
 
   /** One shop card per hoverboard (boards.ts): buy with gold, then use / take off. */
@@ -664,10 +728,12 @@ export class Game {
       prev.className = 'preview';
       prev.dataset.board = b.id;
       prev.innerHTML = BOARD_FALLBACK_SVG;
+      const title = document.createElement('strong');
+      title.textContent = b.name;
       const status = document.createElement('small');
       const btn = document.createElement('button');
       btn.addEventListener('click', () => this.boardAction(b.id));
-      card.append(prev, status, btn);
+      card.append(title, prev, status, btn);
       host.appendChild(card);
       this.boardEls.set(b.id, { status, btn });
     }
@@ -773,33 +839,38 @@ export class Game {
 
   /** Missions ka panel + weekly event dobara banao */
   private ensureDailyMission() {
+    renderQuests(this.save, () => this.refreshMenu());
     const mult = multiplierFor(this.save.missionSet);
     const head = document.getElementById('missionHead');
-    if (head) head.textContent = `MISSIONS \u00B7 SET ${this.save.missionSet + 1} \u00B7 SCORE x${mult}`;
+    if (head) head.textContent = `SET ${this.save.missionSet + 1} \u00B7 SCORE x${mult}`;
     const list = document.getElementById('missionList');
     if (list) {
       list.innerHTML = '';
+      const ICON: Record<MissionKind, string> = { dist: 'dist', jumps: 'dist', coins: 'coins', powers: 'powers', slides: 'jumps' };
       for (const m of this.save.missions) {
+        const have = Math.min(m.progress, m.target);
+        const done = have >= m.target;
         const row = document.createElement('div');
-        row.className = 'mrow' + (m.progress >= m.target ? ' done' : '');
-        const t = document.createElement('span');
-        t.textContent = missionText(m);
-        const n = document.createElement('b');
-        n.textContent = `${Math.min(m.progress, m.target)}/${m.target}`;
-        row.append(t, n);
+        row.className = 'mrow' + (done ? ' done' : '');
+        row.innerHTML = `<img src="ui/m_${ICON[m.k]}.webp" alt=""><div><span></span><p><i style="width:${(have / m.target) * 100}%"></i><b>${have} / ${m.target}</b></p></div><button>${done ? '&#10003; DONE' : 'GO'}</button>`;
+        row.querySelector('span')!.textContent = missionText(m);
+        const go = row.querySelector('button')!;
+        go.disabled = done;
+        go.onclick = () => { $('pageBack').click(); $('playBtn').click(); };
         list.appendChild(row);
       }
       const hint = document.createElement('small');
-      hint.textContent = mult < 4 ? `Teeno poore karo: multiplier x${mult + 1} + Super Mystery Box` : 'Teeno poore karo: Super Mystery Box (multiplier x4 full)';
+      hint.textContent = mult < 4 ? `Finish all 3: score x${mult + 1} + Super Mystery Box` : 'Finish all 3: Super Mystery Box';
       list.appendChild(hint);
     }
     const event = document.getElementById('weeklyEvent');
-    if (event) event.textContent = this.weeklyDoubleCoins ? 'WEEKLY EVENT \u00B7 2\u00D7 COINS' : 'WEEKLY EVENT \u00B7 NORMAL';
+    if (event) event.textContent = this.weeklyDoubleCoins ? '2\u00D7 COINS are active this week!' : 'No double coins this week';
   }
 
   /** Mission ki progress barhao; teeno poore hon to set complete */
   private trackMission(kind: MissionKind, amount: number) {
     if (amount <= 0) return;
+    bumpQuests(this.save, kind, amount);
     let changed = false;
     for (const m of this.save.missions) {
       if (m.k !== kind || m.progress >= m.target) continue;
@@ -894,7 +965,7 @@ export class Game {
       const owned = this.save.ownedBoards.includes(b.id);
       const on = owned && this.save.board === b.id && this.save.equippedRide === 'hoverboard';
       el.status.textContent = on ? 'IN USE' : owned ? 'OWNED' : '';
-      el.btn.innerHTML = on ? 'TAKE OFF' : owned ? 'USE' : `<img class="gi" src="tex/goldbar.webp" alt="gold">${b.price}`;
+      el.btn.innerHTML = on ? 'TAKE OFF' : owned ? 'USE' : `<img class="gi" src="tex/goldbar.webp" alt="gold">${b.price} BUY`;
       el.btn.disabled = !owned && this.save.tokens < b.price;
     }
     for (const ride of ['bike'] as const) {
@@ -958,6 +1029,8 @@ export class Game {
     window.setTimeout(() => { if (this.state === 'run') this.toast('GOOD LUCK', 1600, 'info'); }, 600);
     this.rideCoolT = 0;
     this.coinsRun = 0;
+    this.x2Coins = this.save.x2Run; this.pendingBoost = this.save.boost;
+    if (this.x2Coins || this.pendingBoost) { this.save.x2Run = false; this.save.boost = ''; writeSave(this.save); }
     this.goldRun = 0;
     this.score = 0;
     this.shake = 0;
@@ -1062,6 +1135,7 @@ export class Game {
       this.speed = Math.min(C.MAX_SPEED * 1.7, base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? 1.2 : this.power?.type === 'jetpack' ? 1.12 : 1) * this.boostF);
       const dz = this.speed * dt;
       this.dist += dz;
+      if (this.pendingBoost) { this.takePower(this.pendingBoost as Boost); this.pendingBoost = ''; }
       this.distAcc += dz;
       if (this.distAcc >= 10) {
         const m = Math.floor(this.distAcc / 10) * 10;
@@ -1097,7 +1171,7 @@ export class Game {
       const got = this.spawner.collect(this.player.x, this.player.y, h);
       if (got > 0) {
         this.trackMission('coins', got);
-        this.coinsRun += got * (this.weeklyDoubleCoins ? 2 : 1);
+        this.coinsRun += got * (this.weeklyDoubleCoins || this.x2Coins ? 2 : 1);
         audio.coin();
         // coin meter: har 100 coins par bonus
         const ms = Math.floor(this.coinsRun / 100);
@@ -1159,9 +1233,11 @@ export class Game {
     } else if (this.state === 'menu') {
       this.spawner.update(0, dt, 0, 0); // side trains keep passing behind the menu
       this.player.update(dt, 0);
+      // v49: on the Heroes page the runner stands ON the podium (its top is 0.48), never inside it
+      if (this.menuTab === 'characters') this.player.root.position.y += 0.5 - C.FLOOR_Y;
       if (this.menuTab === 'play') { this.police.menu(dt); this.dog.menu(dt); } else { this.police.hide(); this.dog.reset(); }
       this.podium.visible = this.menuTab === 'characters';
-      if (this.podium.visible) { const m = (this.player as unknown as { main?: THREE.Object3D }).main; if (m) { const p = m.getWorldPosition(new THREE.Vector3()); this.podium.position.x = p.x; this.podium.position.z = p.z; } }
+      if (this.podium.visible) { this.podium.position.x = this.player.root.position.x; this.podium.position.z = this.player.root.position.z; }
     }
     this.updateCamera(dt);
   }
@@ -1299,7 +1375,9 @@ export class Game {
     const canRevive = this.reviveCount < Game.MAX_REVIVES;
     btn.classList.toggle('hidden', !canRevive);
     btn.disabled = this.save.coins < cost;
-    btn.textContent = this.save.coins < cost ? `SAVE ME · ${cost} COINS (kam hain)` : `SAVE ME · ${cost} COINS`;
+    btn.textContent = this.save.coins < cost ? `\u25B6 CONTINUE · NEED ${cost} COINS` : `\u25B6 CONTINUE · ${cost} COINS`;
+    const oh = document.querySelector('#over .o-hero') as HTMLImageElement | null;
+    if (oh) { oh.onerror = () => { oh.onerror = null; oh.src = 'ui/o_hero.webp'; }; oh.src = `ui/over_${this.player.charId}.webp`; }
     this.show('hud', false);
     this.show('over', true);
   }
@@ -1347,12 +1425,15 @@ export class Game {
     if (this.state !== 'run') this.camHigh = false;
     if (this.state === 'menu') {
       if (this.menuTab === 'characters') {
-        pos.set(0, 1.9, 4.6); // v35: Heroes page: the runner in the middle, the name tag and arrows are small
-        look.set(0, 1.2, 0);
+        pos.set(0.14, 1.9, 3.75); // v59: big runner and podium, left of centre, clear of the card and above the strip
+        look.set(0.14, 0.98, 0);
       } else if (this.menuTab === 'play') {
         // v26: the runner stands on the left of the screen (camera moved to the right), a little below the middle; a bit of ground is lowered into view so there is less sky
         pos.set(0.55, 1.9, 4.3);
         look.set(0.55, 1.15, 0);
+      } else if (this.menuTab === 'settings' || this.menuTab === 'missions' || this.menuTab === 'shop') {
+        pos.set(0.95, 1.9, 8.2); // hero stands top left, above the settings rows
+        look.set(0.95, -0.9, 0);
       } else {
         // a panel covers the lower half: step back so the whole runner is in the top left
         pos.set(0.9, 1.9, 7.4);
