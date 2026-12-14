@@ -590,3 +590,8 @@ Do not treat this archive as a production-verified release until dependency inst
 - Automatic resolution downshift now detects sustained frame times below 45 FPS (previous threshold was approximately 31 FPS). To avoid changing render resolution mid-run, the reduction is applied after the current run ends. Pixel-ratio remains capped at 2.
 - Original Mixamo FBX files, shared animation clips, owner stage and lighting rig were not edited in this pass.
 - Runtime typecheck/build/browser screenshots remain unverified because dependencies are unavailable in this environment; `npm ci` timed out.
+
+## v68
+- BUILD FIX (GitHub Actions `npm run typecheck` failed with TS2339 'never' in src/heroStage.ts lines 85-95): the ?straight=1 hips block narrowed two locals to `never`. Rewritten with explicit typed locals; the behaviour is the same and it is still off by default. Reproduced the exact 5 errors with a small stub and checked that the new pattern gives none. A full typecheck was not run here (no @types/three); GitHub Actions will run it.
+- Police: `public/models/police/Police.fbx` is now the policeman from the supplied Idle.fbx (skinned, own idle clip, same 39,238-vertex mesh). Its 2048 px texture was reduced to 1024 px (palette PNG, looks identical in a side-by-side), file 6.8 MB -> 3.5 MB (old one was 4.4 MB). The police is not part of the offline precache, so first load is not affected. Only the texture bytes were changed (verified: every other FBX node is identical). Not seen in the running game yet.
+- New Mixamo clips (Without Skin) kept in `extra-animations/` (outside public/, so no extra download), not wired in yet. See its README.md.

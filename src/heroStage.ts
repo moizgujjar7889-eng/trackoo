@@ -10,7 +10,6 @@ export class HeroStage {
   private q = new THREE.Quaternion();
   // v67 (opt-in, add ?straight=1 to the address): stand the hero upright on the Heroes page whatever its idle clip does
   private static readonly STRAIGHT = typeof location !== 'undefined' && /[?&]straight=1/.test(location.search);
-  private hips?: THREE.Object3D;
   private hipsQ = new THREE.Quaternion();
   private _a = new THREE.Vector3();
   private _b = new THREE.Vector3();
@@ -76,31 +75,35 @@ export class HeroStage {
     this.cam.layers.set(1);
 
     // v67: swing the hips so the hips->neck line is vertical (twist is kept, so the hero still faces the player); restored after drawing
-    let hips: THREE.Object3D | undefined;
+    // (the `as` casts keep TypeScript from narrowing these two to `never`, because they are only assigned inside the callback)
+    let hips = undefined as THREE.Object3D | undefined;
     if (HeroStage.STRAIGHT) {
-      let neck: THREE.Object3D | undefined;
-      this.hips = undefined;
-      runner.traverseVisible((o) => { if (!this.hips && /hips$/i.test(o.name)) this.hips = o; if (!neck && /neck$/i.test(o.name)) neck = o; });
-      hips = this.hips;
-      if (hips?.parent && neck) {
+      let hipsFound = undefined as THREE.Object3D | undefined;
+      let neckFound = undefined as THREE.Object3D | undefined;
+      runner.traverseVisible((o) => {
+        if (!hipsFound && /hips$/i.test(o.name)) hipsFound = o;
+        if (!neckFound && /neck$/i.test(o.name)) neckFound = o;
+      });
+      const h = hipsFound as THREE.Object3D | undefined;
+      const n = neckFound as THREE.Object3D | undefined;
+      if (h && h.parent && n) {
         runner.updateMatrixWorld(true);
-        hips.getWorldPosition(this._a);
-        neck.getWorldPosition(this._b).sub(this._a);
+        h.getWorldPosition(this._a);
+        n.getWorldPosition(this._b).sub(this._a);
         if (this._b.lengthSq() > 1e-6) {
           this._b.normalize();
           this._q1.setFromUnitVectors(this._b, new THREE.Vector3(0, 1, 0)); // the swing that makes the torso vertical
-          this.hipsQ.copy(hips.quaternion);
-          hips.parent.getWorldQuaternion(this._q2);
+          this.hipsQ.copy(h.quaternion);
+          h.parent.getWorldQuaternion(this._q2);
           // local = parent^-1 * swing * parent * local
-          hips.quaternion.premultiply(this._q2).premultiply(this._q1).premultiply(this._q2.invert());
+          h.quaternion.premultiply(this._q2).premultiply(this._q1).premultiply(this._q2.invert());
           runner.updateMatrixWorld(true);
-        } else hips = undefined;
-      } else hips = undefined;
+          hips = h;
+        }
+      }
     }
 
     // v67: the head is NOT forced any more: it moves with the body exactly as the idle clip animates it
-    const face: THREE.Object3D | undefined = undefined;
-
     const bg = scene.background, fog = scene.fog, auto = r.autoClear;
     scene.background = null;
     scene.fog = null;

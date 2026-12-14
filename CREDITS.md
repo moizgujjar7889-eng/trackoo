@@ -52,3 +52,5 @@ This work is based on "Chakra 05 — Viśuddha (Throat) | PAPP" (https://sketchf
 - "Chakra 05 — Viśuddha (Throat) | PAPP" by consciousfractal — CC-BY-4.0 — https://sketchfab.com/3d-models/chakra-05-visuddha-throat-papp-0d99a597f58643f7b513474b0582c7af. Supplied GLTF archive; the current in-game platform remains the existing implementation pending a safe visual replacement.
 
 Not used: "Renton's Lift Board (Eureka 7)" by Dilroop S. Gill is CC-BY-NC-SA-4.0. It is not included because the non-commercial restriction is incompatible with an unconfirmed commercial-use requirement.
+
+- Police model and extra animations (Crouching Idle, Skateboarding, Getting Hit Backwards, Flying Bicycle Kick): Adobe Mixamo.
