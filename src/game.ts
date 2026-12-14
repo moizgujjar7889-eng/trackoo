@@ -1320,6 +1320,8 @@ export class Game {
       this.podium.visible = this.menuTab === 'characters';
       if (this.podium.visible) { this.podium.position.x = this.player.root.position.x; this.podium.position.z = this.player.root.position.z; }
     }
+    // v73: the menu podiums never follow the runner into a race or the game over screen
+    if (this.state !== 'menu') { this.chakra.visible = false; this.menuRing.visible = false; if (this.podium) this.podium.visible = false; }
     this.updateCamera(dt);
   }
 

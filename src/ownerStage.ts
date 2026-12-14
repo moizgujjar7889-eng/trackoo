@@ -5,13 +5,10 @@ import { makeChakraPlatform } from './chakraPlatform';
 const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 /** open the game with ?stage=old to get the previous blue Chakra podium back */
 export const OLD_STAGE = qs.get('stage') === 'old';
-/** Tune on a phone: ?ss=0.7 (stage size), ?hero=0.55 (hero size on screen), ?rig=4.2 (height of the lights) */
-const SCALE = Number(qs.get('ss')) || 0.62;
-export const HERO_SIZE = Number(qs.get('hero')) || 0.6; // hero height as a fraction of the screen width (was 0.9)
-/** measured from purple_stage.glb: the round stone top is at y 1.29, centred on 0,0; the back wall is on the -x side */
-const TOP_Y = 1.29;
-/** height (podium units; top face of the podium is 0.4) of the lowest point of the lighting rig */
-const RIG_Y = Number(qs.get('rig')) || 4;
+/** Tune on a phone: ?ss=5 (stage width), ?hero=0.55 (hero size on screen), ?rig=4.2 (height of the lights) */
+const WIDTH = Number(qs.get('ss')) || 4.7; // stage width in podium units (about 5 fill a phone screen)
+export const HERO_SIZE = Number(qs.get('hero')) || 0.4; // hero height as a fraction of the screen width
+const RIG_Y = Number(qs.get('rig')) || 3.6;
 const RIG_WIDTH = 4;
 
 /** v72: moving stage lights: soft additive beams hanging from the rig, plus two coloured lamps that tint the hero and floor. */
@@ -51,30 +48,107 @@ function makeBeams(): THREE.Group {
   return lights;
 }
 
-/** v71: the owner's purple stage with its original materials, and his lighting rig above it. */
+/** v74: an LCD wall behind the stage with TRACKOO painted on it (font: Rubik Wet Paint, SIL Open Font License). */
+function makeLcd(z: number): THREE.Mesh {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 640;
+  const x = c.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const paint = () => {
+    const bg = x.createLinearGradient(0, 0, 1024, 640);
+    bg.addColorStop(0, '#24075c');
+    bg.addColorStop(0.5, '#0b1c6e');
+    bg.addColorStop(1, '#4a0752');
+    x.fillStyle = bg;
+    x.fillRect(0, 0, 1024, 640);
+    let seed = 7; // fixed seed: the same splashes every time
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const colors = ['#ff2fa8', '#19e3ff', '#ffd21f', '#8b4dff', '#38ff9c'];
+    for (let i = 0; i < 260; i++) {
+      x.globalAlpha = 0.25 + rnd() * 0.5;
+      x.fillStyle = colors[i % colors.length];
+      x.beginPath();
+      x.arc(rnd() * 1024, rnd() * 640, i < 10 ? 25 + rnd() * 40 : 2 + rnd() * 9, 0, Math.PI * 2);
+      x.fill();
+    }
+    x.globalAlpha = 1;
+    x.save();
+    x.translate(512, 160);
+    x.rotate(-0.04);
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.lineJoin = 'round';
+    x.font = '190px TrackooPaint, Impact, sans-serif';
+    const word = (dx: number, dy: number) => x.fillText('TRACKOO', dx, dy, 930);
+    x.fillStyle = '#19e3ff';
+    word(-9, -5);
+    x.fillStyle = '#ff2fa8';
+    word(10, 9);
+    x.strokeStyle = '#07041c';
+    x.lineWidth = 22;
+    x.strokeText('TRACKOO', 0, 0, 930);
+    const fill = x.createLinearGradient(0, -90, 0, 90);
+    fill.addColorStop(0, '#ffffff');
+    fill.addColorStop(0.45, '#ffe34a');
+    fill.addColorStop(1, '#ff7a18');
+    x.fillStyle = fill;
+    word(0, 0);
+    x.restore();
+    x.fillStyle = 'rgba(0,0,0,0.16)'; // LCD scan lines
+    for (let y = 0; y < 640; y += 6) x.fillRect(0, y, 1024, 2);
+    x.strokeStyle = '#6cc6ff';
+    x.lineWidth = 12;
+    x.strokeRect(6, 6, 1012, 628);
+    tex.needsUpdate = true;
+  };
+  paint();
+  new FontFace('TrackooPaint', 'url(fonts/wetpaint.woff2)').load().then((f) => { document.fonts.add(f); paint(); }).catch(() => {});
+  const lcd = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 2.44), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, fog: false }));
+  lcd.position.set(0, 2.2, z);
+  return lcd;
+}
+
+/** v73: the owner's corporate event stage (original materials and screens) with his lighting rig and moving lights. */
 export function makeOwnerStage(): THREE.Group {
   const g = new THREE.Group();
   g.name = 'ownerStage';
   g.add(makeChakraPlatform());
+  const file = 'models/owner_originals/corporate_event_stage.glb';
   new GLTFLoader().load(
-    'models/owner_originals/purple_stage.glb',
+    file,
     (gltf) => {
       const model = gltf.scene;
-      model.rotation.y = -Math.PI / 2; // back wall behind the hero
-      model.scale.setScalar(SCALE);
-      model.position.y = 0.4 - TOP_Y * SCALE;
+      model.updateMatrixWorld(true);
+      // drop the giant ground sheet and the carpet in front, so that only the stage is measured and drawn
+      const drop: THREE.Object3D[] = [];
+      model.traverse((o) => {
+        if (!(o as THREE.Mesh).isMesh) return;
+        const b = new THREE.Box3().setFromObject(o);
+        if (b.max.y < 2) drop.push(o);
+      });
+      drop.forEach((o) => o.removeFromParent());
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      // the hero stands near the front edge, on whatever is under that point
+      const ray = new THREE.Raycaster(new THREE.Vector3(mid.x, box.max.y + 10, box.max.z - size.z * 0.3), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(model, true)[0];
+      const stand = hit ? hit.point.clone() : new THREE.Vector3(mid.x, box.min.y, box.max.z);
+      const s = WIDTH / size.x;
+      model.scale.setScalar(s);
+      model.position.set(-s * stand.x, 0.4 - s * stand.y, -s * stand.z);
       g.clear();
-      g.add(model);
-      g.add(makeBeams());
+      g.add(model, makeLcd(s * (box.min.z - stand.z) - 0.05), makeBeams());
       g.userData.ready = true;
       new GLTFLoader().load(
         'models/owner_originals/lighting_rig_lite.glb',
         (rg) => {
           const rig = rg.scene;
-          const box = new THREE.Box3().setFromObject(rig);
-          const s = RIG_WIDTH / (box.max.x - box.min.x);
-          rig.scale.setScalar(s);
-          rig.position.set(-s * (box.min.x + box.max.x) / 2, RIG_Y - s * box.min.y, -1.2 - s * (box.min.z + box.max.z) / 2);
+          const rb = new THREE.Box3().setFromObject(rig);
+          const rs = RIG_WIDTH / (rb.max.x - rb.min.x);
+          rig.scale.setScalar(rs);
+          rig.position.set(-rs * (rb.min.x + rb.max.x) / 2, RIG_Y - rs * rb.min.y, -1.2 - rs * (rb.min.z + rb.max.z) / 2);
           rig.traverse((o) => o.layers.set(1));
           g.add(rig);
         },
@@ -83,7 +157,14 @@ export function makeOwnerStage(): THREE.Group {
       );
     },
     undefined,
-    (e) => console.warn('[OwnerStage] could not load, the Chakra podium stays:', e),
+    (e) => {
+      console.warn('[OwnerStage] could not load, the Chakra podium stays:', e);
+      // shown on the phone too, so a file that was not uploaded is easy to spot
+      const n = document.createElement('div');
+      n.textContent = `Stage file nahi mili: public/${file}`;
+      n.style.cssText = 'position:fixed;left:8px;bottom:18px;z-index:99999;font:700 11px system-ui;color:#fff;background:#c00;padding:4px 6px;border-radius:6px;pointer-events:none';
+      document.body.appendChild(n);
+    },
   );
   return g;
 }
