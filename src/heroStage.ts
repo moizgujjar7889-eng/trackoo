@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HERO_SIZE } from './ownerStage';
 
 /** v61 Heroes stage: the game's own 3D track and trains behind, then a real 3D podium and the live runner in front (layer 1). */
 export class HeroStage {
@@ -33,7 +34,8 @@ export class HeroStage {
     const stripTop = H - (u * 0.22 + 92);
     const cx = W / 2 - u * 0.14;
     const feet = stripTop - u * 0.15;
-    const head = Math.max(108, feet - u * 0.9);
+    const own = podium.getObjectByName('ownerStage')?.userData.ready;
+    const head = Math.max(108, feet - u * (own ? HERO_SIZE : 0.9));
     const ppu = (feet - head) / height;
     const floor = runner.position.y + 0.2; // soles (C.FLOOR_Y above the root)
 
