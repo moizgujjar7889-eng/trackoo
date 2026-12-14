@@ -710,7 +710,7 @@
       #menu.page-full .bottom, #menu.panel-open.page-full { background:linear-gradient(#0a2f8600 0,#0a2f86dd 34%,#06205ef5),url(tex/station_bg.jpg) top center/cover !important; }
       #pageTitle { background:linear-gradient(180deg,#1d55c4,#082a78); border:3px solid #ffd23c; border-radius:18px; padding:4px 22px; }
       #playBtn, #resumeBtn, #retryBtn { background:linear-gradient(180deg,#8ff04a,#35b51c 55%,#1f8a10) !important; color:#fff !important; text-shadow:0 3px 0 #145c08 !important; border:4px solid #ffe36a !important; box-shadow:0 6px 0 #8a6400, 0 10px 18px #0007 !important; }
-      #menu:not(.panel-open)::before { content:""; position:fixed; left:14%; right:14%; top:calc(max(14px, env(safe-area-inset-top)) + 46px); height:19vh; background:url(logo.webp) center/contain no-repeat; pointer-events:none; }
+      /* v62: no logo on the main screen */
       #menu:not(.panel-open) #homeName { top:auto; bottom:calc(max(26px, env(safe-area-inset-bottom)) + 16px); }
       #menu:not(.panel-open) > .menu-tabs { display:flex !important; flex-direction:column; right:8px; top:56%; width:74px; max-width:74px; background:none; border:0; }
       #menu:not(.panel-open) > .menu-tabs button { background:linear-gradient(180deg,#2f7ff0,#082d7c); border:3px solid #7fd0ff; color:#fff; }
@@ -848,7 +848,8 @@
 .s-title em{font-size:11px;font-weight:800;color:#ffd23c;text-shadow:0 2px 0 #06205e}
 .s-list{width:100%;display:flex;flex-direction:column;gap:9px}
 .srow{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 10px;border-radius:17px;background:linear-gradient(#123f9e,#071c55);border:2px solid #3fb4ff;box-shadow:0 4px 0 #04123c,0 0 10px #36c8ff55,inset 0 2px 0 #ffffff33;text-align:left}
-.srow img{width:42px;height:38px;object-fit:cover;border-radius:10px;flex:none}
+.srow img{width:42px;height:38px;object-fit:contain;border-radius:10px;flex:none}
+      #pauseBtn img{width:28px;height:28px;object-fit:contain;display:block;margin:auto}
 .srow span{flex:1;min-width:0;font-weight:900;font-size:14px;color:#fff;text-shadow:0 2px 0 #04123c}
 .srow u{text-decoration:none;display:block}.srow small{display:block;font-size:9px;color:#cfe3ff}
 .srow select,#resetBtn{width:112px;height:36px;flex:none;border-radius:13px;border:2px solid #bfe8ff;background:linear-gradient(#3d9bff,#1250c0);color:#fff;font-weight:900;font-size:13px;text-align:center;box-shadow:0 4px 0 #082a78}
@@ -975,7 +976,7 @@
     <div id="vignette"></div>
 
     <div id="hud" class="hidden">
-      <button id="pauseBtn" aria-label="Pause"><i></i><i></i></button>
+      <button id="pauseBtn" aria-label="Pause"><img src="ui/op/T_OPI_Pause.webp" alt=""></button>
       <div id="hudRight">
         <div class="pill" id="score">000000</div>
         <div class="pill coinpill"><span class="coinicon">$</span><span id="coins">0</span></div>
@@ -1016,7 +1017,7 @@
           <div class="shop-grid" data-show="boards">
             <div id="boardCards" style="display:contents"></div><div id="boostCards" style="display:contents"></div><!-- one card per hoverboard, made by game.ts from boards.ts -->
             <div class="shop-item gem" data-cat="box" aria-label="Mystery box"><strong>Mystery Box</strong><div class="preview"><svg viewBox="0 0 64 48"><ellipse cx="32" cy="43" rx="22" ry="3" fill="#0006"/><path d="M10 20h44v22H10z" fill="#d4202e" stroke="#ffd0c8" stroke-width="2"/><path d="M6 14h52v9H6z" fill="#ff5a4a" stroke="#ffd0c8" stroke-width="2"/><path d="M28 14h8v28h-8z" fill="#ffd24a"/><path d="M32 14c-8-12-18-4-8 0M32 14c8-12 18-4 8 0" fill="none" stroke="#ffd24a" stroke-width="3.5" stroke-linecap="round"/><text x="32" y="36" text-anchor="middle" font-size="12" font-weight="900" fill="#fff" stroke="#6a0a14" stroke-width=".6">?</text></svg></div><small id="mysteryResultMini"></small><button id="mysteryBtn"><i class="cn"></i>250</button></div>
-            <div class="shop-item gem" data-cat="bikes" aria-label="Bike"><strong>Bike</strong><div class="preview" id="bikePreview"><svg viewBox="0 0 64 40"><circle cx="14" cy="28" r="9" fill="none" stroke="#cfe6ff" stroke-width="3"/><circle cx="50" cy="28" r="9" fill="none" stroke="#cfe6ff" stroke-width="3"/><path d="M14 28l12-14h14l10 14M26 14l8 14h-20M36 14l-3-5h-5" fill="none" stroke="#ff4d5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div><small id="bike-status">LOCKED</small><button id="buy-bike-coins"><i class="cn"></i>500</button><button id="buy-bike-tokens"><img class="gi" src="tex/goldbar.webp" alt="gold">5</button><button id="equip-bike" disabled>EQUIP</button></div>
+            <div id="bikeCards" style="display:contents"></div><!-- one card per motorbike, made by game.ts from bikes.ts -->
           </div>
                     <div class="qevent offer"><img src="ui/m_chest.webp" alt=""><div><strong>SPECIAL OFFER!</strong><span>Next run: 2x coins</span></div><button id="offerBtn">CLAIM</button></div>
           <div id="mysteryResult" class="sub" aria-live="polite"></div>
@@ -1033,7 +1034,7 @@
         <section class="menu-panel hidden" data-menu-panel="settings">
 <div class="s-wallet"><i class="cn"></i><b id="setCoins">0</b></div>
 <div class="s-title"><i>&#9881;</i><b>GAME SETTINGS</b><em>Customize Your Experience</em></div>
-<div class="s-list"><label class="srow"><img src="ui/s_sound.webp" alt=""><span>SOUND</span><input id="soundToggle" type="checkbox" checked></label><label class="srow"><img src="ui/s_music.webp" alt=""><span>MUSIC</span><input id="musicToggle" type="checkbox" checked></label><label class="srow"><img src="ui/s_gfx.webp" alt=""><span>GRAPHICS</span><select id="qualitySelect"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><label class="srow"><img src="ui/s_lang.webp" alt=""><span>LANGUAGE</span><select id="langSelect"><option value="en">English</option><option value="ur">Roman Urdu</option></select></label><label class="srow"><img src="ui/s_pad.webp" alt=""><span>CONTROLS</span><select id="controlSelect"><option value="swipe">Swipe</option><option value="tap">Tap</option></select></label><div class="srow"><img src="ui/s_reset.webp" alt=""><span><u>RESET PROGRESS</u><small>Start fresh from the beginning</small></span><button id="resetBtn">RESET</button></div></div>
+<div class="s-list"><label class="srow"><img src="ui/op/T_OPI_Sound.webp" alt=""><span>SOUND</span><input id="soundToggle" type="checkbox" checked></label><label class="srow"><img src="ui/op/T_OPI_Music.webp" alt=""><span>MUSIC</span><input id="musicToggle" type="checkbox" checked></label><label class="srow"><img src="ui/op/T_OPI_Settings.webp" alt=""><span>GRAPHICS</span><select id="qualitySelect"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><label class="srow"><img src="ui/s_lang.webp" alt=""><span>LANGUAGE</span><select id="langSelect"><option value="en">English</option><option value="ur">Roman Urdu</option></select></label><label class="srow"><img src="ui/s_pad.webp" alt=""><span>CONTROLS</span><select id="controlSelect"><option value="swipe">Swipe</option><option value="tap">Tap</option></select></label><div class="srow"><img src="ui/s_reset.webp" alt=""><span><u>RESET PROGRESS</u><small>Start fresh from the beginning</small></span><button id="resetBtn">RESET</button></div></div>
 <div class="s-foot"><button class="s-home" data-menu-tab="play">MAIN MENU</button><button class="s-save" id="saveBtn">SAVE</button></div>
 </section>
       </div>
@@ -1134,6 +1135,6 @@
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>
-  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v42</div>
+  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v62</div>
   </body>
 </html>

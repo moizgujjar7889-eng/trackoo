@@ -25,3 +25,30 @@ Pictures
 Sounds: the files in public/audio/ were supplied by the project owner (original file names: Pixabay / freesound community / dragon-studio / lumora_studios / slimeyfox / chieuk / wolfy_sanic / asproductionmusic); check the licence of each before publishing.
 
 - railway_track.glb (sleeper + rail shapes, used in src/trackGeo.ts): supplied by the game's owner; the file names the model's origin as a Sketchfab export, author not stated in the file.
+
+## v62 additions (all CC-BY 4.0, baked into small vertex-coloured meshes by us)
+- Speed Bike: "Three Cylinder Naked Street Bike" by Jamie Hamel-Smith (https://sketchfab.com/jamie3d), CC-BY-4.0
+- Retro Bike: "Motorcycle - Custom Bike JAWA (LOW-POLY)" by kreems (https://sketchfab.com/kreems), CC-BY-4.0
+- Ice Plank board: "Hover Board" by Fnabwest (https://sketchfab.com/Fnabwest), CC-BY-4.0
+- Mint Glide board: "Hover Board - Custom Skin" by walter sanchez (https://sketchfab.com/waltersnchz), CC-BY-4.0
+- Magnet: "Magnet" by photon (https://sketchfab.com/Professor_E12), CC-BY-4.0
+- Shield: "Sheild Color" by 3Dalarcon (https://sketchfab.com/alarcon3d), CC-BY-4.0
+- NOT used on purpose: "Hoverboard" by Martin Woerister (CC-BY-NC-ND) and "Renton's Lift Board" by Dilroop S. Gill (CC-BY-NC-SA): non-commercial licences.
+
+## 3D platform (home screen)
+This work is based on "Chakra 05 — Viśuddha (Throat) | PAPP" (https://sketchfab.com/3d-models/chakra-05-visuddha-throat-papp-0d99a597f58643f7b513474b0582c7af) by consciousfractal (https://sketchfab.com/consciousfractal) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/). Its top view was baked into a texture (public/tex/chakra_top.webp); the platform around it is original.
+
+## v67: the owner's own stage and lighting rig
+- Stage: supplied by the project owner (public/models/owner_originals/stage_original.glb, unchanged; origin is a Sketchfab export, author not stated in the file - check before publishing).
+- Lighting rig: "LIGHTING RIGG 8 METER CENTER" by eventdesignws (https://sketchfab.com/eventdesignws), CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Simplified by us (282k -> 33k triangles, textures 512 px) as public/models/owner_originals/lighting_rig_lite.glb.
+- Lightning (low poly) model: supplied by the owner (public/models/owner_originals/lightning_low_poly.glb), not yet used; licence to be checked.
+
+## Additional supplied assets (Trackoo v67 upgrade stage)
+- "LIGHTING RIGG 8 METER CENTER" by eventdesignws — CC-BY-4.0 — https://sketchfab.com/3d-models/lighting-rigg-8-meter-center-98c7da13456b42beb9ec5605490419c8. Supplied simplified rig; preserve original appearance.
+- "BMW bike" by Aferar — CC-BY-4.0 — https://sketchfab.com/3d-models/bmw-bike-65ab5d6881b3480d996d0ec71af5038f. Supplied asset; not yet integrated into the shop because its required under-1-MB compression has not been achieved or visually validated.
+- "Stylised Magnet" by AlienDev — CC-BY-4.0 — https://sketchfab.com/3d-models/stylised-magnet-47e09cdb7e40484da4298beafceccc07. Integrated as the magnet pickup with 256 px texture compression; the previous pickup remains as a loading fallback.
+- "Lightning | Low Poly" by games.rabidus — CC-BY-4.0 — https://sketchfab.com/3d-models/lightning-low-poly-c94f22a8d8a041ae8b885daf44db320e. Supplied asset; original project copy retained.
+- OP Studios Game Icon Pack vol. 1 — credit: "Kit by OP Studios". The 48 icons used by the game are converted to 192 px WebP for runtime; the original source pack is not included in the project output. Commercial use permitted by supplied LICENSE.txt; do not redistribute the raw kit.
+- "Chakra 05 — Viśuddha (Throat) | PAPP" by consciousfractal — CC-BY-4.0 — https://sketchfab.com/3d-models/chakra-05-visuddha-throat-papp-0d99a597f58643f7b513474b0582c7af. Supplied GLTF archive; the current in-game platform remains the existing implementation pending a safe visual replacement.
+
+Not used: "Renton's Lift Board (Eureka 7)" by Dilroop S. Gill is CC-BY-NC-SA-4.0. It is not included because the non-commercial restriction is incompatible with an unconfirmed commercial-use requirement.

@@ -1,3 +1,4 @@
+import { BIKE_LENGTH, type BikeDef } from './bikes';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -97,7 +98,7 @@ const SETS: CharacterSet[] = [
   kid('ember', 'Ember', 0.689, 0.630, 0.563),
   kid('marble', 'Marble', 0.645, 0.590, 0.527),
   kid('cobalt', 'Cobalt', 0.689, 0.630, 0.563),
-  kid('lagoon', 'Lagoon', 0.673, 0.615, 0.550),
+  // v62: Lagoon removed (her face texture is a tiny blurry patch); Cotton is the clean girl hero
   kid('obsidian', 'Obsidian', 1.223, 1.118, 1.0), // its idle is the one the Fall / Land / Ride clips were made on: no scaling needed
   kid('cotton', 'Cotton', 1.441, 1.317, 1.178, false), // her supplied clip is a one-time "idle to walk", not a loop: she uses the shared idle
 ];
@@ -165,6 +166,12 @@ export class Player {
     this.boardModel = model;
     this.boardDeck = deck;
   }
+  private bikeModel?: THREE.Object3D;
+  private bikeDef?: BikeDef;
+  private bikeK = 1; // how much the baked 2.1 m bike was scaled (anchors scale with it)
+  private bikeSeated = false; // true while the rider is posed on a motorbike model (not the old pick-up bicycle)
+  /** v62: the motorbike to ride (bikes.ts): the rider sits on it upright and holds the handlebar. */
+  setBike(model: THREE.Object3D | undefined, def: BikeDef) { this.bikeModel = model; this.bikeDef = def; }
   private landT = 0;
   /** highest point of the current flight (root space): a long drop ends in the Hard Landing clip */
   private peakY = 0;
@@ -235,14 +242,17 @@ export class Player {
     if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle' || this.current === 'ride')) this.play('run');
     if (!type) return;
     const ownBoard = type === 'hoverboard' ? this.boardModel : undefined; // the bought / chosen board, else the pick-up model
-    const src = ownBoard ?? this.assets.powerups?.[type];
+    const ownBike = type === 'bike' ? this.bikeModel : undefined;
+    this.bikeSeated = !!ownBike && !!this.bikeDef;
+    const src = ownBoard ?? ownBike ?? this.assets.powerups?.[type];
     if (!src) return;
     const m = src.clone(true);
     const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
     const dim = type === 'hoverboard' || type === 'bike' ? size.z : size.y; // the boards are long along Z, like the bike
-    const target = type === 'hoverboard' ? 1.3 : type === 'bike' ? 2.1 : 1.05; // metres
+    const target = type === 'hoverboard' ? 1.3 : type === 'bike' ? (ownBike ? BIKE_LENGTH : 2.1) : 1.05; // metres
     const factor = target / Math.max(dim, 1e-3);
     m.scale.multiplyScalar(factor);
+    this.bikeK = factor; // the baked bike is 2.1 m long: anchors are multiplied by this
     const b = new THREE.Box3().setFromObject(m);
     m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
     const g = new THREE.Group();
@@ -254,7 +264,7 @@ export class Player {
       this.jetBaseQ.copy(g.quaternion);
       if (this.jetMount) this.jetOff.copy(g.position).sub(this.jetMount.bindPos); // offset from the back bone, kept in every pose
     } else {
-      if (type === 'bike') g.rotation.y = Math.PI; // the bike model faces +z, the runner goes towards -z
+      if (type === 'bike' && !ownBike) g.rotation.y = Math.PI; // the old pick-up bicycle faces +z; the baked motorbikes already face -z, like the runner
       const bottom = type === 'hoverboard' ? BOARD_BOTTOM : BIKE_BOTTOM;
       g.position.y = bottom;
       // the runner's soles were calibrated to C.FLOOR_Y: lift him to the top of what he stands on (the board's deck; the bike keeps its old seat height)
@@ -903,6 +913,79 @@ export class Player {
     const d = new THREE.Quaternion().setFromAxisAngle(axisW, ang);
     bone.quaternion.premultiply(pq.clone().invert().multiply(d).multiply(pq));
   }
+  /** Move `bone` so that the line bone -> child points at `target` (world space); works with any bone axes. */
+  private aimBone(bone: THREE.Object3D | undefined, child: THREE.Object3D | undefined, target: THREE.Vector3) {
+    if (!bone || !child || !bone.parent) return;
+    if (!this.pedalRestore.has(bone)) this.pedalRestore.set(bone, bone.quaternion.clone());
+    bone.updateWorldMatrix(true, true);
+    const from = bone.getWorldPosition(new THREE.Vector3());
+    const cur = child.getWorldPosition(new THREE.Vector3()).sub(from).normalize();
+    const want = target.clone().sub(from).normalize();
+    if (cur.lengthSq() < 1e-6 || want.lengthSq() < 1e-6) return;
+    const q = new THREE.Quaternion().setFromUnitVectors(cur, want);
+    const worldQ = bone.getWorldQuaternion(new THREE.Quaternion());
+    const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.copy(parentQ.invert().multiply(q.multiply(worldQ)));
+    bone.updateWorldMatrix(false, true);
+  }
+  /** two-bone IK (shoulder-elbow-hand or hip-knee-foot): the tip reaches `target`, the middle joint bends towards `pole`. */
+  private ik2(root: THREE.Object3D | undefined, mid: THREE.Object3D | undefined, tip: THREE.Object3D | undefined, target: THREE.Vector3, pole: THREE.Vector3) {
+    if (!root || !mid || !tip) return;
+    root.updateWorldMatrix(true, true);
+    const R = root.getWorldPosition(new THREE.Vector3());
+    const M = mid.getWorldPosition(new THREE.Vector3());
+    const T = tip.getWorldPosition(new THREE.Vector3());
+    const a = R.distanceTo(M);
+    const b = M.distanceTo(T);
+    const dv = target.clone().sub(R);
+    const d = Math.min(Math.max(dv.length(), Math.abs(a - b) + 0.02), a + b - 0.005);
+    const u = dv.normalize();
+    const x = (d * d + a * a - b * b) / (2 * d);
+    const h = Math.sqrt(Math.max(a * a - x * x, 0));
+    const perp = pole.clone().sub(u.clone().multiplyScalar(pole.dot(u)));
+    if (perp.lengthSq() < 1e-6) perp.set(0, -1, 0);
+    perp.normalize();
+    const joint = R.clone().add(u.clone().multiplyScalar(x)).add(perp.multiplyScalar(h));
+    this.aimBone(root, mid, joint);
+    this.aimBone(mid, tip, target);
+  }
+  /** v62: the rider SITS UPRIGHT on the motorbike (hips on the seat), both hands hold the handlebar grips and the feet rest on the pegs. */
+  private applyBikeSeat(def: BikeDef) {
+    const m = this.main;
+    const g = this.rideObj;
+    if (!m || !g || !m.parent) return;
+    const k = this.bikeK;
+    g.updateWorldMatrix(true, true);
+    const at = (v: [number, number, number], sx = 1) => g.localToWorld(new THREE.Vector3(v[0] * sx * k, v[1] * k, v[2] * k));
+    // 1) hips onto the seat (the whole rider is moved, so the feet / legs follow)
+    m.updateWorldMatrix(true, true);
+    const hips = m.getObjectByName('mixamorigHips');
+    if (hips) {
+      const hw = hips.getWorldPosition(new THREE.Vector3());
+      const p0 = m.parent.worldToLocal(hw.clone());
+      const p1 = m.parent.worldToLocal(at(def.seat));
+      m.position.add(p1.sub(p0));
+      m.updateWorldMatrix(true, true);
+    }
+    // 2) back almost straight (a slight lean so the arms reach the bar)
+    const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(this.visual.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    this.rotWorld(m.getObjectByName('mixamorigSpine'), axis, -0.14);
+    this.rotWorld(m.getObjectByName('mixamorigSpine1'), axis, -0.06);
+    m.updateWorldMatrix(true, true);
+    const fwd = new THREE.Vector3(0, 0, -1).transformDirection(g.matrixWorld); // the bike's nose
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const side of ['Left', 'Right'] as const) {
+      const sx = side === 'Left' ? -1 : 1; // the runner looks towards -z: his right hand is on +x
+      const side3 = new THREE.Vector3(sx, 0, 0).transformDirection(g.matrixWorld);
+      const gp = at(def.grip, sx);
+      const pg = at(def.peg, sx);
+      pg.y += 0.07; // the ankle sits above the peg
+      // legs: knees forward and a little outwards
+      this.ik2(m.getObjectByName(`mixamorig${side}UpLeg`), m.getObjectByName(`mixamorig${side}Leg`), m.getObjectByName(`mixamorig${side}Foot`), pg, fwd.clone().add(side3.clone().multiplyScalar(0.35)).add(up.clone().multiplyScalar(0.15)));
+      // arms: elbows down and a little outwards
+      this.ik2(m.getObjectByName(`mixamorig${side}Arm`), m.getObjectByName(`mixamorig${side}ForeArm`), m.getObjectByName(`mixamorig${side}Hand`), gp, side3.clone().multiplyScalar(0.6).add(up.clone().multiplyScalar(-1)).add(fwd.clone().multiplyScalar(-0.2)));
+    }
+  }
   /** On the bike the rider sits lower and his legs go round like pedals (no running). */
   private applyPedal(dt: number) {
     const m = this.main;
@@ -921,6 +1004,7 @@ export class Player {
     const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y) + this.rideLift - (this.rideKind === 'hoverboard' ? 0.04 : 0); // + the hoverboard lift: this runs every frame
     m.position.y += ((on ? base - 0.38 : base) - m.position.y) * (1 - Math.exp(-dt * 12));
     if (!on) return;
+    if (this.bikeSeated && this.bikeDef && this.rideObj) { this.applyBikeSeat(this.bikeDef); return; }
     this.pedalT += dt * 9;
     const sn = Math.sin(this.pedalT);
     const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(this.visual.getWorldQuaternion(new THREE.Quaternion())).normalize();

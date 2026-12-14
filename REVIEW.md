@@ -34,3 +34,22 @@ Syntax check pass hai, game chala kar nahi dekha. Aap `npm install && npm run ty
 6. **CI type error:** persisted ride IDs are now explicitly narrowed to `RideId[]` before constructing the unique list.
 
 Existing menu tabs, shop controls, settings controls, power-token save fields, ride ownership/equipment, and audio toggles were already present in the supplied source; this repair pass did not duplicate or rewrite them.
+
+## 2026-12-14 — Mobile-first asset/UI pass (partial)
+- Added 48 OP Studios icons as 192 px WebP files (alpha retained; combined runtime size ~490 KB). Used the supplied pause, sound, music and settings icons in the existing UI. Credit: "Kit by OP Studios". Raw source pack is not included.
+- Licence metadata was read from the supplied GLBs and archives. BMW bike, Stylised Magnet and Lightning Low Poly are CC-BY-4.0. Chakra is CC-BY-4.0. Renton's Lift Board is CC-BY-NC-SA-4.0 and was not used.
+- BMW is not yet integrated: its original 23.9 MB GLB contains 25 embedded 1024 px textures and ~16,114 triangles. A texture-only 512 px JPEG/PNG recompression estimate is ~1.8 MB before mesh compression, so the requested <1 MB target is not met.
+- Original owner stage and Mixamo character/animation files were not edited in this pass.
+- Validation: `npm ci --no-audit --no-fund` timed out; no local `node_modules` or Vite executable is present. Therefore `npm run typecheck`, `npm run build`, and Playwright gameplay screenshots could not be completed. No runtime visuals are marked verified.
+
+## Follow-up pass — 2026-12-14
+
+### Implemented
+- OP Studios UI pack: 48 supplied icons are included as 192 px WebP assets; Pause, Sound, Music and Settings are connected to the existing UI. Raw source pack is not redistributed.
+- Supplied Stylised Magnet: preferred pickup model is now loaded from `models/powerups/pu-magnet-stylised.glb` (72,576 bytes, 256 px textures, 564 triangles); the prior pickup is retained as a fallback.
+- Adaptive resolution trigger changed to sustained frame times above 1/45 second; reduction is deferred until the current run ends to avoid a mid-run resolution switch. Device pixel ratio remains capped at 2.
+
+### Not completed / not verified
+- BMW bike remains unintegrated. Texture recompression at 512 px produced a 3,014,008-byte GLB, above the requested 1 MB limit; meshopt compression/simplification was not available.
+- The supplied Chakra GLTF and lighting beams/animated rig were not integrated without a working browser render to confirm orientation, camera framing and hero clearance.
+- Full TypeScript typecheck, Vite build, Playwright screenshots and real-device tests remain blocked. Syntax transpilation alone is not a substitute for those tests.

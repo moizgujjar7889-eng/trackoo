@@ -1,4 +1,5 @@
 import { BOARDS } from './boards';
+import { BIKES } from './bikes';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
@@ -197,6 +198,8 @@ export interface Assets {
   trees: Prepped[];
   props: PropTpl[];
   powerups: Record<string, THREE.Object3D>; // magnet, jetpack, bike, hoverboard (the pick-up icon), double, sneakers, barrier
+  stage?: THREE.Object3D; // v62: the Heroes-page stage (public/models/stage.glb, top face at y 0.4, ~2.9 m wide)
+  bikes: Record<string, THREE.Object3D>; // v62: the motorbikes you ride (see bikes.ts)
   boards: Record<string, THREE.Object3D>; // the hoverboards you ride (see boards.ts)
   worldPieces: Record<string, THREE.Object3D>; // big scenery models (tunnel, station, coach, bridge, rail tile): see setpieces.ts
   coin: THREE.Texture; // the star on the coins
@@ -293,11 +296,39 @@ async function addPowerups(gl: GLTFLoader, a: Assets) {
   await Promise.all(
     ['magnet', 'jetpack', 'bike', 'hoverboard', 'double', 'sneakers', 'barrier'].map(async (n) => {
       try {
-        const g = await gl.loadAsync(`models/powerups/pu-${n}.glb`);
-        lite(g.scene, n === 'double'); // the star is unlit so it always glows
-        a.powerups[n] = g.scene;
+        // Use the supplied, texture-compressed Stylised Magnet. Keep the previous
+        // in-game magnet as a guaranteed fallback if the new asset cannot load.
+        const url = n === 'magnet' ? 'models/powerups/pu-magnet-stylised.glb' : `models/powerups/pu-${n}.glb`;
+        let root: THREE.Object3D;
+        try {
+          root = (await gl.loadAsync(url)).scene;
+        } catch (primaryError) {
+          if (n !== 'magnet') throw primaryError;
+          console.warn('[Assets] stylised magnet failed; using the original magnet:', primaryError);
+          root = (await gl.loadAsync('models/powerups/pu-magnet.glb')).scene;
+        }
+        lite(root, n === 'double'); // the star is unlit so it always glows
+        a.powerups[n] = root;
       } catch (e) {
         console.warn('[Assets] power-up missing:', n, e);
+      }
+    }),
+  );
+  try {
+    const st = await gl.loadAsync('models/stage.glb');
+    lite(st.scene);
+    a.stage = st.scene;
+  } catch (e) {
+    console.warn('[Assets] stage missing (the plain podium is used):', e);
+  }
+  await Promise.all(
+    BIKES.map(async (b) => {
+      try {
+        const g = await gl.loadAsync(b.file);
+        lite(g.scene);
+        a.bikes[b.id] = g.scene;
+      } catch (e) {
+        console.warn('[Assets] bike missing:', b.id, e);
       }
     }),
   );
@@ -385,6 +416,7 @@ export async function loadAssets(onProgress: (p: number) => void): Promise<Asset
     props: [],
     powerups: {},
     boards: {},
+    bikes: {},
     worldPieces: {},
     coin: loaded.coin,
     gold: loaded.gold,

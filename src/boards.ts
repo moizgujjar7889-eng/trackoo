@@ -18,5 +18,7 @@ export const BOARDS: BoardDef[] = [
   { id: 'neon', name: 'Neon Rider', file: 'models/boards/b_fortnite.glb', deck: 0.104, price: 70 },
   { id: 'retro', name: 'Retro Flyer', file: 'models/boards/b_bttf.glb', deck: 0.1, price: 85 },
   { id: 'fin', name: 'Star Fin', file: 'models/boards/b_beta.glb', deck: 0.25, price: 100 },
+  { id: 'ice', name: 'Ice Plank', file: 'models/boards/b_ice.glb', deck: 0.032, price: 120 },
+  { id: 'mint', name: 'Mint Glide', file: 'models/boards/b_mint.glb', deck: 0.092, price: 130 },
 ];
 export const boardDef = (id: string | undefined) => BOARDS.find((b) => b.id === id);

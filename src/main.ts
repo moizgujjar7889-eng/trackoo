@@ -1,5 +1,7 @@
 import { loadAssets, loadRest, loadLater } from './assets';
 import { Game } from './game';
+import { installArt } from './uiart';
+installArt();
 
 import * as THREE from 'three';
 // v31: anisotropic filtering: ground, rails and walls seen at a slant (everything in a runner) stay sharp instead of smearing
@@ -54,7 +56,7 @@ window.setTimeout(() => {
     game.run();
     // stage 2 (trains, power-ups) opens PLAY; stage 3 (trees, street props, more buildings) loads while you play
     loadRest(assets)
-      .then(() => game.onAssetsReady())
+      .then(() => { game.useStage(); return game.onAssetsReady(); })
       .then(() => loadLater(assets))
       .catch((e) => console.warn('[Assets] background loading problem', e));
   } catch (e) {

@@ -20,6 +20,8 @@ export interface SaveData {
   equippedRide: RideId | null;
   ownedBoards: string[]; // hoverboards bought with gold (see boards.ts)
   board: string; // the hoverboard that is ridden ('' = none bought yet)
+  ownedBikes: string[]; // v62: motorbikes bought with gold (see bikes.ts)
+  bike: string; // the motorbike that is ridden
   soundEnabled: boolean;
   musicEnabled: boolean;
   quality: GraphicsQuality;
@@ -37,7 +39,7 @@ export interface SaveData {
 }
 const KEY = 'karachi-dash-3d-save';
 const DEFAULTS: SaveData = {
-  boost: '', offerDay: '', x2Run: false, quests: newQuests(), best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '',
+  boost: '', offerDay: '', x2Run: false, quests: newQuests(), best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '', ownedBikes: [], bike: '',
   soundEnabled: true, musicEnabled: true, quality: 'medium',
   tutorialSeen: false, language: 'en', controls: 'swipe', missionDate: '', missionProgress: 0, missionClaimed: false,
   missions: [], missionSet: 0, unlockedChars: ['ember'], loginDate: '', loginDay: 0,
@@ -66,6 +68,8 @@ export function loadSave(): SaveData {
         equippedRide: equipped && owned.includes(equipped) ? equipped : null,
         ownedBoards: Array.isArray(d.ownedBoards) ? [...new Set<string>(d.ownedBoards.filter((v: unknown) => typeof v === 'string'))] : [],
         board: typeof d.board === 'string' ? d.board : '',
+        ownedBikes: Array.isArray(d.ownedBikes) ? [...new Set<string>(d.ownedBikes.filter((v: unknown) => typeof v === 'string'))] : [],
+        bike: typeof d.bike === 'string' ? d.bike : '',
         soundEnabled: d.soundEnabled !== false,
         musicEnabled: d.musicEnabled !== false,
         quality,
@@ -112,6 +116,11 @@ export function migrateChars(d: SaveData, validIds: string[]): boolean {
     d.char = (d.charV ?? 0) < 4 ? 'ember' : RENAMED_CHARS[was] ?? was; // saves older than v4 always started with the default hero
     d.charV = 5;
   }
+  if (d.unlockedChars.includes('lagoon') && !validIds.includes('lagoon')) { // v62: Lagoon was replaced by Cotton (same kind of hero)
+    d.unlockedChars = d.unlockedChars.filter((id) => id !== 'lagoon');
+    if (validIds.includes('cotton') && !d.unlockedChars.includes('cotton')) d.unlockedChars.push('cotton');
+  }
+  if (d.char === 'lagoon') d.char = validIds.includes('cotton') ? 'cotton' : 'ember';
   if (!d.unlockedChars.includes('ember')) d.unlockedChars.push('ember'); // the default hero is always owned
   if (!d.unlockedChars.includes(d.char ?? 'ember') || !validIds.includes(d.char ?? 'ember')) d.char = 'ember';
   return JSON.stringify([d.char, d.charV, d.coins, d.unlockedChars]) !== before;
@@ -126,4 +135,15 @@ export function migrateBoards(d: SaveData, validIds: string[]): boolean {
   if (!d.ownedBoards.includes(d.board)) d.board = d.ownedBoards[0] ?? '';
   if (d.equippedRide === 'hoverboard' && d.ownedBoards.length === 0) d.equippedRide = null;
   return JSON.stringify([d.ownedBoards, d.board, d.ownedRides, d.equippedRide]) !== before;
+}
+
+/** v62: bikes are bought one by one (gold). A bike bought before that is the Retro Bike; unknown ids are dropped. Returns true when the save changed. */
+export function migrateBikes(d: SaveData, validIds: string[]): boolean {
+  const before = JSON.stringify([d.ownedBikes, d.bike, d.ownedRides, d.equippedRide]);
+  d.ownedBikes = d.ownedBikes.filter((id) => validIds.includes(id));
+  if (d.ownedRides.includes('bike') && d.ownedBikes.length === 0 && validIds.length) d.ownedBikes = [validIds[0]];
+  if (d.ownedBikes.length && !d.ownedRides.includes('bike')) d.ownedRides.push('bike');
+  if (!d.ownedBikes.includes(d.bike)) d.bike = d.ownedBikes[0] ?? '';
+  if (d.equippedRide === 'bike' && d.ownedBikes.length === 0) d.equippedRide = null;
+  return JSON.stringify([d.ownedBikes, d.bike, d.ownedRides, d.equippedRide]) !== before;
 }

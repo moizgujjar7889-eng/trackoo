@@ -61,6 +61,7 @@ interface Coin {
 /** The jetpack coin line: SKY_COUNT dollar coins SKY_GAP metres apart, one line per lane (the game spawns the next one a line-length later). */
 export const SKY_COUNT = 10;
 export const SKY_GAP = 3.3;
+export const SKY_LINE_GAP = 1.5; // v62: the three jetpack coin lines are only 1.5 m apart (they used to follow lane after lane, 2.6 m apart)
 
 /** One kind of coin: a single InstancedMesh (one draw call) with its own list. `value` = coins you get for one. */
 export class CoinPool {
@@ -206,7 +207,7 @@ export class Spawner {
     const star = makeStarCoin(a.coin);
     this.stars = new CoinPool(scene, star.geo, star.mat, 2048, 'TrackooCoinInstances', 1);
     // the old $ coin (supplied coin-icon.fbx, ~620 triangles, vertex-coloured) is now the special coin
-    this.dollars = new CoinPool(scene, makeCoinGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), 1024, 'TrackooDollarInstances', 2);
+    this.dollars = new CoinPool(scene, makeCoinGeometry(), new THREE.MeshBasicMaterial({ color: 0xffc83a, vertexColors: true, side: THREE.DoubleSide, fog: false }), 1024, 'TrackooDollarInstances', 2);
     this.goldMat = new THREE.SpriteMaterial({ map: a.gold, transparent: true, depthWrite: false, fog: false });
   }
 
@@ -352,12 +353,10 @@ export class Spawner {
     for (let i = 0; i < count; i++) this.dollars.add(x, y, z0 - i * SKY_GAP);
   }
 
-  /** v34: one jetpack coin pattern (same length as the three lines it replaces): three lines / two crossing waves / a zigzag */
+  /** v62: one jetpack coin pattern = THREE close lines side by side (same length as before: SKY_COUNT x SKY_GAP m), coins 1 m apart, lines 1.5 m apart */
   addSkyPattern(y: number, z0 = -C.SPAWN_DIST * 0.55) {
-    const L = C.LANES;
-    // v41: one close line; long stretch per lane (middle - left - middle - right)
-    const path = [1, 0, 1, 2];
-    for (let k = 0; k < SKY_COUNT * 2; k++) this.dollars.add(L[path[Math.floor(k / 10) % 4]], y, z0 - k * (SKY_GAP / 2.2));
+    const n = Math.round((SKY_COUNT * SKY_GAP) / 1.0);
+    for (let k = 0; k < n; k++) for (const x of [-SKY_LINE_GAP, 0, SKY_LINE_GAP]) this.dollars.add(x, y, z0 - k * 1.0);
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
@@ -447,7 +446,8 @@ export class Spawner {
     for (const pool of [this.stars, this.dollars]) {
       for (let i = pool.items.length - 1; i >= 0; i--) {
         const c = pool.items[i];
-        if (Math.abs(c.z) < 0.9 && Math.abs(c.x - px) < 0.9 && Math.abs(c.y - cy) < 1.1) {
+        const wide = pool === this.dollars ? 1.6 : 0.9; // v62: the close jetpack lines are picked up together
+        if (Math.abs(c.z) < 0.9 && Math.abs(c.x - px) < wide && Math.abs(c.y - cy) < 1.1) {
           pool.free(c);
           n += pool.value;
         }

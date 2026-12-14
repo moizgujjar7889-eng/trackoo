@@ -1,3 +1,10 @@
+# v66 (phases 1-3)
+- NEW Chakra platform (3D pedestal: dark plinth, gold ring, blue step, the Chakra's top view baked into a crisp texture, cyan glow). It sits above the rails, the whole disc is visible, and it is used on Home, Heroes, Shop, Missions and Settings. The heavy 3D relief model is no longer loaded.
+- Home: only the hero, standing in the middle. Shop and Missions: camera moved so the hero and his platform stay fully above the tabs.
+
+# v65 (phase 1)
+- Home screen: only the hero, standing in the middle of the Chakra disc (CC-BY, credited in CREDITS.md; simplified to ~30 % of its triangles, flattened, 0.9 MB). The old glowing ring is only a fallback.
+
 # v59
 - Heroes: runner and podium much bigger, podium is a 3D stepped disc (dark body, gold rim, cyan ring) centred under the runner; crisp vector stat icons; glossy 3D EQUIP button with gold wings; layout re-spaced so nothing overlaps.
 - Maple removed (model, face, game-over art, stats, price).
@@ -545,3 +552,41 @@ Do not treat this archive as a production-verified release until dependency inst
 
 ## Hataya gaya (game inhe istemal nahi karta)
 `public/models/eve, ch03, ch46, granny` (purane characters), `public/models/trains` (British trains), `src/*.jpg|png|webp` (nakal textures).
+
+## v62 (step 1)
+- Main screen: police and dog removed from the menu (they only appear in the chase after a stumble); no TRACKOO logo; the hero stands exactly in the centre of a glowing ring on the rails.
+- Lagoon (blurry-face girl) removed; saves that owned her get Cotton. Cotton is the clean girl hero.
+- All ui/*.webp and hero portraits are bundled into the game code (src/uiart), so Game Over / Heroes / Missions / Settings pictures can no longer be broken images.
+- Jetpack coins: three close lines (1.5 m apart, coins 1 m apart), deeper gold colour, pick-up width widened to match.
+- Build label is now v62.
+
+## v62 (step 2)
+- New light models (9k-tri bikes ~150 KB, boards 40-70 KB, magnet 22 KB, shield 47 KB) baked from the uploaded files: no textures, one draw call each.
+- Two motorbikes in the shop (Retro 20 gold, Speed 40 gold). The rider sits upright on the seat, holds both grips, feet on the pegs (two-bone IK in player.ts applyBikeSeat). Each bike has its own speed (retro x1.15, speed x1.30).
+- Heroes run at different speeds (stat 0): Marble slowest ... Cotton fastest (x0.96 .. x1.12).
+- Two more boards: Ice Plank, Mint Glide.
+
+## v63
+- Heroes page now stands on the real 3D stage (public/models/stage.glb, 51 KB, recoloured blue) instead of plain cylinders. The red ring backdrop of the original file is left out on purpose: it would cover the runner.
+
+## v67 (step 1, opt-in)
+- Heroes page: optional "stand upright" correction in `src/heroStage.ts`. It is OFF by default, so nothing changes for anyone. Open the game with `?straight=1` at the end of the address to see it: the hips are swung so the hips-to-neck line is vertical (the hero still faces the player), restored after each draw.
+- NOT verified: three / vite could not be installed here (no network), so this was only syntax-checked, never run. Check each hero on the phone with and without `?straight=1` before making it the default.
+- v67 (step 2): the head is no longer forced to face the camera on the Heroes page; it follows the body and the idle clip exactly. Still not run: no browser / three available in this build environment, so no screenshot could be made.
+- v67 (step 3): Heroes page now uses the owner's own stage file (public/models/owner_originals/stage_original.glb) with its original colours and no game world behind it (src/ownerStage.ts, src/heroStage.ts, useStage() in src/game.ts). If the file fails to load the Chakra podium stays. `?stage=old` brings the old podium back, `?ss=1.4` changes the stage size. NOT run or looked at (no browser/three here): the size (1.1) and the camera framing are a first guess and must be checked on a screenshot. The lighting rig is NOT in yet (282k triangles must be simplified first).
+- v67 (step 4): the owner's lighting rig now hangs above the stage on the Heroes page (public/models/owner_originals/lighting_rig_lite.glb, 1.6 MB, 33k triangles instead of 282k, made with vertex clustering in Python, textures 512 px). If it fails to load the stage just stays without it. Height: `?rig=6.5` (higher) / `?rig=5` (lower). NOT run in the game; only checked in a flat software preview.
+
+## 2026-12-14 — Trackoo v67 asset/UI preparation (mobile-first, partial)
+- Converted the 48 supplied OP Studios icons to 192 × 192 WebP with transparency preserved (runtime files in `public/ui/op/`; combined size about 490 KB). Original ZIP/source PNGs are not copied into the project.
+- Integrated OP Studios Pause, Sound, Music and Settings icons into the pause button and Settings screen.
+- Added credits and source/licence records for the supplied BMW bike, Stylised Magnet, Lightning Low Poly, lighting rig, Chakra platform and OP Studios icon pack.
+- Confirmed the BMW GLB embeds CC-BY-4.0 attribution metadata. Its 25 embedded 1024 px textures and approximately 16,114 triangles were inspected. A 512 px texture-only recompression estimate remains about 1.8 MB before mesh compression, so it has NOT been substituted into the shop or claimed to meet the 1 MB target.
+- Confirmed the supplied Renton's Lift Board asset is CC-BY-NC-SA-4.0 and excluded it from the game pending a clear non-commercial-only decision.
+- No Mixamo FBX or shared animation files were modified.
+- Runtime/typecheck/build/browser screenshot validation remains blocked because project dependencies are not installed and `npm ci` timed out in this environment. No gameplay or visual result is claimed as verified.
+
+## 2026-12-14 — Remaining-work pass 2 (asset integration + FPS threshold)
+- Added the supplied Stylised Magnet as the live magnet pickup model at `public/models/powerups/pu-magnet-stylised.glb`. Textures are reduced to 256 px and the GLB is approximately 71 KB; the existing magnet GLB remains untouched and is used as a fallback if the new model fails to load.
+- Automatic resolution downshift now detects sustained frame times below 45 FPS (previous threshold was approximately 31 FPS). To avoid changing render resolution mid-run, the reduction is applied after the current run ends. Pixel-ratio remains capped at 2.
+- Original Mixamo FBX files, shared animation clips, owner stage and lighting rig were not edited in this pass.
+- Runtime typecheck/build/browser screenshots remain unverified because dependencies are unavailable in this environment; `npm ci` timed out.

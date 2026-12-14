@@ -44,3 +44,17 @@
 - Full `npm run typecheck`: BLOCKED because dependencies could not be installed in this environment; TypeScript reports missing `vite/client`.
 - Full `npm run build`: BLOCKED because the Vite executable is unavailable.
 - `npm install` could not reach `registry.npmjs.org` because DNS/network access was unavailable. Therefore no successful typecheck/build is claimed.
+
+## 2026-12-14 correction and partial v67 upgrade
+- The v67 supplied archive's actual `public/` folder is approximately 53–54 MB, not the ~16.5 MB estimate recorded above. The earlier figure is stale and must not be used for current download/performance claims.
+- Added 48 OP Studios icons as 192 px WebP assets in `public/ui/op/` (about 490 KB combined) and integrated Pause, Sound, Music and Settings icons into the UI.
+- Added source/licence credits for the supplied BMW bike, Stylised Magnet, Lightning Low Poly, lighting rig, Chakra platform and OP Studios pack.
+- BMW GLB inspection: 23,887,560 bytes, 25 embedded 1024 px images, ~16,114 triangles. Texture-only recompression to 512 px estimates ~1.8 MB before mesh compression. It is not integrated and does not meet the requested <1 MB target.
+- Renton's Lift Board is CC-BY-NC-SA-4.0 and is excluded due to the non-commercial restriction.
+- No Mixamo FBX or `public/models/shared/` animation file was modified.
+- Validation on this pass: `npm ci --no-audit --no-fund` timed out; `npm run typecheck` fails because `vite/client` type definitions are unavailable; `npm run build` fails because the Vite executable is unavailable. Therefore no browser gameplay run or real screenshots were captured. Do not treat any screen as visually verified.
+
+## 2026-12-14 follow-up pass
+- The supplied Stylised Magnet is now the preferred magnet pickup asset, with the previous in-game magnet retained as a fallback. Compressed GLB: 72,576 bytes, 564 triangles, 256 px textures.
+- Automatic resolution reduction threshold now detects sustained frame times below 45 FPS (it is still applied after a run to avoid mid-run resolution changes). Pixel ratio cap remains 2.
+- Full npm typecheck/build and browser screenshots remain blocked because `npm ci` timed out and the Vite/type packages are not installed. The global TypeScript syntax transpilation reported zero syntax diagnostics, but this does not establish type correctness.

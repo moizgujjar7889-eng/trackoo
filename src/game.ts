@@ -1,3 +1,5 @@
+import { makeChakraPlatform } from './chakraPlatform';
+import { makeOwnerStage, OLD_STAGE } from './ownerStage';
 import { renderOffers, type Boost } from './offers';
 import { bumpQuests, renderQuests } from './quests';
 import { setLanguage } from './i18n';
@@ -13,8 +15,9 @@ import { Police } from './police';
 import { SetPieces } from './setpieces';
 import { audio } from './audio';
 import { BOARDS, boardDef } from './boards';
+import { BIKES, bikeDef } from './bikes';
 import { HeroStage } from './heroStage';
-import { loadSave, writeSave, resetProgress, migrateChars, migrateBoards, type RideId, type GraphicsQuality, type MissionKind } from './save';
+import { loadSave, writeSave, resetProgress, migrateChars, migrateBoards, migrateBikes, type RideId, type GraphicsQuality, type MissionKind } from './save';
 import { newMissionSet, missionText, multiplierFor, superBoxReward, DAILY_REWARDS } from './missions';
 
 
@@ -47,6 +50,16 @@ export class Game {
   private dog: Dog;
   private police: Police;
   private podium!: THREE.Group;
+  /** v62: the real 3D stage replaces the plain cylinders of the Heroes podium (same size: top face at local 0.4). Called once the stage has loaded. */
+  useStage() {
+    if (!this.podium) return;
+    this.podium.clear();
+    this.podium.add(OLD_STAGE ? makeChakraPlatform() : makeOwnerStage()); // v67: the owner's own stage file (fallback: the Chakra podium)
+  }
+  // v66: the Chakra platform (CC-BY, consciousfractal, see CREDITS.md): a 3D pedestal with the model's top view baked into a crisp texture
+  private chakra = makeChakraPlatform();
+  private chakraH = 0.4 * 0.62; // pedestal height on the home screen (top face at local 0.4, scaled 0.72)
+  private menuRing = new THREE.Group(); // v62: glowing ring on the rails; the hero stands exactly in its centre
   private sets: SetPieces;
   private clock = new THREE.Clock();
   private loopStarted = false;
@@ -99,6 +112,7 @@ export class Game {
   constructor(private host: HTMLElement, private assets: Assets) {
     if (migrateChars(this.save, CHARACTERS.map((c) => c.id))) writeSave(this.save); // v22: new character ids, K-Star removed
     if (migrateBoards(this.save, BOARDS.map((b) => b.id))) writeSave(this.save); // hoverboards are bought one by one
+    if (migrateBikes(this.save, BIKES.map((b) => b.id))) writeSave(this.save); // v62: so are the motorbikes
     if (this.save.missions.length === 0) { this.save.missions = newMissionSet(this.save.missionSet); writeSave(this.save); }
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.pr = Math.min(window.devicePixelRatio || 1, 2);
@@ -135,6 +149,18 @@ export class Game {
     this.sets.ambient = { count: () => this.spawner.ambientCount(), block: (on) => { this.spawner.ambientBlocked = on; } };
     this.dog = new Dog(this.scene);
     this.police = new Police(this.scene);
+    this.chakra.scale.setScalar(0.62);
+    this.chakra.visible = false;
+    this.scene.add(this.chakra);
+    {
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x4fd8ff, transparent: true, opacity: 0.95 });
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.06, 10, 72), ringMat); outer.rotation.x = Math.PI / 2;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 64), new THREE.MeshBasicMaterial({ color: 0x1b8cff, transparent: true, opacity: 0.22, depthWrite: false })); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.002;
+      const inner = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.025, 8, 64), new THREE.MeshBasicMaterial({ color: 0xbff3ff, transparent: true, opacity: 0.7 })); inner.rotation.x = Math.PI / 2;
+      this.menuRing.add(outer, disc, inner);
+      this.menuRing.visible = false;
+      this.scene.add(this.menuRing);
+    }
     {
       const pod = new THREE.Group();
       const M = (c: number, e = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e });
@@ -525,7 +551,7 @@ export class Game {
   private picking = false;
   private static readonly CHAR_PRICE: Record<string, number> = { ember: 0, marble: 35, cobalt: 40, lagoon: 65, obsidian: 80, cotton: 100 };
   // v44: hero stats (3 = normal, Zayn is unchanged). speed = star (2x) time, magnet / jet = power-up time, score = score gain
-  private static readonly STATS: Record<string, number[]> = { ember: [5, 2, 3, 3], marble: [3, 4, 2, 4], cobalt: [4, 3, 4, 3], lagoon: [4, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
+  private static readonly STATS: Record<string, number[]> = { ember: [4, 2, 3, 3], marble: [2, 4, 2, 4], cobalt: [3, 3, 4, 3], lagoon: [3, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
   private static readonly DESC: Record<string, string> = { ember: 'Fast feet, short magnet.', marble: 'Loves coins. Magnet master.', cobalt: 'Quick and balanced.', lagoon: 'Great at everything.', obsidian: 'Strong in every run.', cotton: 'The best of the best!' };
   private stat(i: number) { return (Game.STATS[this.player.charId] ?? [3, 3, 3, 3])[i]; }
   private statMul(i: number, k = 0.08) { return 1 + (this.stat(i) - 3) * k; }
@@ -707,6 +733,7 @@ export class Game {
       bind(`equip-${ride}`, () => this.equipRide(ride));
     }
     this.renderBoardCards();
+    this.renderBikeCards();
     const tabs = document.querySelectorAll<HTMLButtonElement>('.shop-tabs button');
     tabs.forEach((t) => t.addEventListener('click', () => {
       tabs.forEach((o) => o.classList.toggle('on', o === t));
@@ -739,11 +766,52 @@ export class Game {
     }
   }
 
+  /** v62: one shop card per motorbike (bikes.ts): buy with gold, then use / take off. */
+  private bikeEls = new Map<string, { status: HTMLElement; btn: HTMLButtonElement }>();
+  private renderBikeCards() {
+    const host = document.getElementById('bikeCards');
+    if (!host) return;
+    host.textContent = '';
+    for (const b of BIKES) {
+      const card = document.createElement('div');
+      card.className = 'shop-item gem';
+      card.dataset.cat = 'bikes';
+      card.setAttribute('aria-label', b.name);
+      const prev = document.createElement('div');
+      prev.className = 'preview';
+      prev.dataset.bike = b.id;
+      prev.innerHTML = BOARD_FALLBACK_SVG;
+      const title = document.createElement('strong');
+      title.textContent = b.name;
+      const status = document.createElement('small');
+      const btn = document.createElement('button');
+      btn.addEventListener('click', () => this.bikeAction(b.id));
+      card.append(title, prev, status, btn);
+      host.appendChild(card);
+      this.bikeEls.set(b.id, { status, btn });
+    }
+  }
+  private bikeAction(id: string) {
+    const def = bikeDef(id);
+    if (!def) return;
+    if (!this.save.ownedBikes.includes(id)) {
+      if (this.save.tokens < def.price) return;
+      this.save.tokens -= def.price;
+      this.save.ownedBikes.push(id);
+      if (!this.save.ownedRides.includes('bike')) this.save.ownedRides.push('bike');
+    }
+    const on = this.save.bike === id && this.save.equippedRide === 'bike';
+    if (on) this.save.equippedRide = null;
+    else { this.save.bike = id; this.save.equippedRide = 'bike'; }
+    this.spawner.setEquippedRide(this.save.equippedRide);
+    writeSave(this.save); this.refreshMenu();
+  }
+
   /** v30: the shop shows the real skin of each hoverboard / the bike (rendered once from the game's own model), not a name. */
   private previews = new Set<string>();
   private refreshPreviews() {
     const jobs: Array<[string, THREE.Object3D | undefined, string]> = BOARDS.map((b) => [b.id, this.assets.boards[b.id], `.preview[data-board="${b.id}"]`]);
-    jobs.push(['bike', this.assets.powerups?.bike, '#bikePreview']);
+    for (const b of BIKES) jobs.push([`bike-${b.id}`, this.assets.bikes[b.id], `.preview[data-bike="${b.id}"]`]);
     for (const [id, model, sel] of jobs) {
       if (!model || this.previews.has(id)) continue;
       const url = this.previewOf(model);
@@ -968,6 +1036,15 @@ export class Game {
       el.btn.innerHTML = on ? 'TAKE OFF' : owned ? 'USE' : `<img class="gi" src="tex/goldbar.webp" alt="gold">${b.price} BUY`;
       el.btn.disabled = !owned && this.save.tokens < b.price;
     }
+    for (const b of BIKES) {
+      const el = this.bikeEls.get(b.id);
+      if (!el) continue;
+      const owned = this.save.ownedBikes.includes(b.id);
+      const on = owned && this.save.bike === b.id && this.save.equippedRide === 'bike';
+      el.status.textContent = on ? 'IN USE' : owned ? 'OWNED' : '';
+      el.btn.innerHTML = on ? 'TAKE OFF' : owned ? 'USE' : `<img class="gi" src="tex/goldbar.webp" alt="gold">${b.price} BUY`;
+      el.btn.disabled = !owned && this.save.tokens < b.price;
+    }
     for (const ride of ['bike'] as const) {
       const owned = this.save.ownedRides.includes(ride);
       const equipped = this.save.equippedRide === ride;
@@ -992,7 +1069,7 @@ export class Game {
       this.ratioCheckT += raw;
       if (this.ratioCheckT > 4 && this.elapsed > 8) {
         this.ratioCheckT = 0;
-        if (this.frameEma > 0.032 && this.resScale > 0.8) this.pendingCut = true; // under ~31 fps for a while
+        if (this.frameEma > (1 / 45) && this.resScale > 0.8) this.pendingCut = true; // sustained below 45 fps: lower resolution after the run
       }
       return;
     }
@@ -1132,7 +1209,7 @@ export class Game {
       const slowF = this.hitSlowT > 0 ? 0.45 + 0.55 * (1 - this.hitSlowT / 1.4) : 1; // drops to 45% then speeds back up
       // 2x power-up = 2x SPEED: eases up to double and, when it ends, eases back to the normal speed of that moment
       this.boostF += ((this.power?.type === 'double' ? 2 : 1) - this.boostF) * (1 - Math.exp(-dt * 2.5));
-      this.speed = Math.min(C.MAX_SPEED * 1.7, base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? 1.2 : this.power?.type === 'jetpack' ? 1.12 : 1) * this.boostF);
+      this.speed = Math.min(C.MAX_SPEED * 1.7, base * (0.7 + 0.3 * ramp) * slowF * (this.power?.type === 'bike' ? (bikeDef(this.save.bike)?.speed ?? 1.2) : this.power?.type === 'jetpack' ? 1.12 : 1) * this.statMul(0, 0.04) * this.boostF);
       const dz = this.speed * dt;
       this.dist += dz;
       if (this.pendingBoost) { this.takePower(this.pendingBoost as Boost); this.pendingBoost = ''; }
@@ -1235,7 +1312,11 @@ export class Game {
       this.player.update(dt, 0);
       // v49: on the Heroes page the runner stands ON the podium (its top is 0.48), never inside it
       if (this.menuTab === 'characters') this.player.root.position.y += 0.5 - C.FLOOR_Y;
-      if (this.menuTab === 'play') { this.police.menu(dt); this.dog.menu(dt); } else { this.police.hide(); this.dog.reset(); }
+      this.police.hide(); this.dog.reset(); // v62: the menu shows only the hero, standing in the middle of the ring
+      const onChakra = this.menuTab === 'play' || this.menuTab === 'shop' || this.menuTab === 'missions' || this.menuTab === 'settings';
+      this.chakra.visible = onChakra;
+      if (onChakra) { this.player.root.position.y += this.chakraH; this.chakra.position.set(this.player.root.position.x, C.FLOOR_Y, this.player.root.position.z); }
+      this.menuRing.visible = false;
       this.podium.visible = this.menuTab === 'characters';
       if (this.podium.visible) { this.podium.position.x = this.player.root.position.x; this.podium.position.z = this.player.root.position.z; }
     }
@@ -1280,6 +1361,7 @@ export class Game {
         const def = boardDef(this.save.board) ?? BOARDS[0];
         this.player.setBoard(this.assets.boards[def.id], def.deck);
       }
+      if (type === 'bike') { const bd = bikeDef(this.save.bike) ?? BIKES[0]; this.player.setBike(this.assets.bikes[bd.id], bd); }
       this.player.setRide(type);
     }
     else if (type === 'sneakers') this.player.jumpBoost = 1.55; // super sneakers: higher jumps (reach roofs, cross gaps)
@@ -1429,8 +1511,11 @@ export class Game {
         look.set(0.14, 0.98, 0);
       } else if (this.menuTab === 'play') {
         // v26: the runner stands on the left of the screen (camera moved to the right), a little below the middle; a bit of ground is lowered into view so there is less sky
-        pos.set(0.55, 1.9, 4.3);
-        look.set(0.55, 1.15, 0);
+        pos.set(0.1, 2.0, 4.9);
+        look.set(0.1, 1.2, 0);
+      } else if (this.menuTab === 'shop' || this.menuTab === 'missions') {
+        pos.set(1.15, 1.9, 12.4); // v66: the Shop list starts higher: the whole hero and his platform stay above the tabs
+        look.set(1.15, -2.45, 0);
       } else if (this.menuTab === 'settings' || this.menuTab === 'missions' || this.menuTab === 'shop') {
         pos.set(0.95, 1.9, 8.2); // hero stands top left, above the settings rows
         look.set(0.95, -0.9, 0);

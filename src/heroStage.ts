@@ -8,6 +8,14 @@ export class HeroStage {
   private blob: THREE.Mesh;
   private head?: THREE.Object3D;
   private q = new THREE.Quaternion();
+  // v67 (opt-in, add ?straight=1 to the address): stand the hero upright on the Heroes page whatever its idle clip does
+  private static readonly STRAIGHT = typeof location !== 'undefined' && /[?&]straight=1/.test(location.search);
+  private hips?: THREE.Object3D;
+  private hipsQ = new THREE.Quaternion();
+  private _a = new THREE.Vector3();
+  private _b = new THREE.Vector3();
+  private _q1 = new THREE.Quaternion();
+  private _q2 = new THREE.Quaternion();
 
   constructor() {
     // face lights: they sit on layer 1 only, so the game world is not affected
@@ -35,7 +43,14 @@ export class HeroStage {
     runner.visible = false;
     podium.visible = false;
     if (shadow) shadow.visible = false;
-    r.render(scene, world);
+    if (podium.getObjectByName('ownerStage')?.userData.ready) {
+      // v67: the owner's stage fills the screen: nothing of the game world (track, trains, sky) is drawn behind it
+      const cc = new THREE.Color(), ca = r.getClearAlpha();
+      r.getClearColor(cc);
+      r.setClearColor(0x04050d, 1);
+      r.clear();
+      r.setClearColor(cc, ca);
+    } else r.render(scene, world);
 
     // 2) podium + runner on top, seen from a little above so that the podium top is visible
     runner.visible = true;
@@ -60,12 +75,31 @@ export class HeroStage {
     this.cam.setViewOffset(W, H, W / 2 - cx, H / 2 + ppu * lift - feet, W, H);
     this.cam.layers.set(1);
 
-    // lift the chin so the face looks at the player; restored after drawing
-    this.head = undefined; // looked up each frame: the model changes when another hero is picked
-    runner.traverseVisible((o) => { if (!this.head && /head$/i.test(o.name)) this.head = o; });
-    // the face looks straight at the player (upright, facing +z) whatever the idle clip does; restored after drawing
-    const face = this.head as THREE.Object3D | undefined;
-    if (face?.parent) { this.q.copy(face.quaternion); face.quaternion.copy(face.parent.getWorldQuaternion(new THREE.Quaternion()).invert()); }
+    // v67: swing the hips so the hips->neck line is vertical (twist is kept, so the hero still faces the player); restored after drawing
+    let hips: THREE.Object3D | undefined;
+    if (HeroStage.STRAIGHT) {
+      let neck: THREE.Object3D | undefined;
+      this.hips = undefined;
+      runner.traverseVisible((o) => { if (!this.hips && /hips$/i.test(o.name)) this.hips = o; if (!neck && /neck$/i.test(o.name)) neck = o; });
+      hips = this.hips;
+      if (hips?.parent && neck) {
+        runner.updateMatrixWorld(true);
+        hips.getWorldPosition(this._a);
+        neck.getWorldPosition(this._b).sub(this._a);
+        if (this._b.lengthSq() > 1e-6) {
+          this._b.normalize();
+          this._q1.setFromUnitVectors(this._b, new THREE.Vector3(0, 1, 0)); // the swing that makes the torso vertical
+          this.hipsQ.copy(hips.quaternion);
+          hips.parent.getWorldQuaternion(this._q2);
+          // local = parent^-1 * swing * parent * local
+          hips.quaternion.premultiply(this._q2).premultiply(this._q1).premultiply(this._q2.invert());
+          runner.updateMatrixWorld(true);
+        } else hips = undefined;
+      } else hips = undefined;
+    }
+
+    // v67: the head is NOT forced any more: it moves with the body exactly as the idle clip animates it
+    const face: THREE.Object3D | undefined = undefined;
 
     const bg = scene.background, fog = scene.fog, auto = r.autoClear;
     scene.background = null;
@@ -77,7 +111,7 @@ export class HeroStage {
     scene.background = bg;
     scene.fog = fog;
 
-    if (face) face.quaternion.copy(this.q);
+    if (hips) { hips.quaternion.copy(this.hipsQ); runner.updateMatrixWorld(true); }
     this.blob.visible = false;
     runner.visible = shown[0];
     podium.visible = shown[1];
