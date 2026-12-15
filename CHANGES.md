@@ -1,3 +1,13 @@
+# v83
+- Heroes music: the owner's hip-hop track (public/audio/heroes.mp3 = the uploaded the_mountain-hiphop track at 96 kbps, same song) plays as soon as the Heroes page is open and keeps playing while a hero is picked; it follows the Music / mute settings. NEW: it is fetched quietly 6 s after the game is up, so it starts at once (before it loaded on the first visit). Verified in headless Chromium: plays after opening Heroes and after tapping a hero. Dance animation is NOT added yet (owner will send it later; the beat clock beatPhase() already exists for syncing).
+
+# v82 (phase 3, continued from the previous assistant)
+- Shield is now a REAL power-up (it was only artwork): glowing cyan pick-up bubble on the track (also in the Shop > Power-ups for 200 coins, one run), a bubble around the runner, a small timer chip under the power-up timer (HUD). It absorbs ONE hit of any kind (train front, barrier, second hit during a chase), pops, hops the runner into a free lane and gives 2.5 s protection. Picking it up during a police/dog chase ends the chase. Works together with magnet / jetpack / sneakers (it is separate from the single power-up slot); a hoverboard / bike still breaks first. Lasts 20 s, blinks in the last 3 s.
+- Missions page: rows, pictures and buttons are smaller (more room, less screen taken). Game Over: RETRY text shadow fixed, SHARE icon bigger and glossy.
+- Offline: verified in headless Chromium (service worker cached 290 files; game reopened with the network off, no failed requests).
+- Quality: if the phone is still below 40 fps after the resolution is already at its floor, the next graphics level down is chosen after the run (High > Medium > Low) and saved.
+- Verified in headless Chromium (390x844): Shop/Missions/Settings screens, shield pick-up, bubble, HUD chip, forced head-on hit WITH shield (run continues) and WITHOUT (run ends). NOT verified: real phone feel, long play, shield look on weak GPUs.
+
 # v66 (phases 1-3)
 - NEW Chakra platform (3D pedestal: dark plinth, gold ring, blue step, the Chakra's top view baked into a crisp texture, cyan glow). It sits above the rails, the whole disc is visible, and it is used on Home, Heroes, Shop, Missions and Settings. The heavy 3D relief model is no longer loaded.
 - Home: only the hero, standing in the middle. Shop and Missions: camera moved so the hero and his platform stay fully above the tabs.

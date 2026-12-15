@@ -21,9 +21,6 @@
       #multPill { font-size:20px; font-weight:900; color:#7eeaff; text-align:center; padding:2px 14px; }
       .cmeter { width:100%; min-width:96px; height:8px; border-radius:6px; background:rgba(0,0,0,.45); overflow:hidden; border:1px solid #ffffff55; }
       .cmeter i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ffd75a,#ff9f1c); }
-      #toast { position:fixed; left:50%; top:calc(max(14px, env(safe-area-inset-top)) + 70px); transform:translateX(-50%); z-index:6;
-        max-width:88vw; padding:10px 18px; border-radius:14px; text-align:center; font-weight:900; font-size:15px; letter-spacing:.5px;
-        background:rgba(12,20,36,.94); border:2px solid #ffd75a; color:#ffd75a; pointer-events:none; }
       #countdown { position:fixed; inset:0; z-index:6; display:flex; align-items:center; justify-content:center; font-size:120px; font-weight:900;
         color:#fff; text-shadow:0 6px 20px #000a; background:rgba(0,8,20,.35); pointer-events:none; }
       .mrow { display:flex; justify-content:space-between; gap:10px; width:100%; padding:6px 0; border-bottom:1px solid #ffffff22; font-size:15px; }
@@ -379,14 +376,6 @@
       #over #reviveBtn { background:linear-gradient(180deg,#ffe98a 0%,#ffbf2a 55%,#e08a00 100%); border-color:#fff3c4; color:#5a3000; text-shadow:0 1px 0 #fff9; box-shadow:0 6px 0 #9a5a00, 0 11px 18px #000a, inset 0 2px 0 #fffc; font-size:17px; }
       #over #newBest { color:#ffd24a; font-weight:900; letter-spacing:3px; text-shadow:0 2px 0 #8a4a00; }
       /* in-game messages (COIN METER!, SET COMPLETE!, missions): glossy gold-rimmed 3D plaque */
-      #toast { padding:12px 22px 12px 54px; border-radius:22px; font-size:15px; letter-spacing:1.2px; line-height:1.3; color:#fff;
-        background:linear-gradient(180deg,#2d54a8 0%,#16336e 55%,#0c1f4a 100%); border:3px solid #ffd24a;
-        box-shadow:0 6px 0 #6a3d00, 0 12px 20px #000a, 0 0 24px #ffc83d66, inset 0 2px 0 #ffffff66;
-        text-shadow:0 2px 0 #06142f; animation:toastPop .45s cubic-bezier(.2,1.6,.4,1) both; }
-      #toast::before { content:"\2605"; position:absolute; left:10px; top:50%; width:34px; height:34px; margin-top:-17px; border-radius:50%;
-        display:flex; align-items:center; justify-content:center; font-size:20px; color:#8a4a00;
-        background:radial-gradient(circle at 35% 28%,#fff3a0,#ffc61a 60%,#d68a00); border:2px solid #fff0a8; box-shadow:0 3px 0 #8a4a00, inset 0 -3px 4px #b8680088; text-shadow:0 1px 0 #fff9; }
-      @keyframes toastPop { from { transform:translateX(-50%) scale(.5); opacity:0; } to { transform:translateX(-50%) scale(1); opacity:1; } }
       #multPill { color:#8ff0ff; text-shadow:0 2px 0 #06304a; }
       .cmeter { height:12px; border:2px solid #9fd8ff; background:#06142f; box-shadow:0 3px 0 #050f26, inset 0 2px 3px #0008; }
       .cmeter i { background:linear-gradient(180deg,#ffe98a,#ff9f1c); box-shadow:inset 0 2px 0 #fff9; }
@@ -463,15 +452,6 @@
       #over .stat:nth-child(2) small::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff3a0' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial' font-size='16' font-weight='900' fill='%23a86400'%3E%24%3C/text%3E%3C/svg%3E") center/contain no-repeat; }
       #over #overWhy { display:none; }
       /* notification: one small line, glossy, with a round 3D badge */
-      #toast { top:34vh; padding:6px 18px 6px 44px; min-height:34px; border-radius:999px; font-size:13px; font-weight:900; letter-spacing:1.4px; white-space:nowrap; max-width:92vw; overflow:visible; line-height:1.2;
-        display:flex; align-items:center; border:2px solid #ffd24a; background:linear-gradient(180deg,#2f58b0 0%,#16336e 55%,#0c1f4a 100%);
-        box-shadow:0 4px 0 #6a3d00, 0 8px 14px #000a, 0 0 18px #ffc83d55, inset 0 2px 0 #ffffff66; }
-      #toast::before { content:""; position:absolute; left:4px; top:50%; width:32px; height:32px; margin-top:-16px; border-radius:50%; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l4.2 9 9.8 1.1-7.3 6.7 2 9.7-8.7-5-8.7 5 2-9.7L2 12.100 11.800 11z' fill='%23ffd24a' stroke='%23a86400' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center/78% no-repeat, radial-gradient(circle at 35% 28%,#5a86e0,#16336e); border:2px solid #ffd24a; box-shadow:0 2px 0 #6a3d00; font-size:0; }
-      #toast[data-kind="mission"] { border-color:#5be07a; box-shadow:0 4px 0 #0d5a22, 0 8px 14px #000a, 0 0 18px #3ee06a55, inset 0 2px 0 #ffffff66; }
-      #toast[data-kind="mission"]::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2327c24a' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/86% no-repeat; border-color:#5be07a; box-shadow:0 2px 0 #0d5a22; }
-      #toast[data-kind="set"]::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff3a0' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial' font-size='16' font-weight='900' fill='%23a86400'%3E%24%3C/text%3E%3C/svg%3E") center/84% no-repeat, radial-gradient(circle at 35% 28%,#5a86e0,#16336e); }
-      #toast[data-kind="info"] { border-color:#7fe3ff; box-shadow:0 4px 0 #0a3aa0, 0 8px 14px #000a, inset 0 2px 0 #ffffff66; }
-      #toast[data-kind="info"]::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M18 2 6 18h8l-2 12 14-18h-9z' fill='%2338d8ff' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center/78% no-repeat, radial-gradient(circle at 35% 28%,#5a86e0,#16336e); border-color:#7fe3ff; box-shadow:0 2px 0 #0a3aa0; }
     </style>
   <link rel="preload" href="fonts/ui.woff" as="font" type="font/woff" crossorigin>
     <style>
@@ -547,9 +527,6 @@
       #powerIcon { font-size:20px; }
       #power .pbar { width:84px; height:9px; }
       /* notification: small, on the right under the counters */
-      #toast { left:auto; right:10px; top:calc(max(14px, env(safe-area-inset-top)) + 188px); transform:none; max-width:78vw; min-height:28px; padding:4px 14px 4px 36px; font-size:11px; letter-spacing:1px; border-width:2px; animation:toastIn .35s ease-out both; }
-      #toast::before { left:3px; width:24px; height:24px; margin-top:-12px; border-width:2px; }
-      @keyframes toastIn { from { transform:translateX(24px); opacity:0; } to { transform:none; opacity:1; } }
       .coinicon, .cn, .gi { image-rendering:auto; }
     </style>
     <style>
@@ -593,12 +570,6 @@
         background:linear-gradient(90deg,transparent 31%,#fff 31% 43%,transparent 43% 57%,#fff 57% 69%,transparent 69%), linear-gradient(180deg,#5fe0ff,#1b4fd0);
         box-shadow:0 4px 0 #0a3aa0, inset 0 2px 0 #fffb; }
       /* notification: a small card sliding in from the right edge: title over value */
-      #toast { top:calc(max(14px, env(safe-area-inset-top)) + 186px); right:0; left:auto; padding:6px 16px 6px 46px; min-height:46px; width:auto; max-width:60vw;
-        border-radius:16px 0 0 16px; border-right:0; flex-direction:column; align-items:flex-start; justify-content:center; gap:0; white-space:nowrap; animation:toastSlide .4s cubic-bezier(.2,1.2,.4,1) both; }
-      #toast b { font-size:12px; letter-spacing:1.5px; color:#fff; font-weight:900; text-shadow:0 2px 0 #06142f; }
-      #toast em { font-style:normal; font-size:15px; letter-spacing:1px; color:#ffd24a; font-weight:900; text-shadow:0 2px 0 #7a4300, 0 3px 4px #000a; }
-      #toast::before { left:9px; width:30px; height:30px; margin-top:-15px; }
-      @keyframes toastSlide { from { transform:translateX(110%); } to { transform:none; } }
       /* hero name on the home screen: a small 3D tag on the left */
       #homeName { position:fixed; left:12px; top:calc(max(14px, env(safe-area-inset-top)) + 58px); z-index:3; display:flex; align-items:center; gap:4px; padding:3px 12px; border-radius:12px;
         font-size:13px; letter-spacing:2px; color:#fff; background:linear-gradient(180deg,#27478a,#13285a); border:2px solid #8fd6ff; box-shadow:0 3px 0 #050f26, 0 6px 8px #0007, inset 0 2px 0 #ffffff44; text-shadow:0 2px 0 #06142f; pointer-events:none; }
@@ -648,11 +619,6 @@
     </style>
       <style>
       /* v36: notification = small gold text at the side; no box, line or icon */
-      #toast, #toast[data-kind] { background:none; border:0; box-shadow:none; padding:0; min-height:0; right:12px; align-items:flex-end; }
-      #toast[data-kind]::before { display:none; }
-      #toast b, #toast em { color:#ffd24a; text-shadow:0 1px 0 #7a4300, 0 2px 4px #000c; }
-      #toast b { font-size:11px; }
-      #toast em { font-size:13px; }
     </style>
       <style>
       /* v37: menu pages + game over polish; blur removed (cheaper to draw on phones) */
@@ -696,9 +662,6 @@
       #hub { background:radial-gradient(circle at 50% 0,#343a5c,#0b0d18 60%,#050610) !important; }
       #hub button:not(#hubClose) { background:linear-gradient(165deg,#2b2f45,#0d0f1c 70%) !important; border:2px solid #e8c46a !important; box-shadow:0 6px 0 #5a4315, 0 12px 20px #0009, inset 0 1px 0 #ffffff33 !important; color:#fff3c4 !important; }
       #charName, #homeName { font-style:italic; font-weight:900 !important; letter-spacing:3px !important; text-transform:uppercase; color:#ffe39a !important; background:linear-gradient(90deg,#05061000,#0b0d18ee 18%,#0b0d18ee 82%,#05061000) !important; border:0 !important; border-bottom:2px solid #e8c46a !important; border-radius:0 !important; box-shadow:none !important; text-shadow:0 2px 0 #6a4300, 0 0 10px #f2bd3c88 !important; padding:4px 18px !important; }
-      #toast b, #toast em { display:inline; font-style:italic; font-weight:900; font-size:14px !important; letter-spacing:2px; margin-left:4px; white-space:nowrap; }
-      #toast, #toast[data-kind] { flex-direction:row !important; }
-      #toast b::before { content:"\2726  "; }
     </style>
       <style>
       /* v42: bright blue / gold / green look from the artwork */
@@ -971,6 +934,79 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
 #over #retryBtn::after{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23ffffff%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%237fd0ff%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M16%205a11%2011%200%201%200%2011%2011h-6a5%205%200%201%201-5-5v4l9-7.5L16%200z%27%20transform%3D%27translate%280%202%29%27%20fill%3D%27%230008%27/%3E%3Cpath%20d%3D%27M16%205a11%2011%200%201%200%2011%2011h-6a5%205%200%201%201-5-5v4l9-7.5L16%200z%27%20fill%3D%27url%28%23g%29%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat}
 #over #homeBtn::after{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23fff3a0%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23ff9d00%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M16%203%202%2016h5v12h7v-8h4v8h7V16h5z%27%20transform%3D%27translate%280%202%29%27%20fill%3D%27%230008%27/%3E%3Cpath%20d%3D%27M16%203%202%2016h5v12h7v-8h4v8h7V16h5z%27%20fill%3D%27url%28%23g%29%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat}
 #over #reviveBtn::after{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23ff8a9a%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23d0001f%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M16%2029C3%2020%201%209%209%206c3-1%206%200%207%203%201-3%204-4%207-3%208%203%206%2014-7%2023z%27%20transform%3D%27translate%280%202%29%27%20fill%3D%27%230008%27/%3E%3Cpath%20d%3D%27M16%2029C3%2020%201%209%209%206c3-1%206%200%207%203%201-3%204-4%207-3%208%203%206%2014-7%2023z%27%20fill%3D%27url%28%23g%29%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* v78: long UNLOCK label on two lines; short phones */
+#playBtn.locked{white-space:pre-line;font-size:17px !important;letter-spacing:1px !important;line-height:1.25;padding-left:4px !important;padding-right:4px !important}
+@media (max-height:660px){#over .card{width:min(86vw,300px) !important}}
+
+/* v79: premium 3D home buttons and titles, smaller game over buttons */
+#menu > .menu-tabs button[data-menu-tab]{background:linear-gradient(180deg,#5cb8ff 0%,#1f6fe0 46%,#0b3a9e 54%,#1552c4 100%) !important;border:2px solid #ffd76a !important;border-radius:18px !important;box-shadow:inset 0 2px 0 #ffffffb0,inset 0 -4px 8px #00123f80,0 5px 0 #8a5a06,0 9px 14px #0008 !important;text-shadow:0 2px 2px #001a55}
+#menu > .menu-tabs button[data-menu-tab] i{filter:drop-shadow(0 3px 2px #001a55aa) !important}
+#pageTitle:not(:empty){box-shadow:inset 0 2px 0 #ffffff80,0 5px 0 #8a5a06,0 9px 16px #0008 !important;text-shadow:0 3px 0 #7a4a00}
+#over button.btn{height:clamp(34px,5.4dvh,42px);font-size:clamp(12px,1.8dvh,14px) !important;border-radius:14px !important;box-shadow:inset 0 2px 0 #ffffff70,0 4px 0 #04164d,0 7px 10px #0006 !important}
+#over #shareBtn,#over #homeBtn{display:inline-flex;align-items:center;justify-content:center;width:calc(50% - 4px) !important;vertical-align:top;font-size:11px !important;letter-spacing:0 !important}
+#over .o-two{display:flex;gap:8px;width:100%;align-self:stretch}#over .o-two > button{flex:1 1 0;width:auto !important;margin-left:0;margin-right:0}
+#over #shareBtn.hidden,#over #homeBtn.hidden{display:none}
+
+/* v80: missions set box, notifications, install popup */
+#mulBox{padding:0 !important;border:0 !important;background:none !important;box-shadow:none !important}
+#mulBox #missionHead{display:block;text-align:center;font:900 13px system-ui;letter-spacing:2px;color:#ffd24a;text-shadow:0 2px 0 #7a4a00;margin:2px 0 4px}
+#mulBox #missionList{gap:6px}
+#mulBox .mrow{display:flex;align-items:center;gap:8px;padding:6px 8px;margin:0;border-radius:17px;background:linear-gradient(#174bb4,#081f5e);border:2px solid #3fb4ff;box-shadow:0 4px 0 #04123c,inset 0 2px 0 #ffffff33}
+#mulBox .mrow.done{border-color:#4fdc6a}
+#mulBox .mrow > img{width:46px;height:40px;object-fit:cover;border-radius:10px;flex:none}
+#mulBox .mrow > div{flex:1;min-width:0;text-align:left}
+#mulBox .mrow span{display:block;font:900 12px system-ui;color:#fff;opacity:1}
+#mulBox .mrow span::before{display:none}
+#mulBox .mrow p{position:relative;height:16px;margin:4px 0 0;border-radius:9px;background:#04123c;border:2px solid #4e9cf0;overflow:hidden}
+#mulBox .mrow p i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#9cff6a,#27b52a)}
+#mulBox .mrow p b{position:absolute;inset:0;font:900 10px/12px system-ui;text-align:center;color:#fff}
+#mulBox .mrow button{width:62px;height:34px;flex:none;padding:0;border-radius:13px;border:2px solid #bfe8ff;background:linear-gradient(#4fc3ff,#1565d8);color:#fff;font:900 11px system-ui;box-shadow:0 4px 0 #082a78}
+#mulBox .mrow.done button{background:linear-gradient(#8cf26a,#1b8a1c);border-color:#e6ffc8;box-shadow:0 4px 0 #0d5a12}
+#mulBox small{display:block;text-align:center;font:800 11px system-ui;color:#cfe6ff;margin-top:6px}
+/* install prompt: one small 3D chip (icon + two small buttons) low on the screen; the game stays visible and tappable around it */
+#installPop{background:none !important;pointer-events:none;align-items:center !important;justify-content:flex-end !important;padding-bottom:calc(env(safe-area-inset-bottom) + 118px)}
+#installPop .card{pointer-events:auto;width:max-content !important;min-width:0 !important;max-width:92vw;flex-direction:row !important;align-items:center;gap:10px !important;padding:8px 10px !important;border-radius:20px !important;
+ background:linear-gradient(180deg,#2f5bb8 0%,#1b3d86 50%,#10285c 100%) !important;border:2px solid #ffd24a !important;box-shadow:0 5px 0 #6a3d00,0 10px 16px #000a,inset 0 2px 0 #ffffff55 !important}
+#installPop .instico{width:42px !important;height:42px !important;border-radius:11px !important;box-shadow:0 3px 0 #050f26,0 5px 8px #0008 !important;flex:none}
+#installPop h2{display:none}
+#installPop .btn{width:auto !important;min-width:78px;height:34px !important;max-width:none !important;padding:0 14px !important;margin:0 !important;font-size:12px !important;letter-spacing:1.2px;border-radius:12px !important;flex:none}
+
+      /* notification: one small golden 3D line of text, no box, no bar, no icon.
+         Sits on the right, just under the HUD counters (position set in game.ts), so it never covers anything. */
+      #toast { position:fixed; right:calc(max(10px, env(safe-area-inset-right)) + 2px); left:auto; top:calc(max(14px, env(safe-area-inset-top)) + 190px); transform:none; z-index:6;
+        display:flex; flex-direction:row; align-items:baseline; gap:.5em; max-width:70vw; margin:0; padding:0; border:0; background:none; box-shadow:none;
+        white-space:nowrap; pointer-events:none; font-size:13px; font-weight:900; font-style:italic; letter-spacing:1.6px; line-height:1;
+        animation:toastIn .42s cubic-bezier(.2,1.3,.4,1) both; }
+      #toast b, #toast em { font:inherit; font-style:italic; letter-spacing:inherit; display:inline; color:transparent;
+        background:linear-gradient(100deg,#b8760a 0%,#ffd24a 22%,#fff7c2 38%,#ffc61a 52%,#c98400 72%,#ffe27a 100%) 0 0/220% 100%;
+        -webkit-background-clip:text; background-clip:text;
+        filter:drop-shadow(0 1px 0 #7a4300) drop-shadow(0 2px 0 #5a3000) drop-shadow(0 4px 3px rgba(0,0,0,.65));
+        animation:toastShine 1.5s linear infinite; }
+      #toast em { font-size:1.08em; }
+      @keyframes toastIn { from { transform:translateX(28px) scale(.85); opacity:0; } to { transform:none; opacity:1; } }
+      @keyframes toastShine { from { background-position:140% 0; } to { background-position:-40% 0; } }
+      @media (prefers-reduced-motion: reduce) { #toast, #toast b, #toast em { animation:none; } }
+    
+      /* v82: shield timer (below the power-up timer) */
+      #shield { position:absolute; right:max(14px, env(safe-area-inset-right)); top:calc(max(14px, env(safe-area-inset-top)) + 226px);
+        display:flex; align-items:center; gap:8px; padding:3px 12px 3px 6px; border-radius:999px; background:rgba(22,48,79,.9); border:2px solid #7eeaff; box-shadow:0 4px 0 #061532,0 0 12px #35d8ff88; }
+      #shield.hidden { display:none; }
+      #shield img { width:30px; height:30px; object-fit:contain; }
+      #shield .pbar { width:84px; height:8px; border-radius:6px; background:#0008; overflow:hidden; }
+      #shield .pbar i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#7eeaff,#2a8cff); }
+
+/* v82: RETRY text shadow matches its blue button; SHARE gets a glossy 3D paper-plane icon */
+#over #retryBtn{text-shadow:0 2px 0 #07306e !important}
+#over #shareBtn{display:inline-flex;align-items:center;justify-content:center}
+/* v82: Missions page a little smaller: tighter rows, smaller pictures and buttons */
+#questList{gap:6px !important}
+.qrow,.qevent{padding:4px 8px !important;border-radius:15px !important;gap:7px !important}
+.qrow>img{width:38px !important;height:32px !important}
+.qrow span,.qevent span{font-size:11.5px !important}
+.qrow p,.qevent p{height:13px !important;margin-top:3px !important}
+.qrow button,.qevent button{width:54px !important;height:30px !important;font-size:12px !important;border-radius:11px !important}
+.qevent>img{width:46px !important}
 </style>
 </head>
   <body>
@@ -994,6 +1030,7 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
         <div class="cmeter"><i id="cmeterFill"></i></div>
       </div>
       <div id="power" class="hidden"><span id="powerIcon"></span><div class="pbar"><i id="pfill"></i></div></div>
+      <div id="shield" class="hidden"><img src="ui/h_shield.webp" alt=""><div class="pbar"><i id="sfill"></i></div></div>
     </div>
 
     <div id="menu" class="overlay">
@@ -1086,7 +1123,7 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
         <div id="overWhy"></div>
         <button id="reviveBtn" class="btn hidden">SAVE ME</button>
         <button id="retryBtn" class="btn">RETRY</button>
-        <button id="homeBtn" class="btn alt">MAIN MENU</button>
+        <div class="o-two"><button id="shareBtn" class="btn alt">SHARE</button><button id="homeBtn" class="btn alt">MAIN MENU</button></div>
       </div>
     </div>
 
@@ -1144,6 +1181,6 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>
-  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v74</div>
+  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v80</div>
   </body>
 </html>
