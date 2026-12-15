@@ -56,7 +56,7 @@ export function loadSave(): SaveData {
       const quality = d.quality === 'low' || d.quality === 'high' ? d.quality : 'medium';
       return {
         quests: { ...newQuests(), ...(d.quests && typeof d.quests === 'object' ? d.quests : {}) },
-        boost: ['magnet', 'jetpack', 'sneakers', 'double'].includes(d.boost) ? d.boost : '',
+        boost: ['magnet', 'jetpack', 'sneakers', 'double', 'shield'].includes(d.boost) ? d.boost : '',
         offerDay: typeof d.offerDay === 'string' ? d.offerDay : '',
         x2Run: d.x2Run === true,
         best: Number(d.best) || 0,

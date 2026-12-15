@@ -35,7 +35,8 @@ export class HeroStage {
     const own = podium.getObjectByName('ownerStage')?.userData.ready;
     // v73: with the stage, hero in the middle and higher up, the stats card sits below the stage
     const cx = own ? W / 2 : W / 2 - u * 0.14;
-    const feet = stripTop - u * (own ? 0.53 : 0.15);
+    // v78: on short phones keep the stage below the HEROES title
+    const feet = own ? Math.max(stripTop - u * 0.53, Math.min(335, stripTop - u * 0.2)) : stripTop - u * 0.15;
     document.body.classList.toggle('stage-on', !!own);
     const head = Math.max(108, feet - u * (own ? HERO_SIZE : 0.9));
     const ppu = (feet - head) / height;

@@ -194,6 +194,16 @@ export class Game {
       this.clock.start();
     });
     try { if (!localStorage.getItem('trackoo_hq35')) { this.save.quality = 'high'; writeSave(this.save); localStorage.setItem('trackoo_hq35', '1'); } } catch { /* private mode */ } // v35: everybody starts on High once; the Settings page can still change it
+    // v79: once, pick the graphics level from what the phone has; Settings can change it afterwards
+    try {
+      if (!localStorage.getItem('trackoo_auto79')) {
+        const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
+        const cores = navigator.hardwareConcurrency || 4;
+        this.save.quality = mem <= 2 || (mem <= 3 && cores <= 4) ? 'low' : mem <= 4 ? 'medium' : 'high';
+        writeSave(this.save);
+        localStorage.setItem('trackoo_auto79', '1');
+      }
+    } catch { /* private mode */ }
     this.applyQuality(this.save.quality);
     audio.setMuted(!this.save.soundEnabled);
     audio.setMusicEnabled(this.save.musicEnabled);
@@ -234,7 +244,7 @@ export class Game {
     this.setReady(false);
     // the menu opens right away; the character appears as soon as its files arrive
     $('charName').textContent = 'Loading...';
-    this.playerLoad = this.player.load(this.save.char ?? 'ember').then(() => {
+    this.playerLoad = this.player.load(this.save.char ?? 'ember').catch((err) => { console.warn('[Player] saved hero not available, using Ember', err); return this.player.load('ember'); }).then(() => {
       this.showCharName();
       this.refreshMenu();
     });
@@ -505,7 +515,7 @@ export class Game {
 
   private vibrate(p: number | number[]) {
     if (!this.save.soundEnabled) return;
-    try { navigator.vibrate?.(p); } catch { /* vibrate support nahi */ }
+    try { navigator.vibrate?.(p); } catch { /* vibration not supported */ }
   }
 
   private toast(msg: string, ms = 2200, kind: 'star' | 'mission' | 'set' | 'info' = 'star') {
@@ -513,9 +523,14 @@ export class Game {
     el.dataset.kind = kind;
     const cut = msg.search(/ \+| \u00B7 /);
     const title = cut > 0 ? msg.slice(0, cut) : msg;
-    const rest = cut > 0 ? msg.slice(cut).replace(/^ \u00B7 /, '').trim() : '';
+    const rest = cut > 0 ? msg.slice(cut).replace(/^ \u00B7 /, '').replace(/ \u00B7 /g, '   ').trim() : '';
     el.innerHTML = `<b>${title}</b>${rest ? `<em>${rest}</em>` : ''}`;
+    // park it on the right, right under the HUD counters, so it never covers a button or counter
+    const hud = document.getElementById('hudRight');
+    const hb = hud && !hud.closest('.hidden') ? hud.getBoundingClientRect().bottom : 0;
+    el.style.top = hb > 0 ? `${Math.round(hb + 10)}px` : '';
     el.classList.remove('hidden');
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => el.classList.add('hidden'), ms);
   }
@@ -618,7 +633,8 @@ export class Game {
   private refreshPlayBtn() {
     if (!this.ready) return;
     const id = this.player.charId;
-    $('playBtn').textContent = this.isOwned(id) ? 'PLAY' : `UNLOCK \u00B7 ${this.charPrice(id)} GOLD`;
+    $('playBtn').textContent = this.isOwned(id) ? 'PLAY' : `UNLOCK\n${this.charPrice(id)} GOLD`;
+    $('playBtn').classList.toggle('locked', !this.isOwned(id));
   }
   private buyChar() {
     const id = this.player.charId;
@@ -987,6 +1003,7 @@ export class Game {
       label.textContent = `DAY ${i + 1}`;
       const val = document.createElement('b');
       val.innerHTML = `<span><i class="cn"></i>${r.coins}</span>` + (r.tokens ? `<span><img class="gi" src="tex/goldbar.webp" alt="gold">${r.tokens}</span>` : '');
+      if (i === DAILY_REWARDS.length - 1) val.insertAdjacentHTML('beforeend', '<span>+ BOARD</span>');
       cell.append(label, val);
       grid.appendChild(cell);
     });
@@ -997,6 +1014,16 @@ export class Game {
     const r = DAILY_REWARDS[this.dailyDay];
     this.save.coins += r.coins;
     this.save.tokens += r.tokens;
+    // v77: the 7th day in a row gives a free hoverboard (20 extra gold when every board is owned)
+    if (this.dailyDay === DAILY_REWARDS.length - 1) {
+      const gift = BOARDS.find((b) => !this.save.ownedBoards.includes(b.id));
+      if (gift) {
+        this.save.ownedBoards.push(gift.id);
+        if (!this.save.ownedRides.includes('hoverboard')) this.save.ownedRides.push('hoverboard');
+        this.save.board ||= gift.id;
+        this.toast(`FREE BOARD: ${gift.name}`, 2500, 'info');
+      } else this.save.tokens += 20;
+    }
     this.save.loginDate = this.todayStr();
     this.save.loginDay = (this.dailyDay + 1) % DAILY_REWARDS.length;
     writeSave(this.save);
@@ -1060,6 +1087,7 @@ export class Game {
   private frameEma = 0.016;
   private ratioCheckT = 0;
   private pendingCut = false;
+  private pendingStep = false;
   private updateRatio(raw: number) {
     // v35: the resolution is the same in the menu and in the run (the old switch made the picture blink and drop in quality when a run started).
     // Only if the phone is clearly too slow, the resolution goes down one step, and only between runs (never in the middle of one).
@@ -1070,10 +1098,20 @@ export class Game {
       if (this.ratioCheckT > 4 && this.elapsed > 8) {
         this.ratioCheckT = 0;
         if (this.frameEma > (1 / 45) && this.resScale > 0.8) this.pendingCut = true; // sustained below 45 fps: lower resolution after the run
+        else if (this.frameEma > (1 / 40) && this.save.quality !== 'low') this.pendingStep = true; // v82: resolution is already at its floor and it is still slow: next graphics level down after the run
       }
       return;
     }
     this.ratioCheckT = 0;
+    if (this.pendingStep) {
+      this.pendingStep = false;
+      this.save.quality = this.save.quality === 'high' ? 'medium' : 'low';
+      writeSave(this.save);
+      this.applyQuality(this.save.quality);
+      const qs = document.getElementById('qualitySelect') as HTMLSelectElement | null;
+      if (qs) qs.value = this.save.quality;
+      return;
+    }
     if (this.pendingCut) {
       this.pendingCut = false;
       this.resScale = Math.max(0.8, this.resScale - 0.1);
@@ -1088,6 +1126,7 @@ export class Game {
   private applyQuality(quality: GraphicsQuality) {
     const dpr = window.devicePixelRatio || 1;
     const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 1.6) : Math.min(dpr, 2);
+    document.body.dataset.q = quality;
     this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize(); this.resScale = 1;
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) fog.far = quality === 'low' ? 125 : quality === 'medium' ? 155 : 175;
@@ -1116,6 +1155,7 @@ export class Game {
     this.paused = false;
     this.buf = null;
     this.invuln = 0;
+    this.clearShield();
     this.stumbleT = 0;
     this.hitSlowT = 0;
     this.reviveCount = 0;
@@ -1173,6 +1213,7 @@ export class Game {
     this.state = 'dead';
     this.spawner.stopMoving(); // the train that hit the runner stops
     this.endPower(true);
+    this.clearShield();
     this.deadHit = hit && (hit.kind === 'train' || hit.kind === 'container') ? hit : undefined;
     if (this.deadHit) this.player.z = THREE.MathUtils.clamp(this.deadHit.z + this.deadHit.len / 2 + 0.9, 0, 4);
     this.deadT = 0;
@@ -1275,6 +1316,8 @@ export class Game {
       const hit = this.invuln <= 0 ? this.spawner.collides(this.player.x, this.player.y, h) : null;
       if (hit && (this.power?.type === 'hoverboard' || this.power?.type === 'bike')) {
         this.breakRide(); // the board / bike takes the hit instead of the runner (Subway Surfers rule)
+      } else if (hit && this.shieldT > 0) {
+        this.breakShield(); // v82: the shield takes the hit
       } else if (hit) {
         // Subway Surfers rule: scraping the SIDE of something while changing lane = stumble (go back, keep running).
         // Running into the FRONT of a train / barrier, or a second hit within 5 s, ends the run.
@@ -1329,7 +1372,7 @@ export class Game {
   private power: { type: Exclude<PowerType, 'token'>; t: number; dur: number } | null = null;
   private skyT = 0;
   private boostF = 1; // current speed factor of the 2x power-up (1 = normal)
-  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 25, jetpack: 13, hoverboard: 20, bike: 14, double: 10, sneakers: 12 };
+  private static readonly POWER_TIME: Record<Exclude<PowerType, 'token'>, number> = { magnet: 25, jetpack: 13, hoverboard: 20, bike: 14, double: 10, sneakers: 12, shield: 20 };
 
   private rideCoolT = 0;
   /** double tap while running: the hoverboard / bike you bought and equipped (Shop) starts, once every 30 s */
@@ -1342,7 +1385,63 @@ export class Game {
     this.takePower(ride);
   }
 
+  // ---- v82: Shield = its own state (works together with magnet / jetpack / ...): absorbs ONE hit, also frees the runner from police and dog
+  private shieldT = 0;
+  private shieldBubble: THREE.Mesh | null = null;
+  private giveShield() {
+    audio.power(1.35);
+    this.trackMission('powers', 1);
+    this.shieldT = Game.POWER_TIME.shield;
+    this.stumbleT = 0; // a shield picked up during a chase ends the chase (police and dog leave)
+    if (!this.shieldBubble) {
+      this.shieldBubble = new THREE.Mesh(
+        new THREE.SphereGeometry(1.25, 20, 14),
+        new THREE.MeshBasicMaterial({ color: 0x35d8ff, transparent: true, opacity: 0.3, depthWrite: false, fog: false }),
+      );
+      this.shieldBubble.position.y = 1.15;
+    }
+    this.player.root.add(this.shieldBubble);
+    this.shieldBubble.visible = true;
+  }
+  private clearShield() {
+    this.shieldT = 0;
+    if (this.shieldBubble) { this.shieldBubble.visible = false; this.shieldBubble.removeFromParent(); }
+    document.getElementById('shield')?.classList.add('hidden');
+  }
+  /** the shield takes the hit: it pops, the runner hops into a free lane (if any) and is safe for a moment; police and dog are gone */
+  private breakShield() {
+    const h = this.player.hitHeight;
+    this.clearShield();
+    for (const d of [-1, 1]) {
+      const nl = this.player.lane + d;
+      if (nl < 0 || nl >= C.LANES.length) continue;
+      if (!this.spawner.collides(C.LANES[nl], this.player.y, h)) {
+        if (d < 0) this.player.moveLeft(); else this.player.moveRight();
+        break;
+      }
+    }
+    this.stumbleT = 0;
+    this.invuln = Math.max(this.invuln, 2.5);
+    this.shake = 0.45;
+    audio.thud();
+    this.vibrate(80);
+    this.toast('SHIELD SAVED YOU!', 1400, 'info');
+  }
+  private updateShield(dt: number) {
+    if (this.shieldT <= 0) return;
+    this.shieldT -= dt;
+    if (this.shieldT <= 0) { this.clearShield(); return; }
+    const b = this.shieldBubble;
+    if (b) { // blinks in the last 3 seconds as a warning; gentle pulse otherwise
+      b.visible = this.shieldT > 3 || Math.floor(this.shieldT * 6) % 2 === 0;
+      b.scale.setScalar(1 + Math.sin(this.elapsed * 6) * 0.04);
+    }
+    const box = document.getElementById('shield');
+    if (box) { box.classList.remove('hidden'); ($('sfill') as HTMLElement).style.width = `${Math.max(0, Math.min(100, (this.shieldT / Game.POWER_TIME.shield) * 100))}%`; }
+  }
+
   private takePower(type: Exclude<PowerType, 'token'>) {
+    if (type === 'shield') { this.giveShield(); return; }
     const rates: Record<string, number> = { magnet: 1, jetpack: 1.25, hoverboard: 0.85, bike: 0.95, double: 1.5, sneakers: 1.15 };
     audio.power(rates[type] ?? 1);
     this.trackMission('powers', 1);
@@ -1402,6 +1501,7 @@ export class Game {
   }
 
   private updatePower(dt: number) {
+    this.updateShield(dt);
     const got = this.spawner.collectPower(this.player.x, this.player.y);
     if (got === 'token') {
       this.save.tokens += 1; this.goldRun += 1; writeSave(this.save); this.refreshMenu(); audio.gold();

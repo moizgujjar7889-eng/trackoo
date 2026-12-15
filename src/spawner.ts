@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 
 export type ObstacleKind = 'train' | 'container' | 'low' | 'high' | 'ramp';
-export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'sneakers' | 'token';
+export type PowerType = 'magnet' | 'jetpack' | 'hoverboard' | 'bike' | 'double' | 'sneakers' | 'shield' | 'token';
 export type TrainStyle = 'passenger' | 'freight' | 'poly' | 'hs' | 'br' | 'lhb';
 // no white trains: British Rail models (blue/orange) + coloured Kenney freight
 /** feet this high or more count as being ON a roof: moving from one roof to a slightly taller neighbour steps up instead of crashing */
@@ -183,6 +183,10 @@ export class Spawner {
   private underGeo = new THREE.BoxGeometry(2.2, 0.5, 1);
   private bogieGeo = new THREE.BoxGeometry(2.1, 0.45, 2.6);
   private frontGeo = new THREE.PlaneGeometry(2.6, 3.0);
+  private shieldGeo = new THREE.SphereGeometry(0.78, 20, 14);
+  private shieldBubbleMat = new THREE.MeshBasicMaterial({ color: 0x35d8ff, transparent: true, opacity: 0.32, depthWrite: false, fog: false });
+  private shieldPicMat = new THREE.SpriteMaterial({ map: Spawner.shieldTex(), transparent: true, depthWrite: false, fog: false });
+  private static shieldTex() { const t = new THREE.TextureLoader().load('ui/h_shield.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; }
   private goldMat: THREE.SpriteMaterial; // the gold bar pick-up (always faces the camera)
   private doubleGeo = new THREE.TorusGeometry(0.38, 0.09, 8, 20);
   private doubleMat = new THREE.MeshBasicMaterial({ color: 0x55e8ff, side: THREE.DoubleSide, fog: false });
@@ -368,6 +372,15 @@ export class Spawner {
       group.add(bar);
       return group;
     }
+    if (type === 'shield') {
+      // v82: shield pick-up = glowing cyan bubble with the shield picture inside (always faces the camera)
+      const group = new THREE.Group();
+      group.add(new THREE.Mesh(this.shieldGeo, this.shieldBubbleMat));
+      const pic = new THREE.Sprite(this.shieldPicMat);
+      pic.scale.set(0.9, 0.9, 1);
+      group.add(pic);
+      return group;
+    }
     if (type === 'double' && !this.a.powerups['double']) {
       const group = new THREE.Group();
       const ringA = new THREE.Mesh(this.doubleGeo, this.doubleMat);
@@ -389,7 +402,7 @@ export class Spawner {
   }
 
   private spawnPower() {
-    const bag: PowerType[] = ['magnet', 'magnet', 'jetpack', 'double', 'sneakers'];
+    const bag: PowerType[] = ['magnet', 'magnet', 'jetpack', 'double', 'sneakers', 'shield', 'shield'];
     if (this.equippedRide && this.equippedRide !== 'hoverboard') bag.push(this.equippedRide, this.equippedRide); // v34: no hoverboard pick-ups (it only comes with a double tap)
     const type = bag[Math.floor(Math.random() * bag.length)];
     const obj = this.makePowerObj(type);
@@ -461,7 +474,9 @@ export class Spawner {
   private spawnRow(dist: number, speed: number) {
     const diff = Math.min(1, dist / 2500);
     const early = dist < 120;
-    const r = Math.random();
+    let r = Math.random();
+    // v79: the further the run, the more rows are trains (up to about a third of the other rows turn into trains by 4 km)
+    if (!early && Math.random() < 0.35 * Math.min(1, dist / 4000)) r = 0.62 + Math.random() * 0.3;
     // v28: it gets harder the further you run: fewer free coin rows / single barriers, more trains
     const cR = 0.22 - 0.10 * diff;
     const cLow = cR + 0.14 - 0.04 * diff;
@@ -484,7 +499,7 @@ export class Spawner {
         this.addLow(x, z0 - 0.3);
         this.coinArc(x, z0 - 0.3);
       }
-      this.coinLine(C.LANES[lanes[2]], 0.9, 5, 2.2, z0);
+      this.coinLine(C.LANES[lanes[2]], 0.9, 7, C.COIN_GAP, z0);
       rowLen = 8;
     } else if (r < cHigh) {
       // high barriers (slide)
@@ -492,7 +507,7 @@ export class Spawner {
       for (let k = 0; k < n; k++) {
         const x = C.LANES[lanes[k]];
         this.addHigh(x, z0 - 0.3);
-        this.coinLine(x, 0.6, 4, 1.6, z0 + 3);
+        this.coinLine(x, 0.6, 4, C.COIN_GAP, z0 + 3);
       }
       rowLen = 8;
     } else if (!early && dist > 150 && r < cBridge && this.bridgeCool <= 0) {
@@ -539,7 +554,7 @@ export class Spawner {
       }
       const freeLanes = [0, 1, 2].filter((l) => !blocked.includes(l));
       const coinLane = freeLanes.includes(free) ? free : freeLanes[0];
-      this.coinLine(C.LANES[coinLane], 0.9, Math.max(6, Math.floor(rowLen / 2.2)), 2.2, z0);
+      this.coinLine(C.LANES[coinLane], 0.9, Math.max(8, Math.floor(rowLen / C.COIN_GAP)), C.COIN_GAP, z0);
       this.safeLane = coinLane;
       this.rows.push({ dist, free: freeLanes, len: rowLen });
       if (this.rows.length > 8) this.rows.shift();
@@ -571,10 +586,11 @@ export class Spawner {
       box(0.1, 0.9, len, this.railMat, sx * (w / 2 - 0.05), deckY + 0.45, 0);
       for (const sz of [-1, 0, 1]) box(0.32, deckY - 0.35, 0.32, this.postMat, sx * (w / 2 - 0.16), (deckY - 0.35) / 2, sz * (len / 2 - 0.5));
     }
+    g.scale.x = C.LANE_K;
     this.place(g, x, z0 - len / 2);
-    this.obstacles.push({ kind: 'train', x, z: z0 - len / 2, pz: z0 - len / 2, len, hw: w / 2, y0: 3.9, y1: deckY, vz: 0, walk: true, obj: g });
+    this.obstacles.push({ kind: 'train', x, z: z0 - len / 2, pz: z0 - len / 2, len, hw: (w / 2) * C.LANE_K, y0: 3.9, y1: deckY, vz: 0, walk: true, obj: g });
     this.addRamp(x, z0, deckY, 12);
-    this.coinLine(x, deckY + 0.9, 10, 2.2, z0 - 3);
+    this.coinLine(x, deckY + 0.9, 12, C.COIN_GAP_UP, z0 - 3);
     return len;
   }
 
@@ -614,13 +630,13 @@ export class Spawner {
     const L = C.LANES;
     if (pattern === 0) {
       // three straight lines side by side
-      for (const lane of [lanes[0] === 2 ? 1 : 0, lanes[0] === 2 ? 2 : 1]) this.coinLine(L[lane], 0.95, 8, 2.2, z0 - 1); // v41: never more than two lines
-      return 8 * 2.2 + 2;
+      for (const lane of [lanes[0] === 2 ? 1 : 0, lanes[0] === 2 ? 2 : 1]) this.coinLine(L[lane], 0.95, 9, C.COIN_GAP_UP, z0 - 1); // v41: never more than two lines
+      return 9 * C.COIN_GAP_UP + 2;
     }
     if (pattern === 1) {
       // one long line
-      this.coinLine(L[lanes[0]], 0.95, 12, 2.2, z0 - 1);
-      return 12 * 2.2 + 2;
+      this.coinLine(L[lanes[0]], 0.95, 14, C.COIN_GAP_UP, z0 - 1);
+      return 14 * C.COIN_GAP_UP + 2;
     }
     if (pattern === 2 || pattern >= 5) {
       // v41: easy S: stay in a lane, glide to the neighbouring lane, stay, glide back
@@ -629,19 +645,19 @@ export class Spawner {
       for (let i = 0; i < n; i++) {
         const u = Math.min(1, Math.max(0, i < 14 ? (i - 6) / 4 : (20 - i) / 4));
         const e = u * u * (3 - 2 * u);
-        this.addCoin(L[lanes[0]] + (L[other] - L[lanes[0]]) * e, 0.95, z0 - 1 - i * 1.6);
+        this.addCoin(L[lanes[0]] + (L[other] - L[lanes[0]]) * e, 0.95, z0 - 1 - i * C.COIN_GAP);
       }
-      return n * 1.6 + 2;
+      return n * C.COIN_GAP + 2;
     }
     if (pattern === 3) {
       // one arc to jump through (9 coins, smooth)
-      for (let i = 0; i < 9; i++) this.addCoin(L[lanes[0]], 0.95 + 1.9 * Math.sin((Math.PI * i) / 8), z0 - 1 - i * 1.7);
-      return 9 * 1.7 + 2;
+      for (let i = 0; i < 9; i++) this.addCoin(L[lanes[0]], 0.95 + 1.9 * Math.sin((Math.PI * i) / 8), z0 - 1 - i * C.COIN_GAP);
+      return 9 * C.COIN_GAP + 2;
     }
     // two lines in neighbouring lanes
     const a = Math.random() < 0.5 ? 0 : 1;
-    for (const lane of [a, a + 1]) this.coinLine(L[lane], 0.95, 10, 2.2, z0 - 1);
-    return 10 * 2.2 + 2;
+    for (const lane of [a, a + 1]) this.coinLine(L[lane], 0.95, 12, C.COIN_GAP_UP, z0 - 1);
+    return 12 * C.COIN_GAP_UP + 2;
   }
 
   /** rows with a train barrier that are still around: which lanes were left free in them */
@@ -783,11 +799,11 @@ export class Spawner {
   private lenFor(style: TrainStyle, moving: boolean) {
     const U = 4.8;
     const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
-    if (style === 'br') return (moving ? pick([5, 8]) : pick([8, 11, 14])) * U; // whole cars, long roofs to run on
+    if (style === 'br') return (moving ? pick([5, 8]) : pick([8, 11, 14, 18, 22])) * U; // whole cars, long roofs to run on (v80: some very long trains)
     if (style === 'lhb' && this.a.worldPieces['train_lhb']) return moving ? LHB_LEN : pick([LHB_LEN, LHB_LEN, 2 * LHB_LEN]); // 1 or 2 coach pairs
     if (style === 'lhb') return (moving ? pick([5, 8]) : pick([8, 11, 14])) * U; // model missing: a Kenney train of the same kind of length
-    if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3]) * U; // nose = 3 units
-    if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7]) * U; // loco 1 + cars of 2
+    if (style === 'hs' && this.has('x-hs')) return pick(moving ? [3 + 1, 3 + 2] : [3 + 1, 3 + 2, 3 + 3, 3 + 6, 3 + 9]) * U; // nose = 3 units
+    if (style === 'poly' && this.has('x-poly')) return pick(moving ? [3, 5] : [3, 5, 7, 11, 15]) * U; // loco 1 + cars of 2
     return moving ? pick([10, 12, 14]) : pick([12, 16, 20]);
   }
 
@@ -942,9 +958,10 @@ export class Spawner {
 
   private addTrain(x: number, z: number, len: number, style: TrainStyle, vz: number, ramp = false) {
     const g = this.makeTrainObj(len, style);
+    g.scale.x = C.LANE_K;
     this.place(g, x, z);
-    // hit-box width follows the model that is really drawn
-    const hw = (g.userData.hw as number | undefined) ?? 1.3; // painted box train is 2.6 m wide
+    // hit-box width follows the model that is really drawn (and the narrower lanes)
+    const hw = ((g.userData.hw as number | undefined) ?? 1.3) * C.LANE_K; // painted box train is 2.6 m wide
     const roof = g.userData.roof as number | undefined;
     // every train with a flat roof can be stood on, also an oncoming one: landing on its roof is not a hit (the roof carries the runner back)
     const walk = !!roof;
@@ -952,7 +969,7 @@ export class Spawner {
     if (walk && roof && vz === 0) {
       const near = z + len / 2; // end of the train that faces the player
       if (ramp) this.addRamp(x, near, roof);
-      this.coinLine(x, roof + 0.9, Math.max(8, Math.min(30, Math.floor((len - 4) / 2.2))), 2.2, near - 2); // at least eight coins on every walkable roof
+      this.coinLine(x, roof + 0.9, Math.max(8, Math.min(36, Math.floor((len - 4) / C.COIN_GAP_UP))), C.COIN_GAP_UP, near - 2); // at least eight coins on every walkable roof
     }
   }
 
@@ -1079,8 +1096,9 @@ export class Spawner {
     if (!this.rampMats) this.rampMats = this.makeRampMats();
     const g = new THREE.Mesh(geo, this.rampMats);
     const z = near + L / 2;
+    g.scale.x = C.LANE_K;
     this.place(g, x, z);
-    this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15, y0: 0, y1: roof, vz: 0, obj: g });
+    this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15 * C.LANE_K, y0: 0, y1: roof, vz: 0, obj: g });
   }
 
   /** "Save me": remove everything between zFront (ahead, negative) and zBack (behind the runner, positive) so he restarts in clear track. */
@@ -1198,12 +1216,13 @@ export class Spawner {
     const box = new THREE.Mesh(cg[1], this.matContainer);
     box.position.y = 0.5 + 1.3;
     g.add(box);
+    g.scale.x = C.LANE_K;
     this.place(g, x, z);
     // the roof of a container can be run on, just like a train roof (a coin line + sometimes a ramp)
     const roof = 3.1;
-    this.obstacles.push({ kind: 'container', x, z, pz: z, len, hw: 1.1, y0: 0.1, y1: roof, vz: 0, walk: true, obj: g });
+    this.obstacles.push({ kind: 'container', x, z, pz: z, len, hw: 1.1 * C.LANE_K, y0: 0.1, y1: roof, vz: 0, walk: true, obj: g });
     if (ramp) this.addRamp(x, z + len / 2, roof);
-    if (ramp) this.coinLine(x, roof + 0.9, Math.max(3, Math.floor((len - 2) / 2.2)), 2.2, z + len / 2 - 1.2); // roof coins only where a ramp leads up
+    if (ramp) this.coinLine(x, roof + 0.9, Math.max(3, Math.floor((len - 2) / C.COIN_GAP_UP)), C.COIN_GAP_UP, z + len / 2 - 1.2); // roof coins only where a ramp leads up
   }
 
   private addLow(x: number, z: number) {
@@ -1217,8 +1236,9 @@ export class Spawner {
       const b = new THREE.Box3().setFromObject(m);
       m.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
       g.add(m);
+      g.scale.x = C.LANE_K;
       this.place(g, x, z);
-      this.obstacles.push({ kind: 'low', x, z, pz: z, len: 0.8, hw: 1.2, y0: 0, y1: b.max.y - b.min.y - 0.05, vz: 0, obj: g });
+      this.obstacles.push({ kind: 'low', x, z, pz: z, len: 0.8, hw: 1.2 * C.LANE_K, y0: 0, y1: b.max.y - b.min.y - 0.05, vz: 0, obj: g });
       return;
     }
     for (const s of [-1, 1]) {
@@ -1232,8 +1252,9 @@ export class Spawner {
     const bar = new THREE.Mesh(this.lowGeos.bar, this.matStripe);
     bar.position.y = 0.75;
     g.add(bar);
+    g.scale.x = C.LANE_K;
     this.place(g, x, z);
-    this.obstacles.push({ kind: 'low', x, z, pz: z, len: 0.6, hw: 1.3, y0: 0, y1: 1.05, vz: 0, obj: g });
+    this.obstacles.push({ kind: 'low', x, z, pz: z, len: 0.6, hw: 1.3 * C.LANE_K, y0: 0, y1: 1.05, vz: 0, obj: g });
   }
 
   private addHigh(x: number, z: number) {
@@ -1249,8 +1270,9 @@ export class Spawner {
     const top = new THREE.Mesh(this.lowGeos.top, this.matPost);
     top.position.y = 3.5;
     g.add(top);
+    g.scale.x = C.LANE_K;
     this.place(g, x, z);
-    this.obstacles.push({ kind: 'high', x, z, pz: z, len: 0.6, hw: 1.3, y0: 1.15, y1: 3.7, vz: 0, obj: g });
+    this.obstacles.push({ kind: 'high', x, z, pz: z, len: 0.6, hw: 1.3 * C.LANE_K, y0: 1.15, y1: 3.7, vz: 0, obj: g });
   }
 
   private place(g: THREE.Object3D, x: number, z: number) {
@@ -1268,7 +1290,7 @@ export class Spawner {
     const n = 9;
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
-      this.addCoin(x, 0.7 + 1.8 * Math.sin(Math.PI * t), zc + 3.2 - t * 6.4);
+      this.addCoin(x, 0.7 + 1.8 * Math.sin(Math.PI * t), zc + 2.6 - t * 5.2);
     }
   }
 

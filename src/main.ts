@@ -1,3 +1,5 @@
+import './share';
+import { installExtras } from './extras';
 import { loadAssets, loadRest, loadLater } from './assets';
 import { Game } from './game';
 import { installArt } from './uiart';
@@ -12,13 +14,19 @@ try {
   THREE.Texture.DEFAULT_ANISOTROPY = Math.max(1, Math.min(4, max));
 } catch { /* keep the default */ }
 
-// v35: after the game is up and idle, the service worker also downloads the big character folders, so everything works offline
+// v79: once the game is up, the service worker completes the offline copy and reports back
 window.addEventListener('load', () => {
   window.setTimeout(() => {
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (conn?.saveData) return;
     navigator.serviceWorker?.ready.then((reg) => reg.active?.postMessage({ type: 'cache-rest' })).catch(() => {});
-  }, 20000);
+  }, 8000);
+});
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type !== 'offline') return;
+  const n = document.createElement('div');
+  n.textContent = e.data.missing ? 'Offline copy incomplete: reopen the game while online' : 'Ready to play offline';
+  n.style.cssText = `position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;width:max-content;max-width:90vw;font:700 12px system-ui;color:#fff;padding:7px 12px;border-radius:10px;pointer-events:none;background:${e.data.missing ? '#c2410c' : '#15803d'}`;
+  document.body.appendChild(n);
+  window.setTimeout(() => n.remove(), 4000);
 });
 
 const loading = document.getElementById('loading')!;
@@ -54,6 +62,7 @@ window.setTimeout(() => {
     loading.classList.add('fade');
     setTimeout(() => loading.classList.add('hidden'), 520);
     game.run();
+    installExtras(game);
     // stage 2 (trains, power-ups) opens PLAY; stage 3 (trees, street props, more buildings) loads while you play
     loadRest(assets)
       .then(() => { game.useStage(); return game.onAssetsReady(); })

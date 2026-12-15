@@ -1,10 +1,10 @@
 // Shop extras: one-run power-ups bought with coins, and the daily 2x coin offer.
 import { writeSave, type SaveData } from './save';
 
-export type Boost = 'magnet' | 'jetpack' | 'sneakers' | 'double';
+export type Boost = 'magnet' | 'jetpack' | 'sneakers' | 'double' | 'shield';
 const BOOSTS: [Boost, string, string, number][] = [
   ['magnet', 'Magnet', 'ui/h_magnet.webp', 150], ['jetpack', 'Jetpack', 'ui/h_rocket.webp', 300],
-  ['sneakers', 'Sneakers', 'ui/h_speed.webp', 150], ['double', '2x Score', 'ui/h_star.webp', 200],
+  ['sneakers', 'Sneakers', 'ui/h_speed.webp', 150], ['double', '2x Score', 'ui/h_star.webp', 200], ['shield', 'Shield', 'ui/h_shield.webp', 200],
 ];
 
 export function renderOffers(s: SaveData, changed: () => void) {

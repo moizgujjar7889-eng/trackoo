@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { makeChakraPlatform } from './chakraPlatform';
+import { beatPhase } from './heroMusic';
 
 const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 /** open the game with ?stage=old to get the previous blue Chakra podium back */
@@ -8,7 +9,7 @@ export const OLD_STAGE = qs.get('stage') === 'old';
 /** Tune on a phone: ?ss=5 (stage width), ?hero=0.55 (hero size on screen), ?rig=4.2 (height of the lights) */
 const WIDTH = Number(qs.get('ss')) || 4.7; // stage width in podium units (about 5 fill a phone screen)
 export const HERO_SIZE = Number(qs.get('hero')) || 0.4; // hero height as a fraction of the screen width
-const RIG_Y = Number(qs.get('rig')) || 3.6;
+const RIG_Y = Number(qs.get('rig')) || 3.45;
 const RIG_WIDTH = 4;
 
 /** v72: moving stage lights: soft additive beams hanging from the rig, plus two coloured lamps that tint the hero and floor. */
@@ -36,7 +37,7 @@ function makeBeams(): THREE.Group {
       const t = performance.now() / 1000;
       beam.rotation.z = Math.sin(t * 1.1 + i * 1.7) * 0.35;
       beam.rotation.x = -0.15 + Math.sin(t * 0.8 + i) * 0.2;
-      (beam.material as THREE.MeshBasicMaterial).opacity = 0.34 + 0.12 * Math.sin(t * 2.4 + i * 2);
+      (beam.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.08 * Math.sin(t * 2.4 + i * 2) + 0.16 * beat();
     };
     lights.add(beam);
   });
@@ -48,6 +49,68 @@ function makeBeams(): THREE.Group {
   return lights;
 }
 
+/** 0..1, jumps on every beat (120 per minute) and fades until the next one */
+const beat = () => Math.pow(1 - beatPhase(), 3);
+
+/** v75: confetti that bursts when another hero is picked, and low stage smoke. Purely visual. */
+function makeParty(): THREE.Group {
+  const g = new THREE.Group();
+  const N = 140;
+  const colors = ['#ff2fa8', '#19e3ff', '#ffd21f', '#8b4dff', '#38ff9c'].map((c) => new THREE.Color(c));
+  const bits = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.14), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), N);
+  bits.frustumCulled = false;
+  const seeds = Array.from({ length: N }, (_, i) => {
+    bits.setColorAt(i, colors[i % colors.length]);
+    return { a: Math.random() * Math.PI * 2, v: 0.3 + Math.random() * 1.4, up: 1.5 + Math.random() * 2.2, spin: 3 + Math.random() * 8 };
+  });
+  const d = new THREE.Object3D();
+  let start = -10;
+  let last = '';
+  const fall = () => {
+    requestAnimationFrame(fall);
+    const now = performance.now() / 1000;
+    const name = document.getElementById('heroTitle')?.textContent || '';
+    if (name !== last) {
+      last = name;
+      start = now;
+    }
+    const t = now - start;
+    seeds.forEach((p, i) => {
+      const r = p.v * (1 - Math.exp(-t * 1.6));
+      const y = 0.9 + p.up * (1 - Math.exp(-t * 2.2)) - 0.55 * t;
+      d.position.set(Math.cos(p.a) * r, y, Math.sin(p.a) * r * 0.5 - 0.3);
+      d.rotation.set(t * p.spin, t * p.spin * 0.6, p.a);
+      d.scale.setScalar(t < 4 && y > 0.4 ? 1 : 0);
+      d.updateMatrix();
+      bits.setMatrixAt(i, d.matrix);
+    });
+    bits.instanceMatrix.needsUpdate = true;
+  };
+  fall();
+  g.add(bits);
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  const soft = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  soft.addColorStop(0, 'rgba(190,180,255,0.55)');
+  soft.addColorStop(1, 'rgba(190,180,255,0)');
+  x.fillStyle = soft;
+  x.fillRect(0, 0, 64, 64);
+  const map = new THREE.CanvasTexture(c);
+  for (let i = 0; i < 9; i++) {
+    const puff = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, opacity: 0.35 }));
+    puff.scale.set(1.6, 0.6, 1);
+    puff.frustumCulled = false;
+    const base = -2 + i * 0.5;
+    puff.position.set(base, 0.45, i % 2 ? 0.5 : -0.6);
+    puff.onBeforeRender = () => {
+      puff.position.x = base + Math.sin(performance.now() / 2600 + i * 2) * 0.45;
+    };
+    g.add(puff);
+  }
+  return g;
+}
+
 /** v74: an LCD wall behind the stage with TRACKOO painted on it (font: Rubik Wet Paint, SIL Open Font License). */
 function makeLcd(z: number): THREE.Mesh {
   const c = document.createElement('canvas');
@@ -56,6 +119,7 @@ function makeLcd(z: number): THREE.Mesh {
   const x = c.getContext('2d')!;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  let hero = '';
   const paint = () => {
     const bg = x.createLinearGradient(0, 0, 1024, 640);
     bg.addColorStop(0, '#24075c');
@@ -96,6 +160,13 @@ function makeLcd(z: number): THREE.Mesh {
     x.fillStyle = fill;
     word(0, 0);
     x.restore();
+    x.textAlign = 'center';
+    x.font = '82px TrackooPaint, Impact, sans-serif';
+    x.strokeStyle = '#07041c';
+    x.lineWidth = 12;
+    x.strokeText(hero, 512, 320, 800);
+    x.fillStyle = '#19e3ff';
+    x.fillText(hero, 512, 320, 800);
     x.fillStyle = 'rgba(0,0,0,0.16)'; // LCD scan lines
     for (let y = 0; y < 640; y += 6) x.fillRect(0, y, 1024, 2);
     x.strokeStyle = '#6cc6ff';
@@ -107,7 +178,61 @@ function makeLcd(z: number): THREE.Mesh {
   new FontFace('TrackooPaint', 'url(fonts/wetpaint.woff2)').load().then((f) => { document.fonts.add(f); paint(); }).catch(() => {});
   const lcd = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 2.44), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, fog: false }));
   lcd.position.set(0, 2.2, z);
+  lcd.onBeforeRender = () => {
+    const name = document.getElementById('heroTitle')?.textContent?.trim() || '';
+    if (name !== hero) {
+      hero = name;
+      paint();
+    }
+    (lcd.material as THREE.MeshBasicMaterial).color.setScalar(0.85 + 0.15 * beat());
+  };
   return lcd;
+}
+
+/** v76: two small LCD screens with a live camera on the chosen hero: it slowly circles him or her and zooms on the music. */
+function makeLiveScreens(stage: THREE.Group): THREE.Group {
+  const g = new THREE.Group();
+  const rt = new THREE.WebGLRenderTarget(256, 272);
+  const cam = new THREE.PerspectiveCamera(30, 256 / 272, 0.1, 500);
+  const screen = new THREE.MeshBasicMaterial({ map: rt.texture, toneMapped: false, fog: false });
+  const frame = new THREE.MeshBasicMaterial({ color: 0x6cc6ff, toneMapped: false, fog: false });
+  const views: THREE.Object3D[] = [];
+  let tick = 0;
+  [-1.52, 1.52].forEach((x) => {
+    const v = new THREE.Group();
+    const border = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.91), frame);
+    const view = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.85), screen);
+    view.position.z = 0.01;
+    v.add(border, view);
+    v.position.set(x, 1.0, 0.05);
+    views.push(v);
+    g.add(v);
+  });
+  const film = views[0].children[1] as THREE.Mesh;
+  film.onBeforeRender = (renderer, scene, main) => {
+    if (tick++ % (document.body.dataset.q === 'low' ? 30 : 3)) return; // every third frame is enough for a screen, and easy on the phone
+    const t = performance.now() / 1000;
+    const angle = Math.sin(t * 0.35) * 0.9;
+    const dist = (Math.floor(t / 6) % 2 ? 2.6 : 4.6); // close-up and full body take turns
+    const lookY = dist < 3 ? 1.95 : 1.4;
+    stage.updateWorldMatrix(true, false);
+    const target = stage.localToWorld(new THREE.Vector3(0, lookY, 0));
+    cam.position.copy(stage.localToWorld(new THREE.Vector3(Math.sin(angle) * dist, lookY + 0.3, Math.cos(angle) * dist)));
+    cam.lookAt(target);
+    cam.layers.mask = main.layers.mask;
+    cam.updateMatrixWorld();
+    const before = renderer.getRenderTarget();
+    const autoClear = renderer.autoClear;
+    g.visible = false; // the screens do not film themselves
+    renderer.autoClear = true;
+    renderer.setRenderTarget(rt);
+    renderer.state.buffers.depth.setMask(true);
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(before);
+    renderer.autoClear = autoClear;
+    g.visible = true;
+  };
+  return g;
 }
 
 /** v73: the owner's corporate event stage (original materials and screens) with his lighting rig and moving lights. */
@@ -139,8 +264,9 @@ export function makeOwnerStage(): THREE.Group {
       model.scale.setScalar(s);
       model.position.set(-s * stand.x, 0.4 - s * stand.y, -s * stand.z);
       g.clear();
-      g.add(model, makeLcd(s * (box.min.z - stand.z) - 0.05), makeBeams());
+      g.add(model, makeLcd(s * (box.min.z - stand.z) - 0.05), makeBeams(), makeParty(), makeLiveScreens(g));
       g.userData.ready = true;
+      if (document.body.dataset.q === 'low') g.children.slice(-2, -1).forEach((party) => (party.visible = false)); // weak phone: no confetti / smoke
       new GLTFLoader().load(
         'models/owner_originals/lighting_rig_lite.glb',
         (rg) => {
@@ -161,7 +287,7 @@ export function makeOwnerStage(): THREE.Group {
       console.warn('[OwnerStage] could not load, the Chakra podium stays:', e);
       // shown on the phone too, so a file that was not uploaded is easy to spot
       const n = document.createElement('div');
-      n.textContent = `Stage file nahi mili: public/${file}`;
+      n.textContent = `Stage file missing: public/${file}`;
       n.style.cssText = 'position:fixed;left:8px;bottom:18px;z-index:99999;font:700 11px system-ui;color:#fff;background:#c00;padding:4px 6px;border-radius:6px;pointer-events:none';
       document.body.appendChild(n);
     },
