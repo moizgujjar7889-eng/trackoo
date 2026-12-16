@@ -1,11 +1,12 @@
 import { BIKE_LENGTH, type BikeDef } from './bikes';
 import * as THREE from 'three';
+import { Dancer, findHips, loadClip } from './dance';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { C } from './config';
 import type { Assets } from './assets';
 
-type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble' | 'fly' | 'ride' | 'kick' | 'land';
+type Anim = 'run' | 'idle' | 'jump' | 'fall' | 'slide' | 'die' | 'stumble' | 'fly' | 'ride' | 'kick' | 'land' | 'board' | 'hit' | 'defeated';
 
 interface CharacterSet {
   glbClips?: Partial<Record<Anim, string>>; // main is a .glb that carries its own animations: game animation -> clip name in the file
@@ -64,7 +65,8 @@ function smoothNormals(geo: THREE.BufferGeometry) {
   geo.setAttribute('normal', new THREE.BufferAttribute(out, 3));
 }
 
-function kid(id: string, name: string, ks: number, zs: number, gs: number, ownIdle = true): CharacterSet {
+function kid(id: string, name: string, ks: number, zs: number, gs: number): CharacterSet {
+  const ns = ks * 0.87; // v84: the new Idle / Skateboarding clips were made on a rig whose idle hips are 0.841 high (the old shared clips: 0.7317)
   return {
     id,
     name,
@@ -73,18 +75,21 @@ function kid(id: string, name: string, ks: number, zs: number, gs: number, ownId
     mainHasRun: false,
     keepMaps: true,
     jumpLand: 0.73,
-    dieStart: 0.5,
+    dieStart: 0,
     flattenJump: true,
-    hipScale: { run: ks, jump: ks, slide: ks, die: ks, stumble: ks, fly: zs, kick: zs, fall: gs, land: gs, ride: gs, ...(ownIdle ? {} : { idle: ks }) },
+    hipScale: { run: ks, jump: ks, stumble: ks, fly: zs, kick: ns, slide: ns, die: ns, defeated: ns, fall: gs, land: gs, ride: gs, hit: ks * 0.938, idle: ns, board: ns },
     clips: [
-      ['idle', ownIdle ? 'Idle.fbx' : '../shared/Idle.fbx'],
+      ['idle', '../shared/idle2.json'], // v84: the new Idle (Mixamo) for every hero
+      ['hit', '../shared/Hit.fbx'], // v86: Getting Hit Backwards: the fall after a head-on train hit
+      ['board', '../shared/Board.fbx'], // v84: Skateboarding clip: played while riding the hoverboard
       ['run', '../shared/Run.fbx'],
       ['jump', '../shared/Jump.fbx'],
-      ['slide', '../shared/Slide.fbx'],
-      ['die', '../shared/Die.fbx'],
+      ['slide', '../shared/crouch.json'], // v84: Crouching Idle: the runner ducks low while sliding under a barrier
+      ['die', '../shared/die2.json'], // v84: Getting Hit Backwards: thrown back by the crash, lies down
+      ['defeated', '../shared/defeated.json'], // game over: gets up and slumps
       ['stumble', '../shared/Stumble.fbx'],
       ['fly', '../shared/Fly.fbx'],
-      ['kick', '../shared/Kick.fbx'],
+      ['kick', '../shared/kick2.json'], // v84: Flying Bicycle Kick
       ['fall', '../shared/Fall.fbx'],
       ['land', '../shared/Land.fbx'],
       ['ride', '../shared/Ride.fbx'],
@@ -100,7 +105,7 @@ const SETS: CharacterSet[] = [
   kid('cobalt', 'Cobalt', 0.689, 0.630, 0.563),
   // v62: Lagoon removed (her face texture is a tiny blurry patch); Cotton is the clean girl hero
   kid('obsidian', 'Obsidian', 1.223, 1.118, 1.0), // its idle is the one the Fall / Land / Ride clips were made on: no scaling needed
-  kid('cotton', 'Cotton', 1.441, 1.317, 1.178, false), // her supplied clip is a one-time "idle to walk", not a loop: she uses the shared idle
+  kid('cotton', 'Cotton', 1.441, 1.317, 1.178), // her supplied clip is a one-time "idle to walk", not a loop: she uses the shared idle
 ];
 /** Characters the menu can switch between. */
 export const CHARACTERS = SETS.filter((s) => !s.hidden).map((s) => ({ id: s.id, name: s.name }));
@@ -131,6 +136,11 @@ export class Player {
   private pendingSlide = false;
 
   private mixer?: THREE.AnimationMixer;
+  private dancer?: Dancer;
+  private winT = 0; // seconds left of the hero-unlock celebration
+  private winRun = 0; // changes whenever the celebration is cancelled (late downloads are ignored)
+  private hipRest = new WeakMap<THREE.AnimationMixer, number>(); // hips height before any clip moved it
+  dancing = false; // true on the Heroes page
   private actions: Partial<Record<Anim, THREE.AnimationAction>> = {};
   private current?: Anim;
   private animated = false;
@@ -162,9 +172,37 @@ export class Player {
   private boardModel?: THREE.Object3D;
   private boardDeck = 0.18;
   /** The hoverboard to ride: its model (1.3 m long, bottom at y 0) and the height of its standing surface (see boards.ts). */
-  setBoard(model: THREE.Object3D | undefined, deck: number) {
+  setBoard(model: THREE.Object3D | undefined, deck: number, skate = false) {
     this.boardModel = model;
     this.boardDeck = deck;
+    this.skateWanted = skate;
+  }
+  private skateWanted = false; // v85: the chosen board is a real skateboard
+  private skateRide = false; // v85: ... and it is the one under the runner now (push with one foot + wheel-track)
+  private skateT = 0;
+  private trailMat?: THREE.MeshBasicMaterial;
+  private static trailTex?: THREE.CanvasTexture;
+  /** v85: a soft glowing wheel-track on the rails behind the skateboard (two lines + a faint band), additive, no per-frame cost except one opacity. */
+  private addSkateTrail(g: THREE.Object3D) {
+    if (!Player.trailTex) {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 128;
+      const x = c.getContext('2d')!;
+      const grad = x.createLinearGradient(0, 0, 0, 128); // top of the canvas = next to the board (bright), bottom = far behind (gone)
+      grad.addColorStop(0, 'rgba(120,230,255,1)');
+      grad.addColorStop(1, 'rgba(120,230,255,0)');
+      x.fillStyle = grad;
+      x.globalAlpha = 0.28; x.fillRect(6, 0, 52, 128); // faint band
+      x.globalAlpha = 1; x.fillRect(14, 0, 4, 128); x.fillRect(46, 0, 4, 128); // the two wheel lines
+      Player.trailTex = new THREE.CanvasTexture(c);
+      Player.trailTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    this.trailMat = new THREE.MeshBasicMaterial({ map: Player.trailTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    const trail = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 1.9), this.trailMat);
+    trail.rotation.x = -Math.PI / 2; // local +y (bright end) points to -z: toward the board
+    trail.position.set(0, -0.004, 0.5 + 0.95); // starts under the tail of the board and runs behind it
+    trail.renderOrder = 2;
+    g.add(trail);
   }
   private bikeModel?: THREE.Object3D;
   private bikeDef?: BikeDef;
@@ -235,11 +273,13 @@ export class Player {
     }
     this.rideMode = !!type;
     this.rideKind = type;
+    this.skateRide = false;
+    this.trailMat = undefined;
     if (this.rideLift !== 0) {
       this.rideLift = 0;
       if (this.current) this.applyFeet(this.current);
     }
-    if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle' || this.current === 'ride')) this.play('run');
+    if (this.alive && this.running && this.y <= this.floorY + 0.001 && (this.current === 'run' || this.current === 'idle' || this.current === 'ride' || this.current === 'board')) this.play('run');
     if (!type) return;
     const ownBoard = type === 'hoverboard' ? this.boardModel : undefined; // the bought / chosen board, else the pick-up model
     const ownBike = type === 'bike' ? this.bikeModel : undefined;
@@ -249,7 +289,8 @@ export class Player {
     const m = src.clone(true);
     const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
     const dim = type === 'hoverboard' || type === 'bike' ? size.z : size.y; // the boards are long along Z, like the bike
-    const target = type === 'hoverboard' ? 1.3 : type === 'bike' ? (ownBike ? BIKE_LENGTH : 2.1) : 1.05; // metres
+    this.skateRide = type === 'hoverboard' && !!ownBoard && this.skateWanted;
+    const target = type === 'hoverboard' ? (this.skateRide ? 0.95 : 1.3) : type === 'bike' ? (ownBike ? BIKE_LENGTH : 2.1) : 1.05; // metres
     const factor = target / Math.max(dim, 1e-3);
     m.scale.multiplyScalar(factor);
     this.bikeK = factor; // the baked bike is 2.1 m long: anchors are multiplied by this
@@ -296,6 +337,7 @@ export class Player {
       }
     }
     this.rideObj = g;
+    if (this.skateRide) this.addSkateTrail(g);
   }
   private flames: THREE.Group[] = [];
   private flickerFlames() {
@@ -412,6 +454,8 @@ export class Player {
         this.charId = set.id;
         this.baseY = main.position.y;
         this.mixer = new THREE.AnimationMixer(main);
+        const restHips = findHips(main);
+        if (restHips) this.hipRest.set(this.mixer, restHips.position.y);
         this.jumpLand = set.jumpLand ?? 1;
         this.dieStart = set.dieStart ?? 0;
 
@@ -450,6 +494,14 @@ export class Player {
         // Every other clip comes from its own file and must share the same Mixamo rig.
         const loaded = await Promise.allSettled(
           set.clips.map(async ([name, file]) => {
+            if (file.endsWith('.json')) {
+              // v84: an animation-only clip saved as JSON (small file, no skin inside)
+              const json = await (await fetch(`${set.dir}${file}`)).json();
+              const jc = THREE.AnimationClip.parse(json);
+              if (!jc || jc.tracks.length === 0 || !this.mixer) throw new Error(`No animation clip found in ${file}`);
+              register(name, jc);
+              return name;
+            }
             const animationModel = await fbx.loadAsync(`${set.dir}${file}`);
             const clip = this.pickClip(animationModel.animations);
             if (!clip || !this.mixer) {
@@ -826,10 +878,11 @@ export class Player {
     this.play('slide', true, C.SLIDE_T);
   }
 
-  die() {
+  /** @param hard head-on hit against a train / container: thrown backwards (Hit clip; falls back to Die) */
+  die(hard = false) {
     this.alive = false;
     this.slideT = 0;
-    this.play('die', true);
+    this.play(hard && this.actions.hit ? 'hit' : 'die', true);
   }
 
   /** "Save me": stand up again where he fell, facing forward, and carry on running. */
@@ -855,7 +908,47 @@ export class Player {
     this.play('run');
   }
 
+  /** Hero unlocked: the Mixamo Victory clip, then the Victory Idle, then back to normal. */
+  celebrate() {
+    const mixer = this.mixer, visual = this.visual;
+    const rest = mixer ? this.hipRest.get(mixer) : undefined;
+    if (!mixer || !visual || rest === undefined || this.running) return;
+    const run = ++this.winRun;
+    Promise.all([loadClip('win0', visual, rest), loadClip('winidle', visual, rest)])
+      .then(([win, idle]) => {
+        if (run !== this.winRun || mixer !== this.mixer || this.running) return;
+        this.dancer?.stop();
+        this.dancer = undefined;
+        mixer.stopAllAction();
+        const a = mixer.clipAction(win).reset();
+        a.setLoop(THREE.LoopOnce, 1);
+        a.clampWhenFinished = true;
+        a.play();
+        this.current = undefined;
+        this.winT = Math.min(6, win.duration) + 3;
+        window.setTimeout(() => {
+          if (run === this.winRun && mixer === this.mixer && !this.running) mixer.clipAction(idle).reset().play().crossFadeFrom(a, 0.4, false);
+        }, Math.min(6, win.duration) * 1000);
+      })
+      .catch((e) => console.warn('[Victory]', e));
+  }
+
+  private stopCelebrate() {
+    this.winRun++;
+    this.winT = 0;
+  }
+
+  private endDance() {
+    this.dancer?.stop();
+    this.dancer = undefined;
+    this.current = undefined;
+    if (this.actions.idle) this.play('idle');
+  }
+
   setMenu() {
+    this.stopCelebrate();
+    this.dancer?.stop();
+    this.dancer = undefined;
     this.running = false;
     this.alive = true;
     this.lane = 1;
@@ -884,6 +977,9 @@ export class Player {
   }
 
   startRun() {
+    this.stopCelebrate();
+    this.dancer?.stop();
+    this.dancer = undefined;
     this.running = true;
     this.alive = true;
     this.roofCtx = false;
@@ -990,7 +1086,7 @@ export class Player {
   private applyPedal(dt: number) {
     const m = this.main;
     if (!m) return;
-    const boardOn = this.rideKind === 'hoverboard' && this.alive && this.running && this.y <= this.floorY + 0.05;
+    const boardOn = this.rideKind === 'hoverboard' && !this.actions.board && this.alive && this.running && this.y <= this.floorY + 0.05; // v84: the real skate clip replaces the made-up knee bend
     if (boardOn) {
       // v28: knees bent, body leaning forward: a rider, not a statue
       const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(this.visual.getWorldQuaternion(new THREE.Quaternion())).normalize();
@@ -999,6 +1095,25 @@ export class Player {
       this.rotWorld(m.getObjectByName('mixamorigLeftLeg'), ax, 0.22);
       this.rotWorld(m.getObjectByName('mixamorigRightLeg'), ax, 0.22);
       this.rotWorld(m.getObjectByName('mixamorigSpine'), ax, -0.16);
+    }
+    // v85: a real skateboard: every ~2 s the back (right) foot pushes off the ground, then both feet are back on the deck. The hoverboard never does this (feet stay on the board).
+    if (this.skateRide) {
+      const rolling = this.alive && this.running && this.y <= this.floorY + 0.05 && this.current === 'board';
+      if (this.trailMat) this.trailMat.opacity = rolling ? 0.75 + Math.sin(this.t * 9) * 0.2 : 0;
+      this.skateT = rolling ? this.skateT + dt : 0;
+      if (rolling) {
+        const PERIOD = 2.0, PUSH_START = 0.55, PUSH_LEN = 0.9; // seconds
+        const ph = this.skateT % PERIOD - PUSH_START;
+        const e = ph > 0 && ph < PUSH_LEN ? Math.sin((ph / PUSH_LEN) * Math.PI) : 0; // 0 -> 1 -> 0 smooth
+        if (e > 0.001) {
+          const ax = new THREE.Vector3(1, 0, 0).applyQuaternion(this.visual.getWorldQuaternion(new THREE.Quaternion())).normalize();
+          // +angle about the lateral axis swings a leg backwards (see applyPedal): thigh back, knee almost straight (reaches the ground), body leans a little
+          this.rotWorld(m.getObjectByName('mixamorigRightUpLeg'), ax, 0.55 * e);
+          this.rotWorld(m.getObjectByName('mixamorigRightLeg'), ax, -0.75 * e);
+          this.rotWorld(m.getObjectByName('mixamorigRightFoot'), ax, 0.25 * e);
+          this.rotWorld(m.getObjectByName('mixamorigSpine'), ax, -0.08 * e);
+        }
+      }
     }
     const on = this.rideKind === 'bike' && this.alive && this.running && this.current === 'idle' && this.y <= this.floorY + 0.05;
     const base = this.baseY + (this.footOff[this.current ?? 'idle'] ?? C.FLOOR_Y) + this.rideLift - (this.rideKind === 'hoverboard' ? 0.04 : 0); // + the hoverboard lift: this runs every frame
@@ -1015,9 +1130,11 @@ export class Player {
     this.rotWorld(m.getObjectByName('mixamorigRightLeg'), axis, Math.max(0.1, 0.7 + 0.5 * sn));
     this.rotWorld(m.getObjectByName('mixamorigSpine'), axis, -0.18); // leans forward over the handlebar
   }
+  private downFor = 0;
+
   private play(name: Anim, once = false, fitSeconds?: number) {
     if (!this.mixer) return;
-    if (this.rideMode && name === 'run') name = 'idle'; // v40: stand still on the board (the skate clip kicked the ground)
+    if (this.rideMode && name === 'run') name = this.rideKind === 'hoverboard' && this.actions.board ? 'board' : 'idle'; // v84: the hoverboard plays the Skateboarding clip (before: a still idle pose)
     const a = this.actions[name];
     if (!a) return;
     if (this.current === name && !once) return;
@@ -1026,7 +1143,7 @@ export class Player {
     a.setEffectiveWeight(1); // always start at full weight (fades are multiplied on top)
     a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
     a.clampWhenFinished = once;
-    a.timeScale = fitSeconds ? a.getClip().duration / fitSeconds : name === 'die' ? 1.15 : 1;
+    a.timeScale = fitSeconds && name !== 'slide' ? a.getClip().duration / fitSeconds : name === 'die' ? 1.1 : 1; // v84: the crouch plays at normal speed
     if (name === 'die' && this.dieStart > 0) a.time = this.dieStart;
     for (const k of Object.keys(this.actions) as Anim[]) {
       const other = this.actions[k];
@@ -1085,14 +1202,28 @@ export class Player {
     }
     // safety net: on the ground or on a roof, while running, the runner must never stay in a frozen jump / fall / slide pose
     if (this.alive && this.running && this.hover <= 0 && this.vy <= 0 && this.y <= fl + 0.001 && this.slideT <= 0 && this.stumbleAnimT <= 0 && this.kickT <= 0 && this.landT <= 0 &&
-        this.current !== 'run' && this.current !== 'idle' && this.current !== 'ride' && this.current !== 'stumble') {
+        this.current !== 'run' && this.current !== 'idle' && this.current !== 'ride' && this.current !== 'board' && this.current !== 'stumble') {
       this.play('run');
     }
     if (this.landT > 0) {
       this.landT -= dt;
       if (this.landT <= 0 && this.alive && this.current === 'land') this.play('run');
     }
-    if (MENU_POSES && !this.running && this.alive && this.mixer && this.actions.idle) {
+    if (this.winT > 0) {
+      this.winT -= dt;
+      if (this.winT <= 0) {
+        this.mixer?.stopAllAction();
+        this.current = undefined;
+        if (this.actions.idle) this.play('idle');
+      }
+    }
+    const wantDance = this.dancing && !this.running && this.alive && this.winT <= 0;
+    if (wantDance && this.mixer && this.visual) {
+      const rest = this.hipRest.get(this.mixer);
+      if (!this.dancer && rest !== undefined) this.dancer = new Dancer(this.mixer, this.visual, rest, this.actions.idle);
+      this.dancer?.update(dt);
+    } else if (this.dancer) this.endDance();
+    if (MENU_POSES && this.winT <= 0 && !wantDance && !this.running && this.alive && this.mixer && this.actions.idle) {
       // menu: not just one pose: every few seconds a different move, then the idle loop again
       if (this.menuPoseLeft > 0) {
         this.menuPoseLeft -= dt;
@@ -1128,9 +1259,13 @@ export class Player {
     }
 
     this.root.position.set(this.x, this.y, this.z);
+    const surf = this.rideKind === 'hoverboard' && this.alive && this.running && this.y <= this.floorY + 0.05;
     const laneLean = this.rideKind === 'hoverboard' ? 0.22 : 0.1;
-    this.visual.rotation.z = THREE.MathUtils.clamp((this.x - tx) * laneLean, -0.38, 0.38);
-    const stance = 0; // v33: faces straight ahead (the side-on stance of v28 turned the face away) // v28: side-on surfer stance on the board, not standing square to the camera
+    // v84: on the hoverboard the rider banks into every lane change (top of the body towards where he goes) and sways a little left / right all the time; the board banks with him
+    const bank = surf ? THREE.MathUtils.clamp((tx - this.x) * 0.2, -0.4, 0.4) + Math.sin(this.t * 2.4) * 0.06 : 0;
+    this.visual.rotation.z = surf ? bank : THREE.MathUtils.clamp((this.x - tx) * laneLean, -0.38, 0.38);
+    if (this.rideObj && this.rideKind === 'hoverboard') this.rideObj.rotation.z += ((surf ? -bank * 0.9 : 0) - this.rideObj.rotation.z) * (1 - Math.exp(-dt * 14));
+    const stance = surf ? THREE.MathUtils.clamp((this.x - tx) * 0.2, -0.35, 0.35) : 0; // v84: he also turns his shoulders into the lane change // v33: faces straight ahead (the side-on stance of v28 turned the face away) // v28: side-on surfer stance on the board, not standing square to the camera
     const menuYaw = this.running ? this.yawTarget + stance : this.yawTarget + Math.sin(this.t * 0.65) * 0.14;
     this.visual.rotation.y += (menuYaw - this.visual.rotation.y) * (1 - Math.exp(-dt * 8));
     // characters without a slide clip lie back while sliding (feet first)
@@ -1156,7 +1291,7 @@ export class Player {
     if (this.mixer) {
       // safety net: a looping run / ride clip that was paused or stopped by anything is started again
       const ca = this.current ? this.actions[this.current] : undefined;
-      if (ca && this.alive && this.running && (this.current === 'run' || this.current === 'ride') && (ca.paused || !ca.isRunning())) {
+      if (ca && this.alive && this.running && (this.current === 'run' || this.current === 'ride' || this.current === 'board') && (ca.paused || !ca.isRunning())) {
         ca.paused = false;
         ca.enabled = true;
         ca.setEffectiveWeight(1);
@@ -1166,6 +1301,10 @@ export class Player {
         const a = this.actions.run;
         if (a) a.timeScale = THREE.MathUtils.clamp(speed / 20, 1.0, 1.5);
       }
+      // v84: the crash clip ends with the runner lying on the ground: hold it there (the rest of the clip gets up again)
+      if (this.current === 'die') { const da = this.actions.die; if (da && da.time >= 1.85) { da.time = 1.85; da.paused = true; this.downFor += dt; } }
+      if (this.current !== 'die') this.downFor = 0;
+      if (this.downFor > 0.8 && this.actions.defeated) { this.downFor = 0; this.play('defeated', true); }
       this.restorePedalPose();
       this.mixer.update(dt);
       this.applyPedal(dt);

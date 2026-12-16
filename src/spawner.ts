@@ -299,7 +299,7 @@ export class Spawner {
       for (let i = pool.items.length - 1; i >= 0; i--) {
         const c = pool.items[i];
         c.z += dz;
-        if (this.magnetOn && c.z > -26 && c.z < 3) {
+        if (this.magnetOn && c.z > -26 && c.z < 3 && (pool !== this.dollars || Math.abs(c.x - this.mx) < 1.3)) { // v84: sky coins are only pulled from the lane you are in
           // magnet: coins fly to the runner
           const k = Math.min(1, dt * 10);
           c.x += (this.mx - c.x) * k;
@@ -360,7 +360,7 @@ export class Spawner {
   /** v62: one jetpack coin pattern = THREE close lines side by side (same length as before: SKY_COUNT x SKY_GAP m), coins 1 m apart, lines 1.5 m apart */
   addSkyPattern(y: number, z0 = -C.SPAWN_DIST * 0.55) {
     const n = Math.round((SKY_COUNT * SKY_GAP) / 1.0);
-    for (let k = 0; k < n; k++) for (const x of [-SKY_LINE_GAP, 0, SKY_LINE_GAP]) this.dollars.add(x, y, z0 - k * 1.0);
+    for (let k = 0; k < n; k++) for (const x of C.LANES) this.dollars.add(x, y, z0 - k * 1.0); // v84: one coin line exactly in each lane
   }
 
   private makePowerObj(type: PowerType): THREE.Group | null {
@@ -459,7 +459,7 @@ export class Spawner {
     for (const pool of [this.stars, this.dollars]) {
       for (let i = pool.items.length - 1; i >= 0; i--) {
         const c = pool.items[i];
-        const wide = pool === this.dollars ? 1.6 : 0.9; // v62: the close jetpack lines are picked up together
+        const wide = pool === this.dollars ? 0.95 : 0.9; // v84: jetpack lines are one per lane: only the line you are flying over is picked up
         if (Math.abs(c.z) < 0.9 && Math.abs(c.x - px) < wide && Math.abs(c.y - cy) < 1.1) {
           pool.free(c);
           n += pool.value;
@@ -907,7 +907,79 @@ export class Spawner {
     return g;
   }
 
+  /** v89: true on the New City map: every "train" is a convoy of buses / trucks on the road (same size, same flat roof, same hit-box) */
+  cityMode = false;
+  private vehGeos = new Map<string, THREE.BufferGeometry>();
+  private vehMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private static readonly VEH_COLORS = [0xd93b30, 0x2a6fdb, 0xf2b705, 0x1f9d55, 0xf08a24, 0x8e44ad, 0xe8e8e8, 0x14a3b8];
+  private static readonly VEH_ROOF = 3.5; // flat roof height (m): like the trains, the runner can stand on it
+
+  /** One merged, vertex-coloured mesh per (length, colour): bodies, windows, lights, wheels = ONE draw call per convoy. */
+  private vehicleGeo(len: number, ci: number) {
+    const key = `${len}|${ci}`;
+    const hit = this.vehGeos.get(key);
+    if (hit) return hit;
+    const parts: THREE.BufferGeometry[] = [];
+    const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => {
+      const b = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+      b.translate(x, y, z);
+      const col = new THREE.Color(hex);
+      const n = b.getAttribute('position').count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+      b.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      parts.push(b);
+    };
+    const wheel = (x: number, y: number, z: number) => {
+      const c = new THREE.CylinderGeometry(0.5, 0.5, 0.4, 14).toNonIndexed();
+      c.rotateZ(Math.PI / 2);
+      c.translate(x, y, z);
+      const col = new THREE.Color(0x15171a);
+      const n = c.getAttribute('position').count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+      c.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      parts.push(c);
+    };
+    const roof = Spawner.VEH_ROOF;
+    const n = Math.max(1, Math.round(len / 11));
+    const ul = len / n; // one vehicle
+    const base = Spawner.VEH_COLORS[ci % Spawner.VEH_COLORS.length];
+    const bodyBottom = 0.65;
+    const bodyH = roof - bodyBottom;
+    for (let i = 0; i < n; i++) {
+      const z0 = -len / 2 + (i + 0.5) * ul;
+      const hex = i % 2 === 0 ? base : Spawner.VEH_COLORS[(ci + 3) % Spawner.VEH_COLORS.length];
+      const L = ul - 0.3;
+      box(2.56, bodyH, L, 0, bodyBottom + bodyH / 2, z0, hex); // body
+      box(2.6, 0.12, L - 0.2, 0, roof - 0.06, z0, 0xdfe3e6); // light roof panel: flat, walkable
+      box(2.6, 0.18, L - 0.1, 0, bodyBottom + 0.09, z0, 0x2b2d31); // dark skirt
+      box(2.6, 0.9, L - 3.2, 0, roof - 1.15, z0 - 0.5, 0x1b2a3a); // side window band
+      box(2.58, 1.15, 0.06, 0, roof - 1.2, z0 + L / 2, 0x1b2a3a); // windscreen (front, towards the runner)
+      box(2.58, 0.5, 0.06, 0, bodyBottom + 0.45, z0 + L / 2 + 0.01, 0x3a3d42); // grille / bumper
+      for (const sx of [-1, 1]) {
+        box(0.42, 0.2, 0.08, sx * 0.85, bodyBottom + 0.5, z0 + L / 2 + 0.04, 0xfff2b0); // headlights
+        box(0.42, 0.2, 0.08, sx * 0.85, bodyBottom + 0.5, z0 - L / 2 - 0.04, 0xd02020); // tail lights
+        for (const wz of [L / 2 - 1.5, -L / 2 + 1.7]) wheel(sx * 1.2, 0.5, z0 + wz);
+      }
+    }
+    const g = mergeGeometries(parts)!;
+    parts.forEach((p) => p.dispose());
+    this.vehGeos.set(key, g);
+    return g;
+  }
+
+  private cityVehicles(len: number) {
+    const g = new THREE.Group();
+    const m = new THREE.Mesh(this.vehicleGeo(len, Math.floor(Math.random() * Spawner.VEH_COLORS.length)), this.vehMat);
+    g.add(m);
+    g.userData.hw = 1.3;
+    g.userData.roof = Spawner.VEH_ROOF;
+    return g;
+  }
+
   private makeTrainObj(len: number, style: TrainStyle) {
+    if (this.cityMode) return this.cityVehicles(len);
     const red = Math.random() < 0.5; // painted carriages: red or green
     if (style === 'lhb') {
       const l = this.lhbTrain(len);
@@ -958,10 +1030,10 @@ export class Spawner {
 
   private addTrain(x: number, z: number, len: number, style: TrainStyle, vz: number, ramp = false) {
     const g = this.makeTrainObj(len, style);
-    g.scale.x = C.LANE_K;
+    g.scale.x = C.LANE_K * C.TRAIN_K; // v88: trains a little wider, so they sit on their tracks
     this.place(g, x, z);
     // hit-box width follows the model that is really drawn (and the narrower lanes)
-    const hw = ((g.userData.hw as number | undefined) ?? 1.3) * C.LANE_K; // painted box train is 2.6 m wide
+    const hw = ((g.userData.hw as number | undefined) ?? 1.3) * C.LANE_K * C.TRAIN_K; // painted box train is 2.6 m wide
     const roof = g.userData.roof as number | undefined;
     // every train with a flat roof can be stood on, also an oncoming one: landing on its roof is not a hit (the roof carries the runner back)
     const walk = !!roof;
@@ -1171,6 +1243,21 @@ export class Spawner {
       const onSide = this.ambient.filter((m) => m.side === side);
       if (onSide.some((m) => m.vz > 0 || m.z - m.len / 2 < -C.SPAWN_DIST + 10)) continue;
       const oncoming = onSide.length === 0 && Math.random() < 0.45;
+      // New City: standing cars, police cars and ambulances on the outer lanes (the moving traffic stays buses)
+      if (this.cityMode && !oncoming) {
+        const cars = this.a.props.filter((p) => p.only === 'city');
+        if (cars.length) {
+          const car = cars[Math.floor(Math.random() * cars.length)];
+          const o = car.obj.clone(true);
+          const cz = -C.SPAWN_DIST - car.d / 2;
+          o.position.set(side * C.OUTER_X, 0.03, cz);
+          o.rotation.y = side < 0 ? 0 : Math.PI;
+          this.scene.add(o);
+          this.ambient.push({ obj: o, z: cz, len: car.d, vz: 0, side });
+          this.ambT[s] = 0.5 + Math.random();
+          continue;
+        }
+      }
       const style = STYLES[Math.floor(Math.random() * STYLES.length)];
       const len =
         style === 'lhb' ? this.lenFor('lhb', oncoming) : style === 'br' ? [22, 44][Math.floor(Math.random() * 2)] : oncoming ? [12, 24][Math.floor(Math.random() * 2)] : [12, 24, 36][Math.floor(Math.random() * 3)];

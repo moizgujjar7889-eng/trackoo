@@ -1,3 +1,4 @@
+import { gold } from './economy';
 /**
  * Motorbikes you can buy with gold bars (files: public/models/bikes/, ONE small vertex-coloured mesh each, ~9k triangles).
  * Every model is 2.1 m long (front = -Z, wheels on y = 0, centred); the anchors below are in that 2.1 m frame and are scaled with the bike
@@ -16,7 +17,7 @@ export interface BikeDef {
 }
 export const BIKE_LENGTH = 2.7;
 export const BIKES: BikeDef[] = [
-  { id: 'retro', name: 'Retro Bike', file: 'models/bikes/bk_retro.glb', price: 20, speed: 1.15, seat: [0, 0.97, 0.06], grip: [0.3, 1.08, -0.5], peg: [0.26, 0.28, 0.02] },
-  { id: 'speed', name: 'Speed Bike', file: 'models/bikes/bk_speed.glb', price: 40, speed: 1.3, seat: [0, 0.98, 0.06], grip: [0.3, 1.05, -0.52], peg: [0.26, 0.3, 0.04] },
+  { id: 'retro', name: 'Retro Bike', file: 'models/bikes/bk_retro.glb', price: gold(20), speed: 1.15, seat: [0, 0.97, 0.06], grip: [0.3, 1.08, -0.5], peg: [0.26, 0.28, 0.02] },
+  { id: 'speed', name: 'Speed Bike', file: 'models/bikes/bk_speed.glb', price: gold(40), speed: 1.3, seat: [0, 0.98, 0.06], grip: [0.3, 1.05, -0.52], peg: [0.26, 0.3, 0.04] },
 ];
 export const bikeDef = (id: string | undefined) => BIKES.find((b) => b.id === id);

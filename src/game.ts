@@ -14,10 +14,13 @@ import { Dog } from './dog';
 import { Police } from './police';
 import { SetPieces } from './setpieces';
 import { audio } from './audio';
+import { playClap } from './heroMusic';
 import { BOARDS, boardDef } from './boards';
 import { BIKES, bikeDef } from './bikes';
+import { Walkers } from './walkers';
 import { HeroStage } from './heroStage';
 import { loadSave, writeSave, resetProgress, migrateChars, migrateBoards, migrateBikes, type RideId, type GraphicsQuality, type MissionKind } from './save';
+import { ECON, DIA_ICON, coin, gold, fmt } from './economy';
 import { newMissionSet, missionText, multiplierFor, superBoxReward, DAILY_REWARDS } from './missions';
 
 
@@ -32,16 +35,51 @@ const BOARD_FALLBACK_SVG = '<svg viewBox="0 0 64 40"><ellipse cx="32" cy="34" rx
 
 // v59: crisp vector stat icons (glossy, no pixels to blur)
 const SV = (body: string) => `<svg class="hi" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="gy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a0"/><stop offset=".5" stop-color="#ffc21f"/><stop offset="1" stop-color="#e07a00"/></linearGradient><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a7a"/><stop offset="1" stop-color="#c4101f"/></linearGradient><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd3ff"/><stop offset="1" stop-color="#1c63e0"/></linearGradient></defs>${body}</svg>`;
-const HERO_ICONS = [
-  SV('<path d="M8 33l8-4 6 3 10-9 6 2 4 8-4 5H10z" fill="url(#gb)" stroke="#0b2f8f" stroke-width="2" stroke-linejoin="round"/><path d="M14 36h26" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><path d="M4 22l8-2M2 28l7-1" stroke="#ffd24a" stroke-width="3" stroke-linecap="round"/>'),
-  SV('<path d="M10 40V22a14 14 0 0 1 28 0v18H30V22a6 6 0 0 0-12 0v18z" fill="url(#gr)" stroke="#7d0a14" stroke-width="2" stroke-linejoin="round"/><path d="M10 33h8v7h-8zM30 33h8v7h-8z" fill="#e8eef8" stroke="#5b6b86" stroke-width="2" stroke-linejoin="round"/><path d="M15 17a10 10 0 0 1 8-6" stroke="#fff" stroke-opacity=".7" stroke-width="2.5" fill="none" stroke-linecap="round"/>'),
-  SV('<path d="M24 4c7 6 9 15 8 25H16C15 19 17 10 24 4z" fill="#f4f7ff" stroke="#3a4a78" stroke-width="2" stroke-linejoin="round"/><circle cx="24" cy="19" r="4.5" fill="url(#gb)" stroke="#0b2f8f" stroke-width="2"/><path d="M16 22l-7 10 7-2zM32 22l7 10-7-2z" fill="url(#gr)" stroke="#7d0a14" stroke-width="2" stroke-linejoin="round"/><path d="M19 31h10l-5 13z" fill="url(#gy)" stroke="#a85a00" stroke-width="2" stroke-linejoin="round"/>'),
-  SV('<path d="M24 3l6.2 13.2 14.3 1.8-10.5 9.9 2.7 14.2L24 34.9 11.3 42.1 14 27.9 3.5 18l14.3-1.8z" fill="url(#gy)" stroke="#b86500" stroke-width="2.2" stroke-linejoin="round"/><path d="M17 15l7-6" stroke="#fff" stroke-opacity=".8" stroke-width="2.5" stroke-linecap="round"/>'),
-];
+const HERO_ICONS = ['Energy', 'Magnet', 'Rocket', 'XP'].map((n) => `<img class="hi" src="ui/op/T_OPI_${n}.webp" alt="">`); // v84: the game's 3D icons
 
 export class Game {
   private renderer: THREE.WebGLRenderer;
   private heroStage = new HeroStage();
+
+  /** people on the pavements: New City only, and not on the Heroes page */
+  private walk(dt: number, dz: number) {
+    (this.walkers ??= new Walkers(this.scene)).update(dt, dz, this.spawner.cityMode && (this.state !== 'menu' || this.menuTab !== 'characters'));
+  }
+  private walkers?: Walkers;
+  private sparks: THREE.Sprite[] = [];
+  private sparkN = 0;
+
+  /** A tiny gold flash where a coin was taken; 6 sprites are reused, drawn by code (no download). */
+  private sparkle() {
+    if (!this.sparks.length) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const x = c.getContext('2d')!;
+      x.fillStyle = '#fff3a0';
+      x.beginPath();
+      for (let i = 0; i < 8; i++) { const r = i % 2 ? 7 : 30; x.lineTo(32 + r * Math.cos(i * Math.PI / 4), 32 + r * Math.sin(i * Math.PI / 4)); }
+      x.fill();
+      const map = new THREE.CanvasTexture(c);
+      for (let i = 0; i < 6; i++) {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        s.visible = false;
+        this.scene.add(s);
+        this.sparks.push(s);
+      }
+    }
+    const s = this.sparks[this.sparkN++ % this.sparks.length];
+    s.position.set(this.player.x + (Math.random() - 0.5) * 0.8, this.player.y + 1 + Math.random() * 0.6, -0.3);
+    s.visible = true;
+    const t0 = performance.now();
+    const step = () => {
+      const k = (performance.now() - t0) / 250;
+      s.visible = k < 1;
+      s.scale.setScalar(0.3 + k * 0.6);
+      s.material.opacity = 1 - k;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    step();
+  }
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private world: World;
@@ -93,6 +131,8 @@ export class Game {
   private x2Coins = false; // shop offer, this run only
   private pendingBoost = '';
   private lastMeter = 0;
+  private sun!: THREE.DirectionalLight; // v85: tinted warmer on the New City map
+  private hemi!: THREE.HemisphereLight;
   private menuTab = 'play'; // which menu panel is open: decides where the runner stands on the screen
   private goldRun = 0; // gold bars picked up in this run (shown in the HUD)
   private score = 0;
@@ -130,8 +170,10 @@ export class Game {
     this.skyDome = this.makeSkyDome();
     this.scene.add(this.skyDome);
     this.scene.fog = new THREE.Fog(sky, 85, 175);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xd8c8a8, 2.7), new THREE.AmbientLight(0xffffff, 1.1));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0xd8c8a8, 2.7);
+    this.scene.add(this.hemi, new THREE.AmbientLight(0xffffff, 1.1));
     const sun = new THREE.DirectionalLight(0xfff0d0, 4.0);
+    this.sun = sun;
     sun.position.set(-10, 18, -17);
     sun.target.position.set(0, 0, -25);
     this.scene.add(sun, sun.target);
@@ -426,6 +468,7 @@ export class Game {
       try {
         await this.player.select(next.id);
         if (this.isOwned(this.player.charId)) { this.save.char = this.player.charId; writeSave(this.save); }
+        playClap(); // v85: crowd + clapping every time a hero is chosen on the stage
       } catch (err) {
         console.warn('[Game] character switch failed', err);
       } finally {
@@ -433,7 +476,7 @@ export class Game {
         this.showCharName();
       }
     };
-    $('heroAct').onclick = () => { if (!this.isOwned(this.player.charId)) this.buyChar(); else ($('pageBack') as HTMLElement).click(); };
+    $('heroAct').onclick = () => { if (!this.isOwned(this.player.charId)) this.buyChar(); else { playClap(); ($('pageBack') as HTMLElement).click(); } };
     $('heroPlus').onclick = () => document.querySelector<HTMLElement>('[data-menu-tab="missions"]')?.click(); // earn more coins
     $('heroL').onclick = () => $('heroThumbs').scrollBy({ left: -200 });
     $('heroR').onclick = () => $('heroThumbs').scrollBy({ left: 200 });
@@ -564,7 +607,7 @@ export class Game {
   }
 
   private picking = false;
-  private static readonly CHAR_PRICE: Record<string, number> = { ember: 0, marble: 35, cobalt: 40, lagoon: 65, obsidian: 80, cotton: 100 };
+  private static readonly CHAR_PRICE: Record<string, number> = { ember: 0, marble: gold(70), cobalt: gold(90), lagoon: gold(130), obsidian: gold(160), cotton: gold(200) }; // gold bars only (economy.ts)
   // v44: hero stats (3 = normal, Zayn is unchanged). speed = star (2x) time, magnet / jet = power-up time, score = score gain
   private static readonly STATS: Record<string, number[]> = { ember: [4, 2, 3, 3], marble: [2, 4, 2, 4], cobalt: [3, 3, 4, 3], lagoon: [3, 4, 4, 4], obsidian: [5, 5, 4, 5], cotton: [6, 5, 5, 6] };
   private static readonly DESC: Record<string, string> = { ember: 'Fast feet, short magnet.', marble: 'Loves coins. Magnet master.', cobalt: 'Quick and balanced.', lagoon: 'Great at everything.', obsidian: 'Strong in every run.', cotton: 'The best of the best!' };
@@ -610,15 +653,15 @@ export class Game {
     const owned = this.isOwned(id);
     $('heroTitle').textContent = CHARACTERS.find((c) => c.id === id)?.name ?? '';
     $('heroState').innerHTML = owned ? '<b><i class="ok">&#10003;</i>SELECTED</b>' : `<b><i class="lockicon"></i><img class="gi" src="tex/goldbar.webp" alt="gold"> ${this.charPrice(id)}</b>`;
-    $('heroCoins').textContent = String(this.save.coins);
-    $('heroGold').textContent = String(this.save.tokens);
+    $('heroCoins').textContent = fmt(this.save.coins);
+    $('heroGold').textContent = fmt(this.save.tokens);
     const act = $('heroAct');
     act.textContent = owned ? 'EQUIP' : 'UNLOCK';
     act.setAttribute('aria-label', act.textContent);
     act.classList.toggle('sel', owned);
     $('heroThumbs').innerHTML = CHARACTERS.map((c) => `<button data-hid="${c.id}" class="${c.id === id ? 'cur' : ''}">${this.faceSrc(c.id) ? `<img class="face" src="${this.faceSrc(c.id)}" alt="">` : `<em>${c.name[0]}</em>`}<span>${c.name}</span>${this.isOwned(c.id) ? '' : '<i class="lockicon"></i>'}</button>`).join('');
   }
-  private charPrice(id: string) { return Game.CHAR_PRICE[id] ?? 60; } // gold bars
+  private charPrice(id: string) { return Game.CHAR_PRICE[id] ?? gold(60); } // gold bars
   private isOwned(id: string) { return this.save.unlockedChars.includes(id); }
   private showCharName() {
     const id = this.player.charId;
@@ -653,13 +696,37 @@ export class Game {
     this.refreshMenu();
     this.showCharName();
     audio.milestone();
+    playClap();
+    this.player.celebrate();
+  }
+
+  /** v85: put the chosen map on: building set + ground (world.ts) and a warmer evening light on the New City; cheap and safe to call often */
+  private applyMap() {
+    const city = this.save.map === 'city' && this.save.ownedMaps.includes('city');
+    this.world.setMap(city ? 'city' : 'karachi');
+    if (this.spawner.cityMode !== city) {
+      this.spawner.cityMode = city; // v89: buses / trucks on a road instead of trains on rails
+      if (this.state === 'menu') this.spawner.menuScene();
+    }
+    this.sun?.color.setHex(city ? 0xffc890 : 0xfff0d0);
+    this.hemi?.color.setHex(city ? 0xffe6d0 : 0xffffff);
+    const k = document.getElementById('mapK') as HTMLButtonElement | null;
+    const c = document.getElementById('mapC') as HTMLButtonElement | null;
+    if (k) { k.textContent = city ? 'USE' : 'PLAYING'; k.disabled = !city; }
+    if (c) {
+      const owned = this.save.ownedMaps.includes('city');
+      c.textContent = city ? 'PLAYING' : owned ? 'USE' : 'UNLOCK';
+      c.disabled = city;
+    }
   }
 
   private refreshMenu() {
     $('menuBest').textContent = String(this.save.best);
-    $('menuCoins').textContent = String(this.save.coins);
-    $('setCoins').textContent = String(this.save.coins);
-    const tokens = document.getElementById('menuTokens'); if (tokens) tokens.textContent = String(this.save.tokens);
+    $('menuCoins').textContent = fmt(this.save.coins);
+    $('setCoins').textContent = fmt(this.save.coins);
+    const tokens = document.getElementById('menuTokens'); if (tokens) tokens.textContent = fmt(this.save.tokens);
+    const dia = document.getElementById('menuDiamonds'); if (dia) dia.textContent = String(this.save.diamonds);
+    this.applyMap();
     this.refreshShop();
     this.ensureDailyMission();
   }
@@ -675,6 +742,10 @@ export class Game {
       hubInstall?.classList.remove('hidden');
       window.setTimeout(() => { if (this.state === 'menu' && this.menuTab === 'play' && !sessionStorage.getItem('trackoo_ipop')) { pop?.classList.remove('hidden'); sessionStorage.setItem('trackoo_ipop', '1'); } }, 2500);
     });
+    // v85: the chip belongs to the plain home screen only: if a menu page (Missions, Shop...) is opened or a run starts while it is up, it goes away (it used to stay on top of the Missions list)
+    window.setInterval(() => {
+      if (pop && !pop.classList.contains('hidden') && (this.state !== 'menu' || this.menuTab !== 'play')) hide();
+    }, 250);
     window.addEventListener('appinstalled', () => { this.deferredInstall = null; hide(); hubInstall?.classList.add('hidden'); });
     const go = async () => {
       const d = this.deferredInstall;
@@ -738,7 +809,7 @@ export class Game {
 
   private renderShopExtras() {
     renderOffers(this.save, () => { this.refreshMenu(); this.renderShopExtras(); });
-    $('shopCoins').textContent = String(this.save.coins);
+    $('shopCoins').textContent = fmt(this.save.coins);
   }
 
   private bindShop() {
@@ -748,6 +819,42 @@ export class Game {
       bind(`buy-${ride}-tokens`, () => this.buyRide(ride, 'tokens'));
       bind(`equip-${ride}`, () => this.equipRide(ride));
     }
+    // v86: exchange both ways (rates in economy.ts): coins -> gold -> diamond and back
+    const xmsg = (t: string) => { const e = document.getElementById('xmsg'); if (e) e.textContent = t; };
+    const done = (t: string) => { writeSave(this.save); audio.milestone(); this.refreshMenu(); xmsg(t); };
+    const buyGold = (n: number) => {
+      if (this.save.coins < n * ECON.coinsPerGold) { xmsg('Not enough coins'); return; }
+      this.save.coins -= n * ECON.coinsPerGold; this.save.tokens += n; done(`+${n} GOLD`);
+    };
+    const buyCoins = (n: number) => {
+      if (this.save.tokens < n) { xmsg('Not enough gold'); return; }
+      this.save.tokens -= n; this.save.coins += n * ECON.goldSellCoins; done(`+${fmt(n * ECON.goldSellCoins)} COINS`);
+    };
+    const buyDiamond = (n: number) => {
+      if (this.save.tokens < n * ECON.goldPerDiamond) { xmsg('Not enough gold'); return; }
+      this.save.tokens -= n * ECON.goldPerDiamond; this.save.diamonds += n; done(`+${n} DIAMOND`);
+    };
+    const sellDiamond = (n: number) => {
+      if (this.save.diamonds < n) { xmsg('Not enough diamonds'); return; }
+      this.save.diamonds -= n; this.save.tokens += n * ECON.diamondSellGold; done(`+${n * ECON.diamondSellGold} GOLD`);
+    };
+    bind('xd1', () => buyDiamond(1)); bind('xd10', () => buyDiamond(10));
+    bind('xs1', () => sellDiamond(1)); bind('xs10', () => sellDiamond(10));
+    // the rates written on the exchange rows always come from economy.ts
+    const rate: Record<string, string> = { cpg: fmt(ECON.coinsPerGold), gsell: fmt(ECON.goldSellCoins), gpd: String(ECON.goldPerDiamond), dsell: String(ECON.diamondSellGold), map: String(ECON.mapCityDiamonds) };
+    document.querySelectorAll<HTMLElement>('[data-x]').forEach((el) => { el.textContent = rate[el.dataset.x!] ?? ''; });
+    // maps: Karachi is always open; the New City costs diamonds once, then it is just selected / deselected
+    const mapmsg = (t: string) => { const e = document.getElementById('mapmsg'); if (e) e.textContent = t; };
+    bind('mapK', () => { this.save.map = 'karachi'; writeSave(this.save); this.refreshMenu(); mapmsg(''); });
+    bind('mapC', () => {
+      if (!this.save.ownedMaps.includes('city')) {
+        if (this.save.diamonds < ECON.mapCityDiamonds) { mapmsg(`Need ${ECON.mapCityDiamonds} diamonds`); return; }
+        this.save.diamonds -= ECON.mapCityDiamonds; this.save.ownedMaps.push('city'); audio.milestone(); playClap();
+      }
+      this.save.map = 'city'; writeSave(this.save); this.refreshMenu(); mapmsg('NEW CITY ready');
+    });
+    bind('xg1', () => buyGold(1)); bind('xg10', () => buyGold(10));
+    bind('xc1', () => buyCoins(1)); bind('xc10', () => buyCoins(10));
     this.renderBoardCards();
     this.renderBikeCards();
     const tabs = document.querySelectorAll<HTMLButtonElement>('.shop-tabs button');
@@ -908,14 +1015,16 @@ export class Game {
   }
 
   private buyMysteryBox() {
-    const cost = 250;
+    const cost = ECON.boxCost;
     if (this.save.coins < cost) return;
     this.save.coins -= cost;
     let message: string;
     const roll = Math.random();
-    if (roll < 0.05) { this.save.coins += 1000; this.save.tokens += 2; message = 'JACKPOT! +1000 COINS +2 GOLD'; }
-    else if (roll < 0.25) { this.save.tokens += 1; message = 'LUCKY! +1 GOLD BAR'; }
-    else { const prize = 150 + Math.floor(Math.random() * 301); this.save.coins += prize; message = `MYSTERY BOX: +${prize} COINS`; }
+    // v86: with gold worth thousands of coins the odds were cut so that the box never pays more than it costs (checked against the sell-back rate)
+    if (roll < 0.03) { this.save.coins += 2500; this.save.tokens += 2; message = 'JACKPOT! +2500 COINS +2 GOLD'; }
+    else if (roll < 0.10) { this.save.tokens += 1; message = 'LUCKY! +1 GOLD BAR'; }
+    else if (roll < 0.105) { this.save.diamonds += 1; message = 'RARE! +1 DIAMOND'; }
+    else { const prize = 350 + Math.floor(Math.random() * 901); this.save.coins += prize; message = `MYSTERY BOX: +${prize} COINS`; }
     const result = document.getElementById('mysteryResult');
     if (result) result.textContent = message;
     writeSave(this.save); this.refreshMenu();
@@ -974,11 +1083,12 @@ export class Game {
     const reward = superBoxReward();
     this.save.coins += reward.coins;
     this.save.tokens += reward.tokens;
+    this.save.diamonds += reward.dia;
     this.save.missionSet += 1;
     this.save.missions = newMissionSet(this.save.missionSet);
     writeSave(this.save);
     const mult = multiplierFor(this.save.missionSet);
-    const extra = reward.tokens ? ` +${reward.tokens} GOLD` : '';
+    const extra = (reward.tokens ? ` +${reward.tokens} GOLD` : '') + (reward.dia ? ' +1 DIAMOND' : '');
     this.toast(`SET COMPLETE \u00B7 x${mult} \u00B7 +${reward.coins}${extra}`, 3000, 'set');
     this.refreshMenu();
   }
@@ -1002,7 +1112,7 @@ export class Game {
       const label = document.createElement('small');
       label.textContent = `DAY ${i + 1}`;
       const val = document.createElement('b');
-      val.innerHTML = `<span><i class="cn"></i>${r.coins}</span>` + (r.tokens ? `<span><img class="gi" src="tex/goldbar.webp" alt="gold">${r.tokens}</span>` : '');
+      val.innerHTML = `<span><i class="cn"></i>${r.coins}</span>` + (r.tokens ? `<span><img class="gi" src="tex/goldbar.webp" alt="gold">${r.tokens}</span>` : '') + (r.dia ? `<span>${DIA_ICON}${r.dia}</span>` : '');
       if (i === DAILY_REWARDS.length - 1) val.insertAdjacentHTML('beforeend', '<span>+ BOARD</span>');
       cell.append(label, val);
       grid.appendChild(cell);
@@ -1014,6 +1124,7 @@ export class Game {
     const r = DAILY_REWARDS[this.dailyDay];
     this.save.coins += r.coins;
     this.save.tokens += r.tokens;
+    if (r.dia) { this.save.diamonds += r.dia; this.toast(`+${r.dia} DIAMOND`, 2200, 'info'); }
     // v77: the 7th day in a row gives a free hoverboard (20 extra gold when every board is owned)
     if (this.dailyDay === DAILY_REWARDS.length - 1) {
       const gift = BOARDS.find((b) => !this.save.ownedBoards.includes(b.id));
@@ -1032,7 +1143,7 @@ export class Game {
     audio.milestone();
   }
 
-  private readonly ridePrices: Record<'bike', { coins: number; tokens: number }> = { bike: { coins: 500, tokens: 5 } }; // tokens = gold bars
+  private readonly ridePrices: Record<'bike', { coins: number; tokens: number }> = { bike: { coins: coin(500), tokens: gold(5) } }; // tokens = gold bars
 
   private buyRide(ride: 'bike', currency: 'coins' | 'tokens') {
     if (this.save.ownedRides.includes(ride)) return;
@@ -1050,10 +1161,17 @@ export class Game {
   }
 
   private refreshShop() {
-    const tokens = document.getElementById('shopTokens'); if (tokens) tokens.textContent = String(this.save.tokens);
-    const coins = document.getElementById('shopCoins'); if (coins) coins.textContent = String(this.save.coins);
+    const tokens = document.getElementById('shopTokens'); if (tokens) tokens.textContent = fmt(this.save.tokens);
+    const coins = document.getElementById('shopCoins'); if (coins) coins.textContent = fmt(this.save.coins);
+    const enabled: [string, boolean][] = [
+      ['xg1', this.save.coins >= ECON.coinsPerGold], ['xg10', this.save.coins >= 10 * ECON.coinsPerGold],
+      ['xc1', this.save.tokens >= 1], ['xc10', this.save.tokens >= 10],
+      ['xd1', this.save.tokens >= ECON.goldPerDiamond], ['xd10', this.save.tokens >= 10 * ECON.goldPerDiamond],
+      ['xs1', this.save.diamonds >= 1], ['xs10', this.save.diamonds >= 10],
+    ];
+    for (const [id, ok] of enabled) { const b = document.getElementById(id) as HTMLButtonElement | null; if (b) b.disabled = !ok; }
     const mystery = document.getElementById('mysteryBtn') as HTMLButtonElement | null;
-    if (mystery) mystery.disabled = this.save.coins < 250;
+    if (mystery) { mystery.disabled = this.save.coins < ECON.boxCost; mystery.innerHTML = `<i class="cn"></i>${fmt(ECON.boxCost)}`; }
     for (const b of BOARDS) {
       const el = this.boardEls.get(b.id);
       if (!el) continue;
@@ -1218,7 +1336,7 @@ export class Game {
     if (this.deadHit) this.player.z = THREE.MathUtils.clamp(this.deadHit.z + this.deadHit.len / 2 + 0.9, 0, 4);
     this.deadT = 0;
     this.shake = 0.5;
-    this.player.die();
+    this.player.die(!!this.deadHit);
     const why = document.getElementById('overWhy'); // small line on the game-over card: what killed the runner (helps to report bugs)
     if (why) why.textContent = `hit: ${hit ? hit.kind : 'power'} | y ${this.player.y.toFixed(1)} | floor ${this.player.floorY.toFixed(1)} | speed ${this.speed.toFixed(0)}`;
     audio.stopMusic();
@@ -1263,6 +1381,7 @@ export class Game {
       this.world.update(dz);
       this.sets.update(dz); // tunnel / station / coach / bridge scenery now and then
       this.spawner.update(dz, dt, this.dist, this.speed);
+      this.walk(dt, dz);
       this.player.floorY = this.spawner.surfaceAt(this.player.x, this.player.y, this.player.previousSupport());
       this.player.update(dt, this.speed);
       this.dog.update(dt, this.speed, this.player, this.stumbleT > 0); // chases for the 5 s after a stumble
@@ -1291,6 +1410,7 @@ export class Game {
         this.trackMission('coins', got);
         this.coinsRun += got * (this.weeklyDoubleCoins || this.x2Coins ? 2 : 1);
         audio.coin();
+        this.sparkle();
         // coin meter: har 100 coins par bonus
         const ms = Math.floor(this.coinsRun / 100);
         if (ms > this.coinMilestone) {
@@ -1352,6 +1472,8 @@ export class Game {
       if (this.deadT > 1.0 && $('over').classList.contains('hidden')) this.showGameOver();
     } else if (this.state === 'menu') {
       this.spawner.update(0, dt, 0, 0); // side trains keep passing behind the menu
+      this.walk(dt, 0);
+      this.player.dancing = this.menuTab === 'characters';
       this.player.update(dt, 0);
       // v49: on the Heroes page the runner stands ON the podium (its top is 0.48), never inside it
       if (this.menuTab === 'characters') this.player.root.position.y += 0.5 - C.FLOOR_Y;
@@ -1389,7 +1511,7 @@ export class Game {
   private shieldT = 0;
   private shieldBubble: THREE.Mesh | null = null;
   private giveShield() {
-    audio.power(1.35);
+    audio.shield();
     this.trackMission('powers', 1);
     this.shieldT = Game.POWER_TIME.shield;
     this.stumbleT = 0; // a shield picked up during a chase ends the chase (police and dog leave)
@@ -1423,7 +1545,7 @@ export class Game {
     this.stumbleT = 0;
     this.invuln = Math.max(this.invuln, 2.5);
     this.shake = 0.45;
-    audio.thud();
+    audio.shield();
     this.vibrate(80);
     this.toast('SHIELD SAVED YOU!', 1400, 'info');
   }
@@ -1460,7 +1582,8 @@ export class Game {
       if (type === 'hoverboard') {
         // the board you bought / chose; a hoverboard pick-up without one bought uses the first board
         const def = boardDef(this.save.board) ?? BOARDS[0];
-        this.player.setBoard(this.assets.boards[def.id], def.deck);
+        const bm = this.assets.boards[def.id];
+        this.player.setBoard(bm, (bm?.userData?.deck as number | undefined) ?? def.deck, !!def.skate);
       }
       if (type === 'bike') { const bd = bikeDef(this.save.bike) ?? BIKES[0]; this.player.setBike(this.assets.bikes[bd.id], bd); }
       this.player.setRide(type);
@@ -1542,8 +1665,10 @@ export class Game {
       const cur = this.power;
       box.classList.toggle('hidden', !cur);
       if (cur) {
-            const icons: Record<string, string> = { magnet: '\u{1F9F2}', jetpack: '\u{1F680}', hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}', double: '\u26A1 2×', sneakers: '\u{1F45F}' };
-        $('powerIcon').textContent = icons[cur.type] ?? '';
+            const pic = (n: string) => `<img src="ui/op/T_OPI_${n}.webp" alt="">`; // v84: the game's 3D icons (hoverboard / bike / sneakers have none: emoji stays)
+            const icons: Record<string, string> = { magnet: pic('Magnet'), jetpack: pic('Rocket'), hoverboard: '\u{1F6F9}', bike: '\u{1F6F5}', double: `${pic('Energy')}<span>2×</span>`, sneakers: '\u{1F45F}', shield: pic('Shield') };
+            const html = icons[cur.type] ?? '';
+            if ($('powerIcon').dataset.k !== cur.type) { $('powerIcon').innerHTML = html; $('powerIcon').dataset.k = cur.type; }
         $('pfill').style.width = `${Math.max(0, Math.min(100, (cur.t / cur.dur) * 100))}%`;
       }
     }
@@ -1559,7 +1684,7 @@ export class Game {
     const canRevive = this.reviveCount < Game.MAX_REVIVES;
     btn.classList.toggle('hidden', !canRevive);
     btn.disabled = this.save.coins < cost;
-    btn.textContent = this.save.coins < cost ? `\u25B6 CONTINUE · NEED ${cost} COINS` : `\u25B6 CONTINUE · ${cost} COINS`;
+    btn.textContent = this.save.coins < cost ? `\u25B6 CONTINUE · NEED ${fmt(cost)} COINS` : `\u25B6 CONTINUE · ${fmt(cost)} COINS`;
     const oh = document.querySelector('#over .o-hero') as HTMLImageElement | null;
     if (oh) { oh.onerror = () => { oh.onerror = null; oh.src = 'ui/o_hero.webp'; }; oh.src = `ui/over_${this.player.charId}.webp`; }
     this.show('hud', false);
@@ -1569,7 +1694,7 @@ export class Game {
   private static readonly MAX_REVIVES = 3;
   /** 1st revive 100, 2nd 200, 3rd 400 coins */
   private reviveCost() {
-    return 100 * 2 ** this.reviveCount;
+    return coin(100) * 2 ** this.reviveCount;
   }
 
   /** "Save me": coins de kar wahin se dobara chalo */

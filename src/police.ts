@@ -25,7 +25,7 @@ export class Police {
       const loader = new FBXLoader();
       const [model, runFile] = await Promise.all([loader.loadAsync('models/police/Police.fbx'), loader.loadAsync('models/shared/Run.fbx')]);
       const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
-      model.scale.multiplyScalar(2.45 / size.y);
+      model.scale.multiplyScalar(2.15 / size.y);
       const bare = (n: string) => n.replace(/^mixamorig\d*/, '');
       const bones = new Map<string, string>();
       model.traverse((o) => {
@@ -74,12 +74,12 @@ export class Police {
 
   chase(dt: number, x: number, onGround: boolean, chasing: boolean) {
     this.ring.visible = false;
-    const want = chasing && onGround ? 2.5 : 7;
+    const want = chasing && onGround ? 3.0 : 7;
     this.z += (want - this.z) * (1 - Math.exp(-dt * 4));
     this.root.visible = !!this.mixer && this.z < 5.2;
     if (!this.root.visible) return;
     this.play(this.run);
-    this.root.position.set(x - 0.7, C.FLOOR_Y, this.z);
+    this.root.position.set(x - 0.55, C.FLOOR_Y, this.z);
     this.root.rotation.y = Math.PI;
     this.mixer!.update(dt);
   }

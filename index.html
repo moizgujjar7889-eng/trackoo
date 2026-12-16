@@ -85,7 +85,7 @@
         display:flex; align-items:center; gap:8px; padding:4px 12px 4px 8px; border-radius:999px; background:rgba(22,48,79,.9); border:2px solid #ffffff66; }
       #power .pbar { width:84px; height:10px; border-radius:6px; background:#0008; overflow:hidden; }
       #power .pbar i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#ffd75a,#ff7a1a); }
-      #powerIcon { font-size:26px; }
+      #powerIcon { font-size:26px; display:flex; align-items:center; gap:2px; } #powerIcon img { width:34px; height:34px; filter:drop-shadow(0 2px 2px #0008); }
       @keyframes pulse { 0%,100% { transform:scale(1) } 50% { transform:scale(1.05) } }
       @keyframes shine { 0%,55% { left:-60% } 100% { left:130% } }
       .ribbon { display:flex; align-items:center; gap:10px; }
@@ -304,6 +304,9 @@
       #menu .topbar { display:flex; justify-content:flex-start; gap:8px; }
       #menu .topbar .chip { min-width:0; font-size:19px; padding:4px 14px 4px 6px; }
       #menu .goldchip .goldicon { width:30px; height:28px; object-fit:contain; }
+      .diaico { width:26px; height:26px; flex:none; display:block; }
+      .xchg .diaico.gi { width:22px; height:22px; display:inline-block; vertical-align:middle; }
+      #menu .diachip .diaico { width:28px; height:28px; }
       #menu > .menu-tabs { position:fixed; right:12px; top:50%; transform:translateY(-50%); z-index:3; width:112px; max-width:112px;
         display:flex; flex-direction:column; gap:10px; padding:0; margin:0; background:none; border:0; box-shadow:none; pointer-events:auto; }
       #menu > .menu-tabs button { min-height:68px; border-radius:20px; border:1px solid rgba(120,220,255,.45);
@@ -385,11 +388,11 @@
     <style>
       /* ===== v30: every icon / label as a 3D graphic, compact shop carousel, one-line notifications ===== */
       .gi { width:22px; height:20px; object-fit:contain; vertical-align:middle; margin-right:5px; filter:drop-shadow(0 2px 1px #0007); }
-      .cn { display:inline-block; width:20px; height:20px; vertical-align:middle; margin-right:5px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff3a0' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial' font-size='16' font-weight='900' fill='%23a86400'%3E%24%3C/text%3E%3C/svg%3E") center/contain no-repeat; filter:drop-shadow(0 2px 1px #0007); }
+      .cn { display:inline-block; width:20px; height:20px; vertical-align:middle; margin-right:5px; background:url("ui/op/T_OPI_Coin.webp") center/contain no-repeat; filter:drop-shadow(0 2px 1px #0007); }
       .coinicon { background:radial-gradient(circle at 34% 28%,#fff6b0 0%,#ffd23a 38%,#e39a00 78%,#a86400 100%); border:2px solid #fff0a8; color:#8a4a00; font-weight:900;
         box-shadow:0 3px 0 #8a4a00, inset 0 -3px 5px #b8680099, inset 0 2px 3px #fffc; text-shadow:0 1px 0 #fff9; }
       .lockrow { display:inline-flex; align-items:center; gap:3px; margin-left:12px; padding:2px 10px 2px 6px; border-radius:12px; background:#0a1c44; border:2px solid #ffd24a; font-size:17px; color:#ffe27a; vertical-align:middle; }
-      .lockicon { width:20px; height:20px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 14v-4a7 7 0 0 1 14 0v4' fill='none' stroke='%23d9e4f5' stroke-width='3.5'/%3E%3Crect x='5' y='14' width='22' height='15' rx='3.5' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='21' r='2.5' fill='%237a4300'/%3E%3C/svg%3E") center/contain no-repeat; }
+      .lockicon { width:20px; height:20px; background:url("ui/op/T_OPI_Lock.webp") center/contain no-repeat; }
       /* 3D lettering */
       #charName, .shop-wallet b, .mission-card strong, .slab, #mysteryResult, .mrow b { text-shadow:0 2px 0 #0a2a6a, 0 4px 0 #061a44, 0 7px 8px #0009; }
       #charName { color:#fff; letter-spacing:3px; font-weight:900; background:linear-gradient(180deg,#27478a,#13285a); border:3px solid #8fd6ff; border-radius:18px;
@@ -426,7 +429,7 @@
       .mrow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; margin-top:6px; border-radius:14px; background:#0a1c44; border:2px solid #4e86d8; box-shadow:inset 0 2px 4px #0008; font-weight:800; }
       .mrow b { color:#8ff0ff; }
       .mrow.done { border-color:#27c24a; }
-      .mrow.done span::before { content:""; display:inline-block; width:20px; height:20px; margin-right:6px; vertical-align:middle; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2327c24a' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      .mrow.done span::before { content:""; display:inline-block; width:20px; height:20px; margin-right:6px; vertical-align:middle; background:url("ui/op/T_OPI_Check.webp") center/contain no-repeat; }
       .slab { display:flex; align-items:center; gap:10px; font-size:17px; letter-spacing:2px; font-weight:900; color:#fff; }
       .sico { width:34px; height:34px; filter:drop-shadow(0 3px 2px #0008); }
       .setting-row { min-height:56px; }
@@ -443,13 +446,13 @@
       /* buttons with icons (game over, pause) */
       #over .btn, #pause .btn, #daily .btn { display:flex; align-items:center; justify-content:center; gap:10px; }
       #over #retryBtn::after, #pause #resumeBtn::after, #over #homeBtn::after, #pause #quitBtn::after, #over #reviveBtn::after { content:""; order:-1; width:26px; height:26px; filter:drop-shadow(0 2px 0 #0007); }
-      #over #retryBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 6a10 10 0 1 0 9.5 7' fill='none' stroke='white' stroke-width='4.5' stroke-linecap='round'/%3E%3Cpath d='M27 2v10h-10z' fill='white'/%3E%3C/svg%3E") center/contain no-repeat; }
-      #pause #resumeBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 4l19 12L9 28z' fill='white' stroke='%23000' stroke-opacity='.25' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
-      #over #homeBtn::after, #pause #quitBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4 3 16h4v11h7v-7h4v7h7V16h4z' fill='white' stroke='%23000' stroke-opacity='.25' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
-      #over #reviveBtn::after { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 29C3 20 2 10 9 7c3-1.5 6 0 7 3 1-3 4-4.5 7-3 7 3 6 13-7 22z' fill='%23e0243a' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M9 11c1-2 3-2 4-1' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      #over #retryBtn::after { background:url("ui/op/T_OPI_Refresh.webp") center/contain no-repeat; }
+      #pause #resumeBtn::after { background:url("ui/op/T_OPI_Play.webp") center/contain no-repeat; }
+      #over #homeBtn::after, #pause #quitBtn::after { background:url("ui/op/T_OPI_Home.webp") center/contain no-repeat; }
+      #over #reviveBtn::after { background:url("ui/op/T_OPI_HeartBalloon.webp") center/contain no-repeat; }
       #over .stat small::before { content:""; display:inline-block; width:16px; height:16px; margin-right:5px; vertical-align:-2px; }
-      #over .stat:nth-child(1) small::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l4.2 9 9.8 1.1-7.3 6.7 2 9.7-8.7-5-8.7 5 2-9.7L2 12.100 11.800 11z' fill='%23ffd24a' stroke='%23a86400' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
-      #over .stat:nth-child(2) small::before { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffc61a' stroke='%23a86400' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff3a0' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial' font-size='16' font-weight='900' fill='%23a86400'%3E%24%3C/text%3E%3C/svg%3E") center/contain no-repeat; }
+      #over .stat:nth-child(1) small::before { background:url("ui/op/T_OPI_Medal.webp") center/contain no-repeat; }
+      #over .stat:nth-child(2) small::before { background:url("ui/op/T_OPI_Coin.webp") center/contain no-repeat; }
       #over #overWhy { display:none; }
       /* notification: one small line, glossy, with a round 3D badge */
     </style>
@@ -480,7 +483,7 @@
       .dday b .cn, .dday b .gi { margin-right:3px; }
       .dday.now { border-color:#ffd24a; background:linear-gradient(180deg,#5a4a1a,#2a2208); box-shadow:0 4px 0 #6a3d00, 0 0 18px #ffc83d99, inset 0 2px 0 #fff6; }
       .dday.got { opacity:.55; position:relative; }
-      .dday.got::after { content:""; position:absolute; top:-7px; right:-7px; width:22px; height:22px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2327c24a' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+      .dday.got::after { content:""; position:absolute; top:-7px; right:-7px; width:22px; height:22px; background:url("ui/op/T_OPI_Check.webp") center/contain no-repeat; }
       /* HUD */
       #score { text-shadow:0 2px 0 #0a2a6a, 0 4px 0 #061a44, 0 6px 8px #0009; letter-spacing:3px; }
       .pill { background:linear-gradient(180deg,#27478a,#13285a); border:2px solid #8fd6ff; box-shadow:0 4px 0 #050f26, 0 8px 12px #0007, inset 0 2px 0 #ffffff44; }
@@ -506,6 +509,7 @@
       #menu .topbar .chip { font-size:15px; padding:2px 10px 2px 4px; }
       #menu .topbar .coinicon { width:26px; height:26px; font-size:15px; }
       #menu .goldchip .goldicon { width:22px; height:20px; }
+      #menu .diachip .diaico { width:22px; height:22px; }
       /* character name bar: smaller */
       #charName { font-size:17px; letter-spacing:2px; padding:4px 12px; border-width:2px; border-radius:14px; }
       .ribbon .arrow { width:42px; height:42px; padding:8px; border-width:2px; }
@@ -931,9 +935,9 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
 /* v73: game over zoomed out so that everything fits without scrolling, glossy 3D button icons */
 #over .card{width:min(88vw,340px,44dvh) !important}
 #over button.btn{min-height:0;height:clamp(38px,6.2dvh,48px);margin-top:9px;padding:0 10px !important;font-size:clamp(13px,2dvh,16px) !important;white-space:nowrap}
-#over #retryBtn::after{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23ffffff%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%237fd0ff%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M16%205a11%2011%200%201%200%2011%2011h-6a5%205%200%201%201-5-5v4l9-7.5L16%200z%27%20transform%3D%27translate%280%202%29%27%20fill%3D%27%230008%27/%3E%3Cpath%20d%3D%27M16%205a11%2011%200%201%200%2011%2011h-6a5%205%200%201%201-5-5v4l9-7.5L16%200z%27%20fill%3D%27url%28%23g%29%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat}
-#over #homeBtn::after{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23fff3a0%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23ff9d00%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M16%203%202%2016h5v12h7v-8h4v8h7V16h5z%27%20transform%3D%27translate%280%202%29%27%20fill%3D%27%230008%27/%3E%3Cpath%20d%3D%27M16%203%202%2016h5v12h7v-8h4v8h7V16h5z%27%20fill%3D%27url%28%23g%29%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat}
-#over #reviveBtn::after{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23ff8a9a%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23d0001f%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%27M16%2029C3%2020%201%209%209%206c3-1%206%200%207%203%201-3%204-4%207-3%208%203%206%2014-7%2023z%27%20transform%3D%27translate%280%202%29%27%20fill%3D%27%230008%27/%3E%3Cpath%20d%3D%27M16%2029C3%2020%201%209%209%206c3-1%206%200%207%203%201-3%204-4%207-3%208%203%206%2014-7%2023z%27%20fill%3D%27url%28%23g%29%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E") center/contain no-repeat}
+#over #retryBtn::after{background:url("ui/op/T_OPI_Refresh.webp") center/contain no-repeat}
+#over #homeBtn::after{background:url("ui/op/T_OPI_Home.webp") center/contain no-repeat}
+#over #reviveBtn::after{background:url("ui/op/T_OPI_HeartBalloon.webp") center/contain no-repeat}
 
 /* v78: long UNLOCK label on two lines; short phones */
 #playBtn.locked{white-space:pre-line;font-size:17px !important;letter-spacing:1px !important;line-height:1.25;padding-left:4px !important;padding-right:4px !important}
@@ -1008,6 +1012,36 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
 .qrow button,.qevent button{width:54px !important;height:30px !important;font-size:12px !important;border-radius:11px !important}
 .qevent>img{width:46px !important}
 </style>
+    <style>
+      .xchg{margin:8px 0;padding:10px;border-radius:14px;background:linear-gradient(#17409a,#0a2260);border:2px solid #7fd0ff;color:#fff;font:800 13px system-ui}
+      .xchg strong{display:block;margin-bottom:6px;letter-spacing:1px;color:#ffd21f}
+      .xchg .xr{display:flex;align-items:center;gap:6px;margin:5px 0}
+      .xchg .xr span{flex:1;display:flex;align-items:center;gap:4px}
+      .xchg .gi{width:22px;height:20px;margin:0}
+      .xchg button{padding:8px 10px;border:2px solid #7fd0ff;background:linear-gradient(#2f7bea,#0a2c85);color:#fff;font:800 12px system-ui;border-radius:12px;box-shadow:0 3px 0 #061a52}
+      .xchg button:disabled{opacity:.45}
+      .xchg small{display:block;min-height:16px;text-align:center;color:#bfe3ff}
+    
+/* v87: reward text of a mission row (coins + gold + diamond) stays on one tidy line */
+.qrow em{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;align-items:center !important;justify-content:center !important;gap:3px !important;font-size:11.5px !important;white-space:nowrap !important;min-width:0}
+.qrow em img,.qrow em svg,.qrow em i{display:inline-block !important;width:16px !important;height:16px !important;flex:none !important;position:static !important;margin:0 !important}
+
+/* v88: everything smaller, shop cards in three columns */
+#menu [data-menu-panel="shop"] .shop-grid[data-show="power"],#menu [data-menu-panel="shop"] .shop-grid[data-show="bikes"]{grid-template-columns:repeat(3,minmax(0,1fr)) !important;justify-content:stretch !important}
+#menu [data-menu-panel="shop"] .shop-grid[data-show="box"]{grid-template-columns:minmax(0,170px) !important}
+.s-title{transform:perspective(500px) rotateY(-12deg) rotate(-4deg) scale(.74) !important;transform-origin:top right !important}
+.s-title i{font-size:38px !important;margin-top:-20px !important}
+.s-title b{font-size:14px !important}
+.s-title em{font-size:9px !important}
+@media (max-height:700px){#menu > .menu-tabs{top:calc(50% - 26px) !important}}
+
+/* v88: smaller race HUD */
+#hudRight .pill{transform:scale(.8);transform-origin:right top;margin-bottom:-6px}
+#hudRight .cmeter{transform:scale(.8);transform-origin:right top}
+#pauseBtn{transform:scale(.8);transform-origin:left top}
+#power{transform:scale(.8);transform-origin:left top}
+</style>
+
 </head>
   <body>
     <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -1037,6 +1071,7 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
       <div class="topbar">
         <div class="chip coinchip" title="Coins"><span class="coinicon">$</span><b id="menuCoins">0</b></div>
         <div class="chip goldchip" title="Gold"><img class="goldicon" src="tex/goldbar.webp" alt="gold"><b id="menuTokens">0</b></div>
+        <div class="chip diachip" title="Diamonds"><svg class="diaico" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="dgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c8ff"/><stop offset=".55" stop-color="#a45cff"/><stop offset="1" stop-color="#5a1fb8"/></linearGradient></defs><path d="M9 4h14l6 8-13 16L3 12z" fill="url(#dgA)" stroke="#2f0d73" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 12h26M12 4l-3 8 7 16 7-16-3-8M9 12l7 16" fill="none" stroke="#f3e2ff" stroke-width="1" stroke-opacity=".7"/></svg><b id="menuDiamonds">0</b></div>
         <div class="menu-title" style="display:none"><div class="wordmark">TRACKOO</div><div class="bestline"><span>&#127942; BEST</span><b id="menuBest">0</b></div></div>
         <button id="muteBtn" class="iconbtn" aria-label="Sound" style="display:none">&#128266;</button>
       </div>
@@ -1065,7 +1100,17 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
             <div class="shop-item gem" data-cat="box" aria-label="Mystery box"><strong>Mystery Box</strong><div class="preview"><svg viewBox="0 0 64 48"><ellipse cx="32" cy="43" rx="22" ry="3" fill="#0006"/><path d="M10 20h44v22H10z" fill="#d4202e" stroke="#ffd0c8" stroke-width="2"/><path d="M6 14h52v9H6z" fill="#ff5a4a" stroke="#ffd0c8" stroke-width="2"/><path d="M28 14h8v28h-8z" fill="#ffd24a"/><path d="M32 14c-8-12-18-4-8 0M32 14c8-12 18-4 8 0" fill="none" stroke="#ffd24a" stroke-width="3.5" stroke-linecap="round"/><text x="32" y="36" text-anchor="middle" font-size="12" font-weight="900" fill="#fff" stroke="#6a0a14" stroke-width=".6">?</text></svg></div><small id="mysteryResultMini"></small><button id="mysteryBtn"><i class="cn"></i>250</button></div>
             <div id="bikeCards" style="display:contents"></div><!-- one card per motorbike, made by game.ts from bikes.ts -->
           </div>
-                    <div class="qevent offer"><img src="ui/m_chest.webp" alt=""><div><strong>SPECIAL OFFER!</strong><span>Next run: 2x coins</span></div><button id="offerBtn">CLAIM</button></div>
+                    <div class="xchg"><strong>EXCHANGE</strong>
+            <div class="xr"><span><i class="cn"></i><b data-x="cpg"></b> &rarr; <img class="gi" src="tex/goldbar.webp" alt="gold">1</span><button id="xg1">BUY GOLD</button><button id="xg10">x10</button></div>
+            <div class="xr"><span><img class="gi" src="tex/goldbar.webp" alt="gold">1 &rarr; <i class="cn"></i><b data-x="gsell"></b></span><button id="xc1">GET COINS</button><button id="xc10">x10</button></div>
+            <div class="xr"><span><img class="gi" src="tex/goldbar.webp" alt="gold"><b data-x="gpd"></b> &rarr; <svg class="diaico gi" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="dgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c8ff"/><stop offset=".55" stop-color="#a45cff"/><stop offset="1" stop-color="#5a1fb8"/></linearGradient></defs><path d="M9 4h14l6 8-13 16L3 12z" fill="url(#dgB)" stroke="#2f0d73" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 12h26M12 4l-3 8 7 16 7-16-3-8M9 12l7 16" fill="none" stroke="#f3e2ff" stroke-width="1" stroke-opacity=".7"/></svg>1</span><button id="xd1">GET DIAMOND</button><button id="xd10">x10</button></div>
+            <div class="xr"><span><svg class="diaico gi" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="dgD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c8ff"/><stop offset=".55" stop-color="#a45cff"/><stop offset="1" stop-color="#5a1fb8"/></linearGradient></defs><path d="M9 4h14l6 8-13 16L3 12z" fill="url(#dgD)" stroke="#2f0d73" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 12h26M12 4l-3 8 7 16 7-16-3-8M9 12l7 16" fill="none" stroke="#f3e2ff" stroke-width="1" stroke-opacity=".7"/></svg>1 &rarr; <img class="gi" src="tex/goldbar.webp" alt="gold"><b data-x="dsell"></b></span><button id="xs1">SELL DIAMOND</button><button id="xs10">x10</button></div>
+            <small id="xmsg"></small></div>
+          <div class="xchg maps"><strong>MAPS</strong>
+            <div class="xr"><span>KARACHI RAILWAY</span><button id="mapK">PLAYING</button></div>
+            <div class="xr"><span>NEW CITY &middot; <svg class="diaico gi" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="dgC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9c8ff"/><stop offset=".55" stop-color="#a45cff"/><stop offset="1" stop-color="#5a1fb8"/></linearGradient></defs><path d="M9 4h14l6 8-13 16L3 12z" fill="url(#dgC)" stroke="#2f0d73" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 12h26M12 4l-3 8 7 16 7-16-3-8M9 12l7 16" fill="none" stroke="#f3e2ff" stroke-width="1" stroke-opacity=".7"/></svg><b data-x="map"></b></span><button id="mapC">UNLOCK</button></div>
+            <small id="mapmsg"></small></div>
+          <div class="qevent offer"><img src="ui/m_chest.webp" alt=""><div><strong>SPECIAL OFFER!</strong><span>Next run: 2x coins</span></div><button id="offerBtn">CLAIM</button></div>
           <div id="mysteryResult" class="sub" aria-live="polite"></div>
           
         </section>
@@ -1082,6 +1127,7 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
 <div class="s-title"><i>&#9881;</i><b>GAME SETTINGS</b><em>Customize Your Experience</em></div>
 <div class="s-list"><label class="srow"><img src="ui/op/T_OPI_Sound.webp" alt=""><span>SOUND</span><input id="soundToggle" type="checkbox" checked></label><label class="srow"><img src="ui/op/T_OPI_Music.webp" alt=""><span>MUSIC</span><input id="musicToggle" type="checkbox" checked></label><label class="srow"><img src="ui/op/T_OPI_Settings.webp" alt=""><span>GRAPHICS</span><select id="qualitySelect"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><label class="srow"><img src="ui/s_lang.webp" alt=""><span>LANGUAGE</span><select id="langSelect"><option value="en">English</option><option value="ur">Roman Urdu</option></select></label><label class="srow"><img src="ui/s_pad.webp" alt=""><span>CONTROLS</span><select id="controlSelect"><option value="swipe">Swipe</option><option value="tap">Tap</option></select></label><div class="srow"><img src="ui/s_reset.webp" alt=""><span><u>RESET PROGRESS</u><small>Start fresh from the beginning</small></span><button id="resetBtn">RESET</button></div></div>
 <div class="s-foot"><button class="s-home" data-menu-tab="play">MAIN MENU</button><button class="s-save" id="saveBtn">SAVE</button></div>
+<button id="creditsBtn" type="button" onclick="document.getElementById('creditsBox').hidden=false">CREDITS</button>
 </section>
       </div>
       <nav class="menu-tabs" aria-label="Main menu">
@@ -1181,6 +1227,20 @@ body.stage-on #heroCard{transform:scale(.68);transform-origin:right bottom}
       })();
     </script>
     <script type="module" src="./src/main.ts"></script>
-  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v80</div>
-  </body>
+  <div id="build-ver" style="position:fixed;left:8px;bottom:4px;z-index:99999;font:600 11px/1 system-ui,sans-serif;color:#fff;opacity:.55;pointer-events:none;text-shadow:0 1px 2px #000">v89</div>
+  <div id="creditsBox" hidden role="dialog" aria-label="Credits">
+<div class="cr-in"><h2>Credits</h2>
+<p>3D models from Sketchfab, CC BY 4.0 unless marked. Some were made smaller for this game.</p>
+<ul><li>"Sidewalk" - Kadre</li><li>"Bsa Cycle" - Chandu merovix</li><li>"People at Restaurant Street" - AGUNG.IHACKSTUFF</li><li>"Police car" - Mateusz Woliński</li><li>"City pack 8" - Pasha</li><li>"railway station" - Igor Tretyakov</li><li>"Abbey Street Railway Bridge" - artfletch</li><li>"Railway Underground" - Gert-Jan van den Boom (CC BY-SA 4.0, simplified)</li><li>"Modular Railway Section part.2" - romullus (CC BY-SA 4.0, simplified)</li><li>Hoverboard "Camo Jet" - XSTUDIOS15</li><li>"Fortnite Hoverboard" - Whitend</li><li>"Beta Board" - Stathampen</li><li>"Three Cylinder Naked Street Bike" - Jamie Hamel-Smith</li><li>"Motorcycle - Custom Bike JAWA" - kreems</li><li>"Hover Board" - Fnabwest</li><li>"Hover Board - Custom Skin" - walter sanchez</li><li>"Magnet" - photon</li><li>"Stylised Magnet" - AlienDev</li><li>"Sheild Color" - 3Dalarcon</li><li>"Lightning | Low Poly" - games.rabidus</li><li>"LIGHTING RIGG 8 METER CENTER" - eventdesignws</li><li>"Chakra 05 — Viśuddha | PAPP" - consciousfractal</li></ul>
+<p>Other: Kit by OP Studios. Kenney (CC0). Mixamo (Adobe). Pictures: Vecteezy.com.</p>
+<p>creativecommons.org/licenses/by/4.0<br>creativecommons.org/licenses/by-sa/4.0</p></div>
+<button type="button" onclick="this.parentElement.hidden=true">CLOSE</button></div>
+<style>
+#creditsBtn{display:block;margin:10px auto 0;padding:8px 22px;border-radius:12px;border:2px solid #bfe8ff;background:#1250c0;color:#fff;font-weight:900;flex:none;pointer-events:auto}
+#creditsBox{position:fixed;inset:0;z-index:999;background:#08143c;color:#fff;display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top,0px)) 18px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;pointer-events:auto;font-size:14px;line-height:1.5;text-align:left}
+#creditsBox[hidden]{display:none}
+#creditsBox .cr-in{flex:1;overflow-y:auto;touch-action:pan-y}
+#creditsBox button{min-height:44px;border-radius:12px;border:2px solid #bfe8ff;background:#1250c0;color:#fff;font-weight:900}
+</style>
+</body>
 </html>

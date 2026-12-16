@@ -26,17 +26,18 @@ export function multiplierFor(setsDone: number): number {
 }
 
 /** Super Mystery Box: hamesha coins, kabhi kabhi token bhi */
-export function superBoxReward(): { coins: number; tokens: number } {
-  return { coins: 300 + Math.floor(Math.random() * 501), tokens: Math.random() < 0.35 ? 1 : 0 };
+export function superBoxReward(): { coins: number; tokens: number; dia: number } {
+  // v87: a finished mission set gives a 10 % chance of a diamond
+  return { coins: 300 + Math.floor(Math.random() * 501), tokens: Math.random() < 0.35 ? 1 : 0, dia: Math.random() < 0.1 ? 1 : 0 };
 }
 
 /** 7 din ka login inaam */
-export const DAILY_REWARDS: { coins: number; tokens: number }[] = [
+export const DAILY_REWARDS: { coins: number; tokens: number; dia?: number }[] = [
   { coins: 50, tokens: 0 },
   { coins: 100, tokens: 0 },
   { coins: 150, tokens: 0 },
   { coins: 200, tokens: 0 },
   { coins: 250, tokens: 1 },
   { coins: 350, tokens: 0 },
-  { coins: 600, tokens: 2 }, // 7wan din: bara inaam
+  { coins: 600, tokens: 2, dia: 1 }, // 7wan din: bara inaam (+1 diamond, v87)
 ];

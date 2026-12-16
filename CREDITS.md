@@ -54,3 +54,56 @@ This work is based on "Chakra 05 — Viśuddha (Throat) | PAPP" (https://sketchf
 Not used: "Renton's Lift Board (Eureka 7)" by Dilroop S. Gill is CC-BY-NC-SA-4.0. It is not included because the non-commercial restriction is incompatible with an unconfirmed commercial-use requirement.
 
 - Police model and extra animations (Crouching Idle, Skateboarding, Getting Hit Backwards, Flying Bicycle Kick): Adobe Mixamo.
+
+- Skateboards: kanna_skateboard.glb and sketing_borad_for_sketchfeb.glb (Sketchfab downloads supplied by the owner): add the author names and licences here from their Sketchfab pages.
+
+- City pack 8 by Pasha (https://sketchfab.com/Pasha.), CC-BY-4.0, https://sketchfab.com/3d-models/city-pack-8-102eef4837d84cfd9dae03af7ebe751a
+
+- Ghetto houses: "lowpoly stylized ghetto city pack" (Sketchfab, supplied by the owner): add author + licence from its Sketchfab page.
+- Race music 2: "Sport upbeat rock indie" track (supplied by the owner, file 331music-...-627773): add source/licence.
+
+## v89 sounds
+- Retro coin: "retro-coin-4" by driken5482 (Pixabay), supplied by the owner. Shield: "shield-guard" by freesound_community (Pixabay), supplied by the owner. Check each licence on its source page before publishing.
+- v89 city: skyline from "city pack" by Pasha (https://sketchfab.com/Pasha.), Sketchfab Standard licence (cleaned and compressed copy: public/models/extra/skyline.glb). The six buildings bpack-1..6 come from the owner's building_pack.glb (source not stated in the file: check before publishing).
+
+## New City models (v90)
+Model Information:
+* title:	People at Restaurant Street
+* source:	https://sketchfab.com/3d-models/people-at-restaurant-street-95322707c129486f990e9f9fa394d4dc
+* author:	AGUNG.IHACKSTUFF@GMAIL.COM (https://sketchfab.com/agung.ihackstuff)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "People at Restaurant Street" (https://sketchfab.com/3d-models/people-at-restaurant-street-95322707c129486f990e9f9fa394d4dc) by AGUNG.IHACKSTUFF@GMAIL.COM (https://sketchfab.com/agung.ihackstuff) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)Model Information:
+* title:	Police car
+* source:	https://sketchfab.com/3d-models/police-car-9166b13b6ae341f4bfc093edb71d74f4
+* author:	Mateusz Woliński (https://sketchfab.com/jeandiz)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Police car" (https://sketchfab.com/3d-models/police-car-9166b13b6ae341f4bfc093edb71d74f4) by Mateusz Woliński (https://sketchfab.com/jeandiz) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)ambulance.glb, generic_passenger_car_pack.glb, arunangshubanerjee-police-car-2064.glb: supplied by the owner; check their licences.
+
+## v93 traffic models
+Model Information:
+* title:	Bsa Cycle
+* source:	https://sketchfab.com/3d-models/bsa-cycle-9b33a764a7d8490aa36245e0309adbdb
+* author:	Chandu merovix (https://sketchfab.com/Shadowtiger)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Bsa Cycle" (https://sketchfab.com/3d-models/bsa-cycle-9b33a764a7d8490aa36245e0309adbdb) by Chandu merovix (https://sketchfab.com/Shadowtiger) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Also: lowpoly_cars.glb, Cycle_rickshaw.usdz (supplied by the owner; add authors and licences).
+
+
+## v95 sidewalk
+- "Sidewalk" by Kadre (https://sketchfab.com/Kadre), CC-BY-4.0: tree, bench, bin, post box, lamp and cycle, cut out and compressed (public/models/sidewalk).
+- Dice throw animation: Adobe Mixamo (public/models/dance/d12.json).

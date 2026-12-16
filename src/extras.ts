@@ -1,6 +1,7 @@
 /** v77: Lucky Spin (one free spin a day) and the day / night / rain button on the home screen. */
 import * as THREE from 'three';
 import { writeSave } from './save';
+import { playClap } from './heroMusic';
 
 type G = { scene: THREE.Scene; camera: THREE.PerspectiveCamera; save: { coins: number; tokens: number }; state: string; menuTab: string; refreshMenu(): void };
 
@@ -13,10 +14,12 @@ export function installExtras(game: unknown) {
   style.textContent = `#xbar{position:fixed;left:10px;top:74px;z-index:6;display:flex;flex-direction:column;gap:10px}
 #xbar button,#spin button{border:2px solid #7fd0ff;background:linear-gradient(#2f7bea,#0a2c85);color:#fff;font:800 13px system-ui;border-radius:14px;box-shadow:0 4px 0 #061a52}
 #xbar button{width:46px;height:46px;border:2px solid #ffd76a;border-radius:15px;box-shadow:inset 0 2px 0 #ffffffb0,inset 0 -4px 8px #00123f80,0 4px 0 #8a5a06,0 8px 12px #0008}
-#spin{position:fixed;inset:0;z-index:60;background:#041038dd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font:800 20px system-ui}
-#spin .w{width:min(74vw,300px);aspect-ratio:1;border-radius:50%;border:8px solid #ffd21f;position:relative;transition:transform 4s cubic-bezier(.15,.7,.1,1)}
-#spin .w span{position:absolute;left:50%;top:50%;transform-origin:0 0;font:800 14px system-ui;text-shadow:0 1px 3px #000;white-space:nowrap}
-#spin button{padding:12px 34px;font-size:16px}`;
+#spin{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 38%,#1a3fa8f0,#041038f5 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff;font:800 20px system-ui}
+#spin .t{font:900 32px system-ui;letter-spacing:2px;color:#ffd21f;text-shadow:0 3px 0 #7a4a00,0 6px 14px #000a}
+#spin .c{width:min(88vw,400px);aspect-ratio:1;display:block}
+#spin .r{min-height:30px;font:900 22px system-ui;color:#fff;text-shadow:0 2px 6px #000}
+#spin button{padding:13px 34px;font-size:17px;min-width:210px}
+#spin button:disabled{opacity:.75}`;
   document.head.appendChild(style);
 
   const bar = document.createElement('div');
@@ -25,52 +28,215 @@ export function installExtras(game: unknown) {
   document.body.appendChild(bar);
   const [spinBtn, skyBtn] = Array.from(bar.querySelectorAll('button'));
 
-  // ---- lucky spin
-  const prizes = [
-    { label: '50 coins', coins: 50 }, { label: '1 gold', tokens: 1 }, { label: '100 coins', coins: 100 }, { label: '2 gold', tokens: 2 },
-    { label: '200 coins', coins: 200 }, { label: '75 coins', coins: 75 }, { label: '500 coins', coins: 500 }, { label: '5 gold', tokens: 5 },
-  ] as { label: string; coins?: number; tokens?: number }[];
+  // ---- lucky spin (v84: a real 3D wheel: thick coloured slices, gold rim, studs, a pointer that flicks on every stud, clear icons + numbers)
+  type Prize = { kind: 'coins' | 'gold'; amount: number };
+  const prizes: Prize[] = [
+    { kind: 'coins', amount: 50 }, { kind: 'gold', amount: 1 }, { kind: 'coins', amount: 100 }, { kind: 'gold', amount: 2 },
+    { kind: 'coins', amount: 200 }, { kind: 'coins', amount: 75 }, { kind: 'coins', amount: 500 }, { kind: 'gold', amount: 5 },
+  ];
   const weights = [22, 16, 20, 10, 12, 14, 3, 3];
+  const prizeText = (p: Prize) => `${p.amount} ${p.kind === 'gold' ? 'GOLD' : 'COINS'}`;
   const today = () => new Date().toDateString();
+  const loadImg = (src: string) => new Promise<HTMLImageElement | null>((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+
   spinBtn.onclick = () => {
+    if (document.getElementById('spin')) return;
     const box = document.createElement('div');
     box.id = 'spin';
-    const step = 360 / prizes.length;
-    const colors = ['#e83e8c', '#2563eb', '#8b3dff', '#0ea5a4'];
-    const slices = prizes.map((_, i) => `${colors[i % 4]} ${i * step}deg ${(i + 1) * step}deg`).join(',');
-    box.innerHTML = `<div>LUCKY SPIN</div><div>▼</div><div class="w" style="background:conic-gradient(${slices})">${prizes
-      .map((p, i) => `<span style="transform:rotate(${(i + 0.5) * step - 90}deg) translate(48px,-8px)">${p.label}</span>`).join('')}</div><button></button><button>CLOSE</button>`;
+    box.innerHTML = '<div class="t">LUCKY SPIN</div><canvas class="c"></canvas><div class="r">&nbsp;</div><button class="go"></button><button class="cl">CLOSE</button>';
     document.body.appendChild(box);
-    const wheel = box.querySelector<HTMLElement>('.w')!;
-    const [go, close] = Array.from(box.querySelectorAll('button'));
+    const canvas = box.querySelector<HTMLCanvasElement>('canvas')!;
+    const res = box.querySelector<HTMLElement>('.r')!;
+    const go = box.querySelector<HTMLButtonElement>('.go')!;
+    const close = box.querySelector<HTMLButtonElement>('.cl')!;
     const used = () => get('trackoo_spin') === today();
     go.textContent = used() ? 'COME BACK TOMORROW' : 'SPIN';
     go.disabled = used();
-    close.onclick = () => box.remove();
+
+    // ---------- 3D scene
+    const N = prizes.length;
+    const step = (Math.PI * 2) / N;
+    const colors = [0xe83e8c, 0x2563eb, 0x8b3dff, 0x0ea5a4];
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    } catch {
+      res.textContent = 'Your phone cannot show the 3D wheel';
+      close.onclick = () => box.remove();
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const size = Math.max(200, canvas.clientWidth || 300);
+    renderer.setSize(size, size, false);
+    const sc = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    cam.position.set(0, 0, 6.3);
+    sc.add(new THREE.AmbientLight(0xffffff, 1.05));
+    const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(2.5, 3.5, 5); sc.add(key);
+    const fill = new THREE.DirectionalLight(0x9ec8ff, 0.7); fill.position.set(-3, -2, 3); sc.add(fill);
+
+    const rig = new THREE.Group();
+    rig.rotation.x = -0.3; // looked at a little from above
+    rig.position.y = -0.12;
+    sc.add(rig);
+    const wheel = new THREE.Group();
+    rig.add(wheel);
+    const disposables: { dispose(): void }[] = [];
+    const geoms = (g: THREE.BufferGeometry) => { disposables.push(g); return g; };
+    const phong = (c: number, shin = 70, emissive = 0x000000) => { const m = new THREE.MeshPhongMaterial({ color: c, shininess: shin, specular: 0x666666, emissive }); disposables.push(m); return m; };
+
+    const DEPTH = 0.16;
+    const base = new THREE.Mesh(geoms(new THREE.CylinderGeometry(1.06, 1.06, 0.2, 64)), phong(0x0f1a5c, 40));
+    base.rotation.x = Math.PI / 2; base.position.z = 0.02;
+    wheel.add(base);
+    const sectorMats: THREE.MeshPhongMaterial[] = [];
+    prizes.forEach((_, i) => {
+      const gap = 0.012;
+      const a0 = i * step + gap, a1 = (i + 1) * step - gap;
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0);
+      for (let k = 0; k <= 14; k++) { const a = a0 + ((a1 - a0) * k) / 14; sh.lineTo(Math.sin(a) * 0.98, Math.cos(a) * 0.98); }
+      sh.lineTo(0, 0);
+      const geo = geoms(new THREE.ExtrudeGeometry(sh, { depth: DEPTH, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.018, bevelSegments: 3, curveSegments: 1 }));
+      const mat = phong(colors[i % 4], 90);
+      sectorMats.push(mat);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.z = 0.1;
+      wheel.add(m);
+    });
+    const gold = phong(0xffc61a, 110, 0x2a1800);
+    const rim = new THREE.Mesh(geoms(new THREE.TorusGeometry(1.04, 0.09, 20, 80)), gold);
+    rim.position.z = 0.18;
+    wheel.add(rim);
+    const studGeo = geoms(new THREE.SphereGeometry(0.075, 16, 12));
+    const studMat = phong(0xfff6d6, 120, 0x333333);
+    for (let i = 0; i < N; i++) {
+      const a = i * step;
+      const s = new THREE.Mesh(studGeo, studMat);
+      s.position.set(Math.sin(a) * 1.04, Math.cos(a) * 1.04, 0.28);
+      wheel.add(s);
+    }
+    const hub = new THREE.Mesh(geoms(new THREE.CylinderGeometry(0.2, 0.22, 0.2, 32)), gold);
+    hub.rotation.x = Math.PI / 2; hub.position.z = 0.36;
+    wheel.add(hub);
+    const cap = new THREE.Mesh(geoms(new THREE.SphereGeometry(0.12, 20, 14)), phong(0xe83e8c, 100));
+    cap.position.z = 0.48;
+    wheel.add(cap);
+    // stand (so it looks like a real object, not a flat picture)
+    const stand = new THREE.Mesh(geoms(new THREE.CylinderGeometry(0.5, 0.75, 0.2, 40)), phong(0x1d3fa8, 60));
+    stand.position.set(0, -1.12, -0.1);
+    rig.add(stand);
+
+    // pointer
+    const pointer = new THREE.Group();
+    pointer.position.set(0, 1.28, 0.42);
+    const cone = new THREE.Mesh(geoms(new THREE.ConeGeometry(0.15, 0.4, 24)), phong(0xff3b30, 100, 0x330000));
+    cone.rotation.z = Math.PI; cone.position.y = -0.2;
+    const ball = new THREE.Mesh(geoms(new THREE.SphereGeometry(0.15, 20, 14)), phong(0xffffff, 120));
+    pointer.add(cone, ball);
+    rig.add(pointer);
+
+    // labels: coin / gold picture + big number on every slice (loaded pictures, drawn on a canvas)
+    Promise.all([loadImg('ui/op/T_OPI_Coin.webp'), loadImg('tex/goldbar.webp')]).then(([coinImg, goldImg]) => {
+      prizes.forEach((p, i) => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 256;
+        const x = c.getContext('2d')!;
+        const img = p.kind === 'gold' ? goldImg : coinImg;
+        if (img) { const w = 128, h = (128 * img.height) / img.width; x.drawImage(img, 64, 10 + (128 - h) / 2, w, h); }
+        x.font = '900 104px system-ui, Arial, sans-serif';
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.lineJoin = 'round'; x.lineWidth = 16; x.strokeStyle = '#0a1450';
+        x.strokeText(String(p.amount), 128, 196);
+        x.fillStyle = '#ffffff';
+        x.fillText(String(p.amount), 128, 196);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        disposables.push(tex);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false });
+        disposables.push(mat);
+        const plane = new THREE.Mesh(geoms(new THREE.PlaneGeometry(0.54, 0.54)), mat);
+        const ca = (i + 0.5) * step;
+        plane.position.set(Math.sin(ca) * 0.6, Math.cos(ca) * 0.6, 0.1 + DEPTH + 0.03);
+        plane.rotation.z = -ca; // the number's top points to the rim; the slice at the top reads upright
+        wheel.add(plane);
+      });
+    });
+
+    // ---------- spin
+    let R = 0; // wheel angle, clockwise, radians
+    let spinning = false;
+    let winner = -1;
+    let flick = 0;
+    let t0 = 0, from = 0, to = 0;
+    const DUR = 5200;
+    const ease = (u: number) => 1 - Math.pow(1 - u, 4);
+    close.onclick = () => { stop(); box.remove(); };
     go.onclick = () => {
-      if (used()) return;
+      if (used() || spinning) return;
       let r = Math.random() * weights.reduce((a, b) => a + b);
       const i = weights.findIndex((w) => (r -= w) < 0);
       const p = prizes[i];
       // the prize is saved at once, so closing the app mid-spin cannot lose it
       put('trackoo_spin', today());
-      g.save.coins += p.coins ?? 0;
-      g.save.tokens += p.tokens ?? 0;
+      g.save.coins += p.kind === 'coins' ? p.amount : 0;
+      g.save.tokens += p.kind === 'gold' ? p.amount : 0;
       writeSave(g.save as never);
       go.disabled = true;
-      wheel.style.transform = `rotate(${360 * 6 - (i + 0.5) * step}deg)`;
-      window.setTimeout(() => { go.textContent = `YOU WON ${p.label.toUpperCase()}`; g.refreshMenu(); }, 4100);
+      close.disabled = false;
+      spinning = true;
+      winner = i;
+      from = R;
+      to = R + Math.PI * 2 * 7 + (Math.PI * 2 - (i + 0.5) * step) + (Math.random() - 0.5) * step * 0.6;
+      t0 = performance.now();
+      res.innerHTML = '&nbsp;';
+      window.setTimeout(() => { res.textContent = `YOU WON ${prizeText(p)}!`; go.textContent = 'COME BACK TOMORROW'; g.refreshMenu(); playClap(); }, DUR + 100);
     };
+
+    let raf = 0;
+    let alive = true;
+    function stop() {
+      alive = false;
+      cancelAnimationFrame(raf);
+      disposables.forEach((d) => d.dispose());
+      renderer.dispose();
+      renderer.forceContextLoss();
+    }
+    const frame = (now: number) => {
+      if (!alive) return;
+      if (!box.isConnected) { stop(); return; }
+      raf = requestAnimationFrame(frame);
+      if (spinning) {
+        const u = Math.min(1, (now - t0) / DUR);
+        const prev = R;
+        R = from + (to - from) * ease(u);
+        if (u >= 1) spinning = false;
+        // the pointer is kicked by every stud that passes it
+        if (Math.floor(R / step) !== Math.floor(prev / step)) flick = 1;
+      }
+      flick *= 0.86;
+      pointer.rotation.z = flick * 0.5;
+      wheel.rotation.z = -R;
+      rig.rotation.y = Math.sin(now / 1400) * 0.1; // a slow sway so the 3D can be seen
+      if (!spinning && winner >= 0) {
+        const k = 0.5 + 0.5 * Math.sin(now / 160);
+        sectorMats[winner].emissive.setRGB(0.35 * k, 0.3 * k, 0.1 * k);
+      }
+      renderer.render(sc, cam);
+    };
+    raf = requestAnimationFrame(frame);
   };
 
   // ---- day / night / rain
   const modes = ['day', 'night', 'rain'] as const;
-  const icons = { day: 'data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23fff3b0%27/%3E%3Cstop%20offset%3D%27.5%27%20stop-color%3D%27%23ffc61a%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23c77a00%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg%20fill%3D%27url%28%23g%29%27%20stroke%3D%27%237a4a00%27%20stroke-width%3D%271.4%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%277%27/%3E%3Cpath%20d%3D%27M16%202v5M16%2025v5M2%2016h5M25%2016h5M6%206l3.5%203.5M22.500%2022.500%2026%2026M26%206l-3.5%203.500M9.500%2022.500%206%2026%27%20fill%3D%27none%27%20stroke%3D%27%23c77a00%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27/%3E%3C/g%3E%3C/svg%3E', night: 'data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23fff3b0%27/%3E%3Cstop%20offset%3D%27.5%27%20stop-color%3D%27%23ffc61a%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23c77a00%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg%20fill%3D%27url%28%23g%29%27%20stroke%3D%27%237a4a00%27%20stroke-width%3D%271.4%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M22%204a12%2012%200%201%200%206%2020%2010%2010%200%200%201-6-20z%27/%3E%3C/g%3E%3C/svg%3E', rain: 'data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23fff3b0%27/%3E%3Cstop%20offset%3D%27.5%27%20stop-color%3D%27%23ffc61a%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23c77a00%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg%20fill%3D%27url%28%23g%29%27%20stroke%3D%27%237a4a00%27%20stroke-width%3D%271.4%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M9%2020a6%206%200%200%201%201-12%208%208%200%200%201%2015%202%205%205%200%200%201-1%2010z%27/%3E%3Cpath%20d%3D%27M11%2024l-2%205M17%2024l-2%205M23%2024l-2%205%27%20fill%3D%27none%27%20stroke%3D%27%2338b6ff%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27/%3E%3C/g%3E%3C/svg%3E' };
-  const setIcon = (b: HTMLElement, url: string) => { b.style.background = `url("${url}") center/62% no-repeat, linear-gradient(#5cb8ff,#1f6fe0 46%,#0b3a9e 54%,#1552c4)`; b.textContent = ''; };
+  const op = (n: string) => `ui/op/T_OPI_${n}.webp`; // v84: the game's 3D icons
+  const icons = { day: op('Sun'), night: op('Moon'), rain: op('Water') };
+  const setIcon = (b: HTMLElement, url: string) => { b.style.background = `url("${url}") center/78% no-repeat, linear-gradient(#5cb8ff,#1f6fe0 46%,#0b3a9e 54%,#1552c4)`; b.textContent = ''; };
   const saved = get('trackoo_sky') as (typeof modes)[number] | null;
   let mode: (typeof modes)[number] = saved && modes.includes(saved) ? saved : 'day';
   setIcon(skyBtn, icons[mode]);
-  setIcon(spinBtn, 'data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20stop-color%3D%27%23fff3b0%27/%3E%3Cstop%20offset%3D%27.5%27%20stop-color%3D%27%23ffc61a%27/%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23c77a00%27/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg%20fill%3D%27url%28%23g%29%27%20stroke%3D%27%237a4a00%27%20stroke-width%3D%271.4%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%2713%27/%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%2716%27%20r%3D%273.5%27%20fill%3D%27%237a4a00%27/%3E%3Cpath%20d%3D%27M16%203v9M16%2020v9M3%2016h9M20%2016h9%27%20fill%3D%27none%27%20stroke%3D%27%237a4a00%27%20stroke-width%3D%272%27/%3E%3C/g%3E%3C/svg%3E');
+  setIcon(spinBtn, op('Chest'));
   skyBtn.onclick = () => {
     mode = modes[(modes.indexOf(mode) + 1) % modes.length];
     put('trackoo_sky', mode);

@@ -2,6 +2,7 @@ import { BOARDS } from './boards';
 import { BIKES } from './bikes';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 
 /** A model re-centred so its origin is the middle of its footprint and its feet sit on y = 0. */
@@ -13,6 +14,8 @@ export interface Prepped {
 }
 export interface BuildingTpl extends Prepped {
   kind: 'house' | 'city';
+  /** v85: only used on this map (the New City); buildings without it belong to the Karachi map */
+  only?: 'city';
 }
 
 export function prep(scene: THREE.Object3D, scale = 1, yaw = 0): Prepped {
@@ -44,13 +47,25 @@ const KIT_TRAIN_PARTS = [...LOCOS.map((n) => `train-${n}`), ...CARS.map((n) => `
 // Models added later come straight from the Kenney pack (1.8x smaller than the ones already in the game)
 const isSmallKit = (n: string) => /double|diesel-box|locomotive-passenger|tank-large/.test(n) || n === 'train-carriage-flatbed';
 // Extra single models (public/models/extra/)
-const EXTRA_BUILDINGS: [string, 'city'][] = [
+const EXTRA_BUILDINGS: [string, 'city', 'city'?][] = [
   ['city-big', 'city'],
   ['city-brown', 'city'],
   ['city-green', 'city'],
   ['city-red', 'city'],
   ['kay-building', 'city'],
   ['kenney-small', 'city'],
+  // v85: four stylised low-poly houses from the supplied ghetto pack: ONLY on the New City map (facade turned to +z inside the files)
+  ['ghetto-1', 'city', 'city'],
+  ['ghetto-2', 'city', 'city'],
+  ['ghetto-3', 'city', 'city'],
+  ['ghetto-4', 'city', 'city'],
+  // v89: six buildings cut from the supplied building_pack.glb (textures 256 px, 1.2 MB instead of 10.6 MB): New City only
+  ['bpack-1', 'city', 'city'],
+  ['bpack-2', 'city', 'city'],
+  ['bpack-3', 'city', 'city'],
+  ['bpack-4', 'city', 'city'],
+  ['bpack-5', 'city', 'city'],
+  ['bpack-6', 'city', 'city'],
 ];
 
 // Kenney City Kit (Commercial + Industrial) buildings: public/models/commercial/ and public/models/industrial/
@@ -62,6 +77,7 @@ const CITY_KIT_BUILDINGS: string[] = [
 /** Roadside street life (public/models/props.glb, 0.5 MB): parked cars, bus, van, bus stop, bench, hydrant, cone, dumpster, fence. */
 export interface PropTpl extends Prepped {
   vehicle: boolean;
+  only?: 'city'; // New City map only
 }
 function lite(root: THREE.Object3D, unlit = false) {
   // cheap Lambert materials instead of PBR (faster on phones); colour + texture are kept
@@ -131,6 +147,26 @@ async function loadExtraProps(gl: GLTFLoader): Promise<PropTpl[]> {
   return out;
 }
 
+/** New City only: vehicles and the restaurant street block (public/models/newcity/), already compressed. */
+async function loadNewCity(a: Assets) {
+  const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const cars: [string, number][] = [['car-compact', 3.9], ['car-coupe', 4.3], ['car-hatchback', 4.1], ['car-offroad', 4.2], ['car-pickup', 5], ['car-sedan', 4.5], ['car-suv', 4.6], ['car-wagon', 4.5], ['police-a', 4.7], ['police-b', 4.5], ['ambulance', 5.6]];
+  await Promise.all([
+    ...cars.map(async ([n, len]) => {
+      try {
+        const g = await gl.loadAsync(`models/newcity/${n}.glb`);
+        lite(g.scene);
+        const p0 = prep(g.scene);
+        const yaw = p0.w > p0.d ? Math.PI / 2 : 0;
+        a.props.push({ ...prep(g.scene, len / Math.max(p0.w, p0.d), yaw), vehicle: true, only: 'city' });
+      } catch (e) {
+        console.warn('[Assets] new city car missing:', n, e);
+      }
+    }),
+    gl.loadAsync('models/newcity/street.glb').then((g) => { lite(g.scene); a.street = prep(g.scene); }).catch((e) => console.warn('[Assets] street missing', e)),
+  ]);
+}
+
 async function loadProps(gl: GLTFLoader): Promise<PropTpl[]> {
   const out: PropTpl[] = [];
   try {
@@ -198,10 +234,12 @@ export interface Assets {
   trees: Prepped[];
   props: PropTpl[];
   powerups: Record<string, THREE.Object3D>; // magnet, jetpack, bike, hoverboard (the pick-up icon), double, sneakers, barrier
+  street?: Prepped; // New City restaurant street block
   stage?: THREE.Object3D; // v62: the Heroes-page stage (public/models/stage.glb, top face at y 0.4, ~2.9 m wide)
   bikes: Record<string, THREE.Object3D>; // v62: the motorbikes you ride (see bikes.ts)
   boards: Record<string, THREE.Object3D>; // the hoverboards you ride (see boards.ts)
   worldPieces: Record<string, THREE.Object3D>; // big scenery models (tunnel, station, coach, bridge, rail tile): see setpieces.ts
+  sidewalk: Record<string, THREE.Object3D>;
   coin: THREE.Texture; // the star on the coins
   gold: THREE.Texture; // gold bar (the premium currency; also the pick-up)
   sideGreen: THREE.Texture;
@@ -216,6 +254,7 @@ export interface Assets {
   stripe: THREE.Texture;
   trainModel?: THREE.Group; // old fallback models (no longer shipped)
   buildingModel?: THREE.Group;
+  skyline?: Prepped; // v89: far city skyline at the end of the New City road (from the supplied city_pack, cleaned and compressed, 1.8 MB)
 }
 
 // only what the first screen needs; everything else loads in the background
@@ -337,7 +376,7 @@ async function addPowerups(gl: GLTFLoader, a: Assets) {
       try {
         const g = await gl.loadAsync(b.file);
         lite(g.scene);
-        a.boards[b.id] = g.scene;
+        a.boards[b.id] = b.skate ? normalizeSkate(g.scene, b.rot) : g.scene;
       } catch (e) {
         console.warn('[Assets] hoverboard missing:', b.id, e); // the game falls back to the pick-up model
       }
@@ -347,11 +386,11 @@ async function addPowerups(gl: GLTFLoader, a: Assets) {
 
 async function addExtraBuildings(gl: GLTFLoader, out: BuildingTpl[]) {
   await Promise.all(
-    EXTRA_BUILDINGS.map(async ([n, kind]) => {
+    EXTRA_BUILDINGS.map(async ([n, kind, only]) => {
       try {
         const g = await gl.loadAsync(`models/extra/${n}.glb`);
         lite(g.scene);
-        out.push({ ...prep(g.scene), kind });
+        out.push({ ...prep(g.scene), kind, ...(only ? { only } : {}) });
       } catch (e) {
         console.warn('[Assets] building missing:', n, e);
       }
@@ -417,7 +456,7 @@ export async function loadAssets(onProgress: (p: number) => void): Promise<Asset
     powerups: {},
     boards: {},
     bikes: {},
-    worldPieces: {},
+    worldPieces: {}, sidewalk: {},
     coin: loaded.coin,
     gold: loaded.gold,
     // only the old fallback box trains use these: plain grey placeholders are enough
@@ -458,13 +497,66 @@ async function loadWorldPieces(gl: GLTFLoader, a: Assets) {
 
 export async function loadLater(a: Assets): Promise<void> {
   const gl = new GLTFLoader();
+  // pavement scenery from the owner's Sidewalk model (by Kadre, CC-BY-4.0, see CREDITS.md)
+  const sidewalk = ['tree', 'bench', 'bin', 'postbox', 'lamp', 'cycle'].map((n) =>
+    gl.loadAsync(`models/sidewalk/${n}.glb`).then((g) => {
+      lite(g.scene, true); // unlit: with the scene lights the shaded side turned black
+      if (n === 'postbox') { // the box is wall-mounted in the source: stand it on a short post
+        g.scene.position.y = 0.8;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.8, 0.09), new THREE.MeshBasicMaterial({ color: 0x3a3f45 }));
+        post.position.y = 0.4;
+        a.sidewalk[n] = new THREE.Group().add(g.scene, post);
+      } else a.sidewalk[n] = g.scene;
+    }).catch((e) => console.warn('[Assets] sidewalk', n, e)));
   // v27: all background groups download at the same time (they were one after the other)
+  // parked cars, cycle and cycle rickshaw for the New City kerb lanes (same overlap-safe pool as the other city cars)
+  const extra: [string, number, string[]?][] = [['cars', 3.6, ['Tesla', 'Audi', 'Lambo', 'Dodge']], ['cycle', 1.7], ['rick', 2.6]];
+  for (const [file, len, names] of extra) {
+    gl.loadAsync(`models/traffic/${file}.glb`).then((g) => {
+      lite(g.scene);
+      g.scene.updateMatrixWorld(true);
+      const parts = names ? names.map((n) => {
+        const o = g.scene.getObjectByName(n);
+        if (!o) return undefined;
+        const holder = new THREE.Group();
+        const c = o.clone(true);
+        o.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+        holder.add(c);
+        return holder;
+      }) : [g.scene];
+      for (const part of parts) {
+        if (!part) continue;
+        const p0 = prep(part);
+        a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, only: 'city' });
+      }
+    }).catch((e) => console.warn('[Assets] traffic', file, e));
+  }
   await Promise.all([
+    ...sidewalk,
     loadProps(gl).then((p) => { a.props.push(...p); }),
     loadExtraProps(gl).then((p) => { a.props.push(...p); }),
     loadTrees(gl).then((t) => { a.trees.push(...t); }),
     addExtraBuildings(gl, a.buildings),
     addCityKit(gl, a.buildings),
     loadWorldPieces(gl, a),
+    loadNewCity(a),
+    gl.loadAsync('models/extra/skyline.glb').then((g) => { lite(g.scene); a.skyline = prep(g.scene); }).catch((e) => console.warn('[Assets] skyline missing', e)),
   ]);
+}
+
+/** v85: bring a raw skateboard model to the same shape as the other boards: lying flat, long along Z (1 m), top up, centred, bottom at y 0. userData.deck = height of its top (m). */
+function normalizeSkate(scene: THREE.Object3D, rot: [number, number, number] = [0, 0, 0]): THREE.Object3D {
+  const inner = new THREE.Group();
+  inner.add(scene);
+  inner.rotation.set(rot[0], rot[1], rot[2]);
+  inner.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(inner);
+  const size = b.getSize(new THREE.Vector3());
+  const k = 1 / Math.max(size.z, 1e-6);
+  const outer = new THREE.Group();
+  outer.add(inner);
+  inner.scale.setScalar(k);
+  inner.position.set(-((b.min.x + b.max.x) / 2) * k, -b.min.y * k, -((b.min.z + b.max.z) / 2) * k);
+  outer.userData.deck = size.y * k;
+  return outer;
 }

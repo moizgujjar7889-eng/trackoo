@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 const dist = new URL('../dist/', import.meta.url).pathname;
 // folders left out of the offline download (none: every file in public/ is used by the game)
 // v27: the big character folders are cached when a character is used (the service worker caches everything it fetches), not all at install time
-const SKIP_DIRS = ['models/zayn/', 'models/police/', 'models/obsidian/', 'models/cotton/', 'models/world/train_lhb.glb', 'models/world/coach.glb', 'models/world/tile.glb'];
+const SKIP_DIRS = ['models/zayn/', 'models/police/', 'models/obsidian/', 'models/cotton/', 'models/world/train_lhb.glb', 'models/world/coach.glb', 'models/world/tile.glb', 'models/owner_originals/stage_original.glb', 'models/owner_originals/roadshow_stage.glb', 'models/owner_originals/lightning_low_poly.glb'];
 const SKIP_FILES = ['sw.js', 'precache.json'];
 
 const files = [];
@@ -22,13 +22,15 @@ const files = [];
 const list = files
   .filter((f) => !SKIP_FILES.includes(f) && !f.endsWith('.map') && !SKIP_DIRS.some((d) => f.startsWith(d)))
   .sort();
+// v79: the hero folders left out above are saved right after the game has started, so every hero works offline
+const rest = files.filter((f) => ['models/police/', 'models/obsidian/', 'models/cotton/'].some((d) => f.startsWith(d))).sort();
 // the page itself first, so the app shell is cached even if the download is interrupted
 list.unshift('./');
 const hash = createHash('sha1');
-for (const f of list) if (f !== './') hash.update(f + statSync(join(dist, f)).size);
+for (const f of [...list, ...rest]) if (f !== './') hash.update(f + statSync(join(dist, f)).size);
 const build = hash.digest('hex').slice(0, 10);
 
-writeFileSync(join(dist, 'precache.json'), JSON.stringify(list));
+writeFileSync(join(dist, 'precache.json'), JSON.stringify({ core: list, rest }));
 const swPath = join(dist, 'sw.js');
 writeFileSync(swPath, readFileSync(swPath, 'utf8').replaceAll('__BUILD__', build));
 const mb = list.reduce((n, f) => n + (f === './' ? 0 : statSync(join(dist, f)).size), 0) / 1048576;

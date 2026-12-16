@@ -1,6 +1,7 @@
 export const C = {
   LANES: [-2.2, 0, 2.2], // v81: tracks 15 % closer together (was 2.6 m apart)
   LANE_W: 2.2,
+  TRAIN_K: 1.03, // v88: trains are 3 % wider than a lane-sized object (a neighbour overlaps by only 6 cm)
   LANE_K: 2.2 / 2.6, // every lane-sized object (train, container, ramp, barrier) is made this much narrower so neighbours never touch
   COIN_GAP: 1.4, // metres between coins on the ground (was 1.7)
   COIN_GAP_UP: 1.8, // metres between coins on roofs / bridges (was 2.2)

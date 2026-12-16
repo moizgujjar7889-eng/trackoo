@@ -1,7 +1,7 @@
 // Sound effects: mp3 files in public/audio/ (coin, jump, slide, thud, crash, die, start, step, click, horn, whoosh, jet) + music.mp3 (background).
 // To use your own recordings replace a file with the same name, then check its row in CUT below.
-type Sfx = 'coin' | 'jump' | 'slide' | 'thud' | 'crash' | 'die' | 'start' | 'step' | 'click' | 'horn' | 'whoosh' | 'jet';
-const NAMES: Sfx[] = ['coin', 'jump', 'slide', 'thud', 'crash', 'die', 'start', 'step', 'click', 'horn', 'whoosh', 'jet'];
+type Sfx = 'coin' | 'coinold' | 'shield' | 'jump' | 'slide' | 'thud' | 'crash' | 'die' | 'start' | 'step' | 'click' | 'horn' | 'whoosh' | 'jet';
+const NAMES: Sfx[] = ['coin', 'coinold', 'shield', 'jump', 'slide', 'thud', 'crash', 'die', 'start', 'step', 'click', 'horn', 'whoosh', 'jet'];
 
 /**
  * The useful part of every file: `at` = where it starts (s), `dur` = how long it plays (s, then a short fade-out),
@@ -9,7 +9,9 @@ const NAMES: Sfx[] = ['coin', 'jump', 'slide', 'thud', 'crash', 'die', 'start', 
  * tails or, like slide.mp3 (3 bursts in 7.7 s), more than one take.
  */
 const CUT: Record<Sfx, { at: number; dur: number; gain: number }> = {
-  coin: { at: 0.17, dur: 0.4, gain: 2.33 },
+  coin: { at: 0, dur: 0.18, gain: 0.7 }, // v89: the owner's retro coin (driken5482), 0.18 s, already at full level
+  coinold: { at: 0.17, dur: 0.4, gain: 2.33 }, // v89: the previous coin sound, now used for gold bars and milestones
+  shield: { at: 0, dur: 0.88, gain: 0.7 }, // v89: freesound_community shield-guard, 0.89 s
   jump: { at: 0.04, dur: 0.56, gain: 1.27 },
   slide: { at: 5.5, dur: 1.0, gain: 1.75 }, // the file holds 3 slides: this is the longest, most even one (the first is weak and only 0.25 s loud)
   thud: { at: 0.31, dur: 0.7, gain: 0.48 },
@@ -98,7 +100,11 @@ class AudioManager {
   private prepareMusic() {
     if (this.music || this.musicLoading) return;
     this.musicLoading = true;
-    fetch('audio/music.mp3')
+    // v85: two race tracks, one picked at random each time the game opens; if the rock one cannot be fetched the original is used
+    const first = Math.random() < 0.5 ? 'audio/music-rock.mp3' : 'audio/music.mp3';
+    fetch(first)
+      .then((r) => (r.ok || first === 'audio/music.mp3' ? r : fetch('audio/music.mp3')))
+      .catch(() => fetch('audio/music.mp3'))
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('music.mp3 ' + r.status))))
       .then((b) => {
         const m = new Audio();
@@ -147,8 +153,8 @@ class AudioManager {
 
   /** gold bar: two higher pings so it sounds different from a coin */
   gold() {
-    this.play('coin', 1, 1.35);
-    window.setTimeout(() => this.play('coin', 1, 1.8), 90);
+    this.play('coinold', 1, 1.35);
+    window.setTimeout(() => this.play('coinold', 1, 1.8), 90);
   }
   /** dog bark: made with the sound engine (no file): two rough, falling-pitch barks */
   bark() {
@@ -180,6 +186,10 @@ class AudioManager {
   }
   coin() {
     this.play('coin', 0.9);
+  }
+  /** v89: shield picked up / shield pops */
+  shield() {
+    this.play('shield', 1);
   }
   jump() {
     this.play('jump', 0.8);
@@ -224,8 +234,8 @@ class AudioManager {
   }
   /** coin meter / mission poora hone par */
   milestone() {
-    this.play('coin', 1, 1.5);
-    window.setTimeout(() => this.play('coin', 1, 2), 120);
+    this.play('coinold', 1, 1.5);
+    window.setTimeout(() => this.play('coinold', 1, 2), 120);
   }
   setMusicEnabled(enabled: boolean) {
     this.musicEnabled = enabled;

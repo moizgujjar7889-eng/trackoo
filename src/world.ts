@@ -67,13 +67,73 @@ export class World {
     ['SUKKUR', 'سکھر'],
     ['SIALKOT', 'سیالکوٹ'],
   ];
+  private assetsRef?: Assets;
   private bModel?: THREE.Group;
   private tpls: BuildingTpl[] = [];
   private bag: BuildingTpl[] = [];
+  private mapId: 'karachi' | 'city' = 'karachi';
+  /** v85: switch the map: other building set, dark asphalt instead of sand, every segment is refilled at once */
+  setMap(id: 'karachi' | 'city') {
+    if (id === this.mapId) return;
+    this.mapId = id;
+    this.bag = [];
+    this.lastTpl = undefined;
+    this.sandMat.color.setHex(id === 'city' ? 0x3d4046 : 0xd8c39a);
+    this.paveMat.color.setHex(id === 'city' ? 0x72777f : 0x9a8f80);
+    for (const seg of this.segs) {
+      const dyn = seg.userData.dyn as THREE.Group | undefined;
+      if (dyn && this.tpls.length) this.fillDyn(dyn);
+      const isCity = id === 'city';
+      for (const r of (seg.userData.rails as THREE.Object3D[] | undefined) ?? []) r.visible = !isCity;
+      const road = seg.userData.road as THREE.Object3D | undefined;
+      if (road) road.visible = isCity;
+      const wires = seg.userData.wires as THREE.Object3D | undefined;
+      if (wires) wires.visible = !isCity;
+    }
+  }
+  private roadGeo?: THREE.BufferGeometry;
+  private roadMat = new THREE.MeshLambertMaterial({ color: 0x2a2d32, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  private lineMat = new THREE.MeshBasicMaterial({ color: 0xf2f2ee, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  private yellowMat = new THREE.MeshBasicMaterial({ color: 0xf5c400, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  /** v89: one road piece for a segment: dark asphalt under the three lanes and the two outer lanes, white lane lines, yellow centre lines on the outer roads. Geometry is shared by every segment. */
+  private buildRoad() {
+    const L = C.SEG_LEN;
+    const grp = new THREE.Group();
+    if (!this.roadGeo) {
+      const asphalt: THREE.BufferGeometry[] = [];
+      const white: THREE.BufferGeometry[] = [];
+      const yellow: THREE.BufferGeometry[] = [];
+      const flat = (w: number, d: number, x: number, z: number) => {
+        const pg = new THREE.PlaneGeometry(w, d);
+        pg.rotateX(-Math.PI / 2);
+        pg.translate(x, 0, z);
+        return pg.toNonIndexed();
+      };
+      asphalt.push(flat(7.2, L, 0, 0));
+      for (const sx of [-1, 1]) asphalt.push(flat(2.8, L, sx * C.OUTER_X, 0));
+      for (const x of [-1.1, 1.1]) for (let z = -L / 2 + 1; z < L / 2; z += 4) white.push(flat(0.14, 2, x, z + 1)); // dashed lane lines
+      for (const x of [-3.45, 3.45]) white.push(flat(0.16, L, x, 0)); // solid edge lines
+      for (const sx of [-1, 1]) for (let z = -L / 2 + 1; z < L / 2; z += 4) yellow.push(flat(0.12, 2, sx * C.OUTER_X, z + 1));
+      this.roadGeo = mergeGeometries(asphalt)!;
+      (this as any).lineGeo = mergeGeometries(white)!;
+      (this as any).yellowGeo = mergeGeometries(yellow)!;
+    }
+    const a = new THREE.Mesh(this.roadGeo, this.roadMat);
+    a.position.y = 0.045;
+    a.receiveShadow = true;
+    const w = new THREE.Mesh((this as any).lineGeo as THREE.BufferGeometry, this.lineMat);
+    w.position.y = 0.05;
+    const y = new THREE.Mesh((this as any).yellowGeo as THREE.BufferGeometry, this.yellowMat);
+    y.position.y = 0.05;
+    grp.add(a, w, y);
+    return grp;
+  }
   private lastTpl?: BuildingTpl;
+  private skyline?: THREE.Object3D;
   private palmCrown!: THREE.BufferGeometry;
   private trees: Prepped[] = [];
   private props: PropTpl[] = [];
+  private streetCount = 0;
   private treeBag: Prepped[] = [];
   private propBag: PropTpl[] = [];
   private lastTree?: Prepped;
@@ -81,6 +141,7 @@ export class World {
 
   constructor(a: Assets) {
     this.bModel = a.buildingModel;
+    this.assetsRef = a;
     this.tpls = a.buildings ?? [];
     this.trees = a.trees ?? [];
     this.props = a.props ?? [];
@@ -162,7 +223,25 @@ export class World {
     }
   }
 
+  /** v89: the far skyline at the end of the New City road (added once it has downloaded); only visible on that map */
+  private mountSkyline() {
+    const sk = this.assetsRef?.skyline;
+    if (!sk || this.skyline) return;
+    const o = sk.obj.clone(true);
+    const k = 130 / sk.w; // 130 m wide, ~29 m tall
+    o.scale.setScalar(k);
+    o.position.set(0, -0.1, -172);
+    // hazy blue silhouette: the model's own materials rendered black
+    const haze = new THREE.MeshBasicMaterial({ color: 0x9fbbe0, fog: false });
+    o.traverse((m) => { if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).material = haze; });
+    o.visible = this.mapId === 'city';
+    this.skyline = o;
+    this.root.add(o);
+  }
+
   update(dz: number) {
+    if (!this.skyline && this.assetsRef?.skyline) this.mountSkyline();
+    if (this.skyline) this.skyline.visible = this.mapId === 'city';
     if (dz === 0) return;
     const total = C.SEG_COUNT * C.SEG_LEN;
     for (const s of this.segs) {
@@ -225,6 +304,13 @@ export class World {
     rails.instanceMatrix.needsUpdate = true;
     rails.frustumCulled = false;
     g.add(rails);
+    // v89: New City = a real road (asphalt + lane lines) instead of rails and sleepers; the road is built once per segment and only switched on / off
+    const road = this.buildRoad();
+    road.visible = this.mapId === 'city';
+    g.add(road);
+    g.userData.rails = [inst, rails];
+    g.userData.road = road;
+    inst.visible = rails.visible = this.mapId !== 'city';
 
     // buildings + palms: refilled with new random picks every time the segment wraps around
     const dyn = new THREE.Group();
@@ -241,7 +327,10 @@ export class World {
     const arm = new THREE.Mesh(this.armGeo, this.darkMat);
     arm.position.set(0, 8.7, 0);
     g.add(arm);
-    g.add(new THREE.LineSegments(this.wireGeo, this.wireMat));
+    const wires = new THREE.LineSegments(this.wireGeo, this.wireMat);
+    wires.visible = this.mapId !== 'city';
+    g.userData.wires = wires;
+    g.add(wires);
 
     // landmark / props by segment index
     this.addGantry(g);
@@ -254,7 +343,11 @@ export class World {
   /** Next building from a shuffled bag: every model shows up before any model repeats. */
   private nextBuilding(): BuildingTpl {
     if (!this.bag.length) {
-      this.bag = [...this.tpls];
+      // v85: each map has its own set: Karachi = everything that is not marked `only`; the New City = every 'city' building, the ghetto houses included
+      let pool = this.tpls.filter((t) => (this.mapId === 'city' ? t.kind === 'city' : !t.only));
+      if (!pool.length) pool = this.tpls.filter((t) => !t.only);
+      if (!pool.length) pool = this.tpls;
+      this.bag = [...pool];
       for (let i = this.bag.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
@@ -286,7 +379,7 @@ export class World {
   private nextProp(): PropTpl | undefined {
     if (!this.props.length) return undefined;
     if (!this.propBag.length) {
-      this.propBag = [...new Set(this.props)];
+      this.propBag = [...new Set(this.props)].filter((p) => !p.only || p.only === this.mapId);
       for (let i = this.propBag.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [this.propBag[i], this.propBag[j]] = [this.propBag[j], this.propBag[i]];
@@ -296,13 +389,26 @@ export class World {
       }
     }
     this.lastProp = this.propBag.pop();
+    // the map may have changed since the bag was shuffled
+    if (this.lastProp?.only && this.lastProp.only !== this.mapId) return this.nextProp();
     return this.lastProp;
   }
 
   private fillDyn(dyn: THREE.Group) {
     const L = C.SEG_LEN;
     dyn.clear(); // models/geometry are shared, nothing to dispose
+    // New City: every 5th refill the right side is the restaurant street instead of two buildings
+    const street = this.mapId === 'city' && this.streetCount++ % 5 === 1 ? this.assetsRef?.street : undefined;
     for (const s of [-1, 1]) {
+      if (street && s > 0) {
+        const o = street.obj.clone(true);
+        const k = C.SEG_LEN / street.d;
+        o.scale.setScalar(k);
+        o.position.set(8.8 + (street.w * k) / 2, 0, 0);
+        o.userData.bld = true;
+        dyn.add(o);
+        continue;
+      }
       if (this.tpls.length) {
         // two slots (12 m each) per side; the facade (+z side of every model) turns towards the tracks
         for (const zz of [-6, 6]) {
@@ -360,6 +466,26 @@ export class World {
         }
         dyn.add(o);
       }
+    }
+
+    // Sidewalk model scenery: a narrow strip between the walkers and the side trains, so it stays visible with OUTER_TRACKS on
+    const walk = this.assetsRef?.sidewalk;
+    if (walk) {
+      const first = Math.random() < 0.5 ? -1 : 1;
+      const put = (name: string, s: number, z: number) => {
+        const t = walk[name];
+        if (!t) return;
+        const o = t.clone(true);
+        o.position.set(s * 5.6, 0.03, z);
+        o.rotation.y = name === 'tree' ? Math.random() * Math.PI * 2 : name === 'bench' || name === 'cycle' ? (name === 'bench' ? -s : 1) * Math.PI / 2 : 0;
+        if (name === 'tree') o.scale.setScalar(0.8 + Math.random() * 0.15);
+        dyn.add(o);
+      };
+      put('tree', first, -6);
+      put('lamp', -first, -2);
+      const small = ['bench', 'bin', 'postbox', 'cycle'];
+      put(small[Math.floor(Math.random() * small.length)], -first, 6);
+      put(Math.random() < 0.5 ? 'bench' : 'bin', first, 4);
     }
 
     // palms (not with the side tracks: they stand where the trains pass)

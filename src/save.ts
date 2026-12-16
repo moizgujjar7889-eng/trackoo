@@ -36,13 +36,16 @@ export interface SaveData {
   unlockedChars: string[];
   loginDate: string; // aakhri baar inaam kis din liya
   loginDay: number; // agla inaam kaun se din ka (0-6)
+  diamonds: number; // v85: the rarest currency: opens the New City map
+  ownedMaps: string[]; // v85: maps opened with diamonds ('karachi' is always there)
+  map: string; // v85: the map that is played ('karachi' | 'city')
 }
 const KEY = 'karachi-dash-3d-save';
 const DEFAULTS: SaveData = {
   boost: '', offerDay: '', x2Run: false, quests: newQuests(), best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '', ownedBikes: [], bike: '',
   soundEnabled: true, musicEnabled: true, quality: 'medium',
   tutorialSeen: false, language: 'en', controls: 'swipe', missionDate: '', missionProgress: 0, missionClaimed: false,
-  missions: [], missionSet: 0, unlockedChars: ['ember'], loginDate: '', loginDay: 0,
+  missions: [], missionSet: 0, unlockedChars: ['ember'], loginDate: '', loginDay: 0, diamonds: 0, ownedMaps: [], map: 'karachi',
 };
 
 export function loadSave(): SaveData {
@@ -89,16 +92,19 @@ export function loadSave(): SaveData {
         unlockedChars: Array.isArray(d.unlockedChars) ? [...new Set<string>(['ember', ...d.unlockedChars.filter((v: unknown) => typeof v === 'string')])] : ['ember'],
         loginDate: typeof d.loginDate === 'string' ? d.loginDate : '',
         loginDay: Math.max(0, Math.min(6, Math.floor(Number(d.loginDay) || 0))),
+        diamonds: Math.max(0, Math.floor(Number(d.diamonds) || 0)),
+        ownedMaps: Array.isArray(d.ownedMaps) ? [...new Set<string>(d.ownedMaps.filter((v: unknown) => v === 'city'))] : [],
+        map: d.map === 'city' && Array.isArray(d.ownedMaps) && d.ownedMaps.includes('city') ? 'city' : 'karachi',
       };
     }
   } catch { /* ignore corrupt/old saves */ }
-  return { ...DEFAULTS, quests: newQuests(), ownedRides: [...DEFAULTS.ownedRides], ownedBoards: [], missions: [], unlockedChars: ['ember'] };
+  return { ...DEFAULTS, quests: newQuests(), ownedRides: [...DEFAULTS.ownedRides], ownedBoards: [], missions: [], unlockedChars: ['ember'], ownedMaps: [] };
 }
 
 /** Erase coins, unlocks and records; the player's settings stay. */
 export function resetProgress(d: SaveData) {
   const { soundEnabled, musicEnabled, quality, language, controls } = d;
-  writeSave({ ...DEFAULTS, quests: newQuests(), ownedRides: [], ownedBoards: [], missions: [], unlockedChars: ['ember'], soundEnabled, musicEnabled, quality, language, controls });
+  writeSave({ ...DEFAULTS, quests: newQuests(), ownedRides: [], ownedBoards: [], missions: [], unlockedChars: ['ember'], ownedMaps: [], soundEnabled, musicEnabled, quality, language, controls });
 }
 
 export function writeSave(d: SaveData) {
