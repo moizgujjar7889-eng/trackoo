@@ -107,3 +107,13 @@ Also: lowpoly_cars.glb, Cycle_rickshaw.usdz (supplied by the owner; add authors 
 ## v95 sidewalk
 - "Sidewalk" by Kadre (https://sketchfab.com/Kadre), CC-BY-4.0: tree, bench, bin, post box, lamp and cycle, cut out and compressed (public/models/sidewalk).
 - Dice throw animation: Adobe Mixamo (public/models/dance/d12.json).
+
+## v105
+- "Just People" (https://sketchfab.com/3d-models/just-people-9310a99c9ee54a1d9f4b51a152441813) by Miguelangelo Rosario, CC-BY-4.0. Changed: 8 people split into separate files and compressed.
+- Police car "arunangshubanerjee-police-car-2064.glb", supplied by the owner. Licence not stated in the file: owner to confirm.
+
+## v108
+- "Low Poly City" (https://sketchfab.com/3d-models/low-poly-city-579d7493dbbc4cfa9fd50dde3df229bb) by kabukidanshii, CC-BY-4.0. Changed: 19 buildings split into files and compressed.
+- "WIP - Lowpoly People - 2" (https://sketchfab.com/3d-models/wip-lowpoly-people-2-4cf6f452719c4363bab5faddbc221391) by Loïc Norgeot, CC-BY-4.0. Changed: textured people only, smaller textures.
+
+- "Generic civil service vehicles pack" by Comrade1280 (https://sketchfab.com/comrade1280), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465
