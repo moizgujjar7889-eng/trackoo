@@ -39,13 +39,14 @@ export interface SaveData {
   diamonds: number; // v85: the rarest currency: opens the New City map
   ownedMaps: string[]; // v85: maps opened with diamonds ('karachi' is always there)
   map: string; // v85: the map that is played ('karachi' | 'city')
+  pendingSet: { coins: number; tokens: number; dia: number } | null; // v98: finished mission-set reward waiting for its CLAIM button
 }
 const KEY = 'karachi-dash-3d-save';
 const DEFAULTS: SaveData = {
   boost: '', offerDay: '', x2Run: false, quests: newQuests(), best: 0, coins: 0, tokens: 0, ownedRides: [], equippedRide: null, ownedBoards: [], board: '', ownedBikes: [], bike: '',
   soundEnabled: true, musicEnabled: true, quality: 'medium',
   tutorialSeen: false, language: 'en', controls: 'swipe', missionDate: '', missionProgress: 0, missionClaimed: false,
-  missions: [], missionSet: 0, unlockedChars: ['ember'], loginDate: '', loginDay: 0, diamonds: 0, ownedMaps: [], map: 'karachi',
+  missions: [], missionSet: 0, unlockedChars: ['ember'], loginDate: '', loginDay: 0, diamonds: 0, ownedMaps: [], map: 'karachi', pendingSet: null,
 };
 
 export function loadSave(): SaveData {
@@ -94,6 +95,7 @@ export function loadSave(): SaveData {
         loginDay: Math.max(0, Math.min(6, Math.floor(Number(d.loginDay) || 0))),
         diamonds: Math.max(0, Math.floor(Number(d.diamonds) || 0)),
         ownedMaps: Array.isArray(d.ownedMaps) ? [...new Set<string>(d.ownedMaps.filter((v: unknown) => v === 'city'))] : [],
+        pendingSet: d.pendingSet && typeof d.pendingSet === 'object' ? { coins: Math.max(0, Math.floor(Number(d.pendingSet.coins) || 0)), tokens: Math.max(0, Math.floor(Number(d.pendingSet.tokens) || 0)), dia: Math.max(0, Math.floor(Number(d.pendingSet.dia) || 0)) } : null,
         map: d.map === 'city' && Array.isArray(d.ownedMaps) && d.ownedMaps.includes('city') ? 'city' : 'karachi',
       };
     }

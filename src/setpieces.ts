@@ -48,6 +48,13 @@ export class SetPieces {
 
   constructor(private scene: THREE.Object3D, private a: Assets, private world: World) {}
 
+  private cityBlocked = false;
+  /** v117: tunnel / station / railway bridge are Karachi railway scenery: never in the New City road map (they brought rails and sleepers into it) */
+  setCity(on: boolean) {
+    this.cityBlocked = on;
+    if (on) this.reset();
+  }
+
   setEnabled(on: boolean) {
     this.enabled = on;
     if (!on) this.reset();
@@ -64,7 +71,7 @@ export class SetPieces {
   }
 
   update(dz: number) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.cityBlocked) return;
     this.travel += dz;
     for (const p of this.active) {
       p.z += dz;

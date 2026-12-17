@@ -2,6 +2,7 @@ import './share';
 import { installExtras } from './extras';
 import { loadAssets, loadRest, loadLater } from './assets';
 import { Game } from './game';
+import { loadSave } from './save';
 import { installArt } from './uiart';
 installArt();
 
@@ -66,7 +67,8 @@ window.setTimeout(() => {
     // stage 2 (trains, power-ups) opens PLAY; stage 3 (trees, street props, more buildings) loads while you play
     loadRest(assets)
       .then(() => { game.useStage(); return game.onAssetsReady(); })
-      .then(() => loadLater(assets))
+      .then(() => { const sv = loadSave(); return loadLater(assets, sv.map === 'city' && sv.ownedMaps.includes('city')); })
+      .then(() => game.refreshScenery()) // v98: the New City files are fetched only when that map is chosen
       .catch((e) => console.warn('[Assets] background loading problem', e));
   } catch (e) {
     console.error(e);

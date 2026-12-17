@@ -44,7 +44,7 @@ class AudioManager {
     for (const n of NAMES) {
       this.raw.set(
         n,
-        fetch(`audio/${n}.mp3`)
+        fetch(`audio/${n === 'coinold' ? 'coin_old' : n}.mp3`)
           .then((r) => (r.ok ? r.arrayBuffer() : undefined))
           .catch(() => undefined),
       );

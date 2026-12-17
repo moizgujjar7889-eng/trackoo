@@ -21,6 +21,8 @@ import { Walkers } from './walkers';
 import { HeroStage } from './heroStage';
 import { loadSave, writeSave, resetProgress, migrateChars, migrateBoards, migrateBikes, type RideId, type GraphicsQuality, type MissionKind } from './save';
 import { ECON, DIA_ICON, coin, gold, fmt } from './economy';
+import { claimFx } from './claim';
+import { loadCityAssets } from './assets';
 import { newMissionSet, missionText, multiplierFor, superBoxReward, DAILY_REWARDS } from './missions';
 
 
@@ -311,7 +313,7 @@ export class Game {
     this.renderer.compile(this.scene, this.camera);
     this.spawner.menuScene(); // the warm-up trains (some stood beside the tracks) are replaced by a tidy row
     this.setReady(true);
-    this.checkDailyReward();
+    if (!document.getElementById('menu')?.classList.contains('panel-open')) this.checkDailyReward(); // v119: never cover a sub-page (Rewards page still offers it)
   }
 
   run() {
@@ -455,6 +457,7 @@ export class Game {
     $('pauseBtn').onclick = () => this.setPaused(true);
     $('resumeBtn').onclick = () => this.resumeWithCountdown();
     $('dailyClaim').onclick = () => this.claimDaily();
+    const rwd = document.getElementById('rwDaily'); if (rwd) rwd.onclick = () => this.checkDailyReward(); // v117: opens the same daily card as at start-up
     $('quitBtn').onclick = () => {
       this.setPaused(false);
       this.toMenu();
@@ -700,10 +703,14 @@ export class Game {
     this.player.celebrate();
   }
 
+  /** v108: late building downloads are done */
+  refreshScenery() { this.world.refresh(); }
+
   /** v85: put the chosen map on: building set + ground (world.ts) and a warmer evening light on the New City; cheap and safe to call often */
   private applyMap() {
     const city = this.save.map === 'city' && this.save.ownedMaps.includes('city');
     this.world.setMap(city ? 'city' : 'karachi');
+    this.sets?.setCity(city); // v117: no railway tunnel / station / bridge in the New City
     if (this.spawner.cityMode !== city) {
       this.spawner.cityMode = city; // v89: buses / trucks on a road instead of trains on rails
       if (this.state === 'menu') this.spawner.menuScene();
@@ -724,11 +731,24 @@ export class Game {
     $('menuBest').textContent = String(this.save.best);
     $('menuCoins').textContent = fmt(this.save.coins);
     $('setCoins').textContent = fmt(this.save.coins);
+    for (const id of ['setCoinsM', 'setCoinsX', 'setCoinsR']) { const e = document.getElementById(id); if (e) e.textContent = fmt(this.save.coins); } // v116: Maps / Exchange pages
     const tokens = document.getElementById('menuTokens'); if (tokens) tokens.textContent = fmt(this.save.tokens);
     const dia = document.getElementById('menuDiamonds'); if (dia) dia.textContent = String(this.save.diamonds);
     this.applyMap();
     this.refreshShop();
+    this.refreshRewards();
     this.ensureDailyMission();
+  }
+
+  /** v117: Rewards page: the daily reward can be opened from here until it is claimed (once per day, saved before the effect: also after reload) */
+  private refreshRewards() {
+    const b = document.getElementById('rwDaily') as HTMLButtonElement | null;
+    if (!b) return;
+    const claimed = this.save.loginDate === this.todayStr();
+    b.textContent = claimed ? 'CLAIMED \u2713' : 'CLAIM';
+    b.disabled = claimed;
+    const t = document.getElementById('rwDailyTxt');
+    if (t) t.textContent = claimed ? 'Come back tomorrow' : 'Your reward is waiting';
   }
 
   private deferredInstall: (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null = null;
@@ -794,13 +814,14 @@ export class Game {
     if (tab === 'characters') this.showHero(); // refresh the wallet pill and the cards
     if (tab !== 'play') this.ensureTrap();
     if (tab === 'shop') { this.refreshPreviews(); this.renderShopExtras(); }
+    if (tab === 'rewards') { this.renderShopExtras(); this.refreshRewards(); } // v117: the 2x offer card lives on the Rewards page now
     document.getElementById('menu')?.classList.toggle('panel-open', tab !== 'play');
     document.getElementById('menu')?.classList.toggle('page-full', false);
     document.getElementById('menu')?.classList.toggle('page-heroes', tab === 'characters');
-    document.getElementById('menu')?.classList.toggle('page-set', tab === 'settings' || tab === 'missions' || tab === 'shop');
+    document.getElementById('menu')?.classList.toggle('page-set', tab === 'settings' || tab === 'missions' || tab === 'shop' || tab === 'maps' || tab === 'exchange' || tab === 'rewards');
     if (tab === 'missions') this.ensureDailyMission();
     document.getElementById('hub')?.classList.add('hidden');
-    const titles: Record<string, string> = { characters: 'HEROES', shop: 'SHOP', missions: 'MISSIONS', settings: 'SETTINGS' };
+    const titles: Record<string, string> = { characters: 'HEROES', shop: 'SHOP', missions: 'MISSIONS', settings: 'SETTINGS', maps: 'MAPS', exchange: 'EXCHANGE', rewards: 'REWARDS' };
     const pt = document.getElementById('pageTitle');
     if (pt) pt.textContent = titles[tab] ?? '';
     document.querySelectorAll<HTMLElement>('[data-menu-panel]').forEach((panel) => panel.classList.toggle('hidden', panel.dataset.menuPanel !== tab));
@@ -850,8 +871,13 @@ export class Game {
       if (!this.save.ownedMaps.includes('city')) {
         if (this.save.diamonds < ECON.mapCityDiamonds) { mapmsg(`Need ${ECON.mapCityDiamonds} diamonds`); return; }
         this.save.diamonds -= ECON.mapCityDiamonds; this.save.ownedMaps.push('city'); audio.milestone(); playClap();
+        writeSave(this.save); // paid once: saved before the city files are downloaded
       }
-      this.save.map = 'city'; writeSave(this.save); this.refreshMenu(); mapmsg('NEW CITY ready');
+      // v98: the New City files are downloaded the first time it is chosen; the map switches when they are here
+      mapmsg('Loading city...');
+      loadCityAssets(this.assets).catch(() => { /* a missing file only means fewer props */ }).then(() => {
+        this.save.map = 'city'; writeSave(this.save); this.refreshMenu(); mapmsg('NEW CITY ready');
+      });
     });
     bind('xg1', () => buyGold(1)); bind('xg10', () => buyGold(10));
     bind('xc1', () => buyCoins(1)); bind('xc10', () => buyCoins(10));
@@ -1033,6 +1059,22 @@ export class Game {
   /** Missions ka panel + weekly event dobara banao */
   private ensureDailyMission() {
     renderQuests(this.save, () => this.refreshMenu());
+    // v98: a finished set's Super Mystery Box waits here (all tabs) until CLAIM is pressed
+    const ql = document.getElementById('questList');
+    if (ql) {
+      let box = document.getElementById('setReward');
+      if (!box) { box = document.createElement('div'); box.id = 'setReward'; ql.parentElement!.insertBefore(box, ql); }
+      const ps = this.save.pendingSet;
+      if (!ps) box.replaceChildren();
+      else {
+        const row = document.createElement('div');
+        row.className = 'mrow setclaim';
+        row.innerHTML = `<img src="ui/m_chest.webp" alt="" style="width:44px;height:44px"><div style="flex:1"><span>SUPER MYSTERY BOX</span><small><i class="cn"></i>${ps.coins}${ps.tokens ? ` +${ps.tokens}<img src="tex/goldbar.webp" alt="gold" style="width:16px;vertical-align:middle">` : ''}${ps.dia ? ` +${ps.dia}${DIA_ICON}` : ''}</small></div><button class="claim">CLAIM</button>`;
+        const cb = row.querySelector('button')!;
+        cb.onclick = () => this.claimSetReward(cb);
+        box.replaceChildren(row);
+      }
+    }
     const mult = multiplierFor(this.save.missionSet);
     const head = document.getElementById('missionHead');
     if (head) head.textContent = `SET ${this.save.missionSet + 1} \u00B7 SCORE x${mult}`;
@@ -1080,17 +1122,28 @@ export class Game {
   }
 
   private completeMissionSet() {
+    // v98: the Super Mystery Box is no longer paid automatically: it waits as a reward with its own CLAIM button (saved, so it survives a reload)
     const reward = superBoxReward();
-    this.save.coins += reward.coins;
-    this.save.tokens += reward.tokens;
-    this.save.diamonds += reward.dia;
+    const p = this.save.pendingSet ?? { coins: 0, tokens: 0, dia: 0 };
+    this.save.pendingSet = { coins: p.coins + reward.coins, tokens: p.tokens + reward.tokens, dia: p.dia + reward.dia };
     this.save.missionSet += 1;
     this.save.missions = newMissionSet(this.save.missionSet);
     writeSave(this.save);
     const mult = multiplierFor(this.save.missionSet);
-    const extra = (reward.tokens ? ` +${reward.tokens} GOLD` : '') + (reward.dia ? ' +1 DIAMOND' : '');
-    this.toast(`SET COMPLETE \u00B7 x${mult} \u00B7 +${reward.coins}${extra}`, 3000, 'set');
+    this.toast(`SET COMPLETE \u00B7 x${mult} \u00B7 CLAIM IN MISSIONS`, 3000, 'set');
     this.refreshMenu();
+  }
+
+  private claimSetReward(btn: HTMLElement) {
+    const p = this.save.pendingSet;
+    if (!p) return; // already claimed
+    const rect = btn.getBoundingClientRect();
+    const before = { coins: this.save.coins, gold: this.save.tokens, dia: this.save.diamonds };
+    this.save.pendingSet = null; // cleared and saved first: cannot be claimed twice, also after a reload
+    this.save.coins += p.coins; this.save.tokens += p.tokens; this.save.diamonds += p.dia;
+    writeSave(this.save);
+    this.refreshMenu();
+    claimFx(rect, { coins: p.coins, gold: p.tokens, dia: p.dia }, before, () => this.refreshMenu());
   }
 
   // ------------------------------------------------------- daily login reward
@@ -1120,11 +1173,18 @@ export class Game {
     this.show('daily', true);
   }
 
+  private claimingDaily = false;
   private claimDaily() {
+    if (this.claimingDaily || this.save.loginDate === this.todayStr()) return; // once per day
+    this.claimingDaily = true;
+    const btn = $('dailyClaim');
+    const rect = btn.getBoundingClientRect();
     const r = DAILY_REWARDS[this.dailyDay];
+    const before = { coins: this.save.coins, gold: this.save.tokens, dia: this.save.diamonds };
     this.save.coins += r.coins;
     this.save.tokens += r.tokens;
-    if (r.dia) { this.save.diamonds += r.dia; this.toast(`+${r.dia} DIAMOND`, 2200, 'info'); }
+    let gold = r.tokens;
+    if (r.dia) this.save.diamonds += r.dia;
     // v77: the 7th day in a row gives a free hoverboard (20 extra gold when every board is owned)
     if (this.dailyDay === DAILY_REWARDS.length - 1) {
       const gift = BOARDS.find((b) => !this.save.ownedBoards.includes(b.id));
@@ -1133,14 +1193,15 @@ export class Game {
         if (!this.save.ownedRides.includes('hoverboard')) this.save.ownedRides.push('hoverboard');
         this.save.board ||= gift.id;
         this.toast(`FREE BOARD: ${gift.name}`, 2500, 'info');
-      } else this.save.tokens += 20;
+      } else { this.save.tokens += 20; gold += 20; }
     }
     this.save.loginDate = this.todayStr();
     this.save.loginDay = (this.dailyDay + 1) % DAILY_REWARDS.length;
-    writeSave(this.save);
-    this.show('daily', false);
+    writeSave(this.save); // saved first: today's reward can never be taken twice
+    (btn as HTMLButtonElement).disabled = true;
     this.refreshMenu();
-    audio.milestone();
+    claimFx(rect, { coins: r.coins, gold, dia: r.dia ?? 0 }, before, () => this.refreshMenu());
+    window.setTimeout(() => { this.show('daily', false); (btn as HTMLButtonElement).disabled = false; this.claimingDaily = false; }, 1100);
   }
 
   private readonly ridePrices: Record<'bike', { coins: number; tokens: number }> = { bike: { coins: coin(500), tokens: gold(5) } }; // tokens = gold bars
@@ -1478,7 +1539,7 @@ export class Game {
       // v49: on the Heroes page the runner stands ON the podium (its top is 0.48), never inside it
       if (this.menuTab === 'characters') this.player.root.position.y += 0.5 - C.FLOOR_Y;
       this.police.hide(); this.dog.reset(); // v62: the menu shows only the hero, standing in the middle of the ring
-      const onChakra = this.menuTab === 'play' || this.menuTab === 'shop' || this.menuTab === 'missions' || this.menuTab === 'settings';
+      const onChakra = this.menuTab === 'play' || this.menuTab === 'shop' || this.menuTab === 'missions' || this.menuTab === 'settings' || this.menuTab === 'maps' || this.menuTab === 'exchange' || this.menuTab === 'rewards';
       this.chakra.visible = onChakra;
       if (onChakra) { this.player.root.position.y += this.chakraH; this.chakra.position.set(this.player.root.position.x, C.FLOOR_Y, this.player.root.position.z); }
       this.menuRing.visible = false;
@@ -1574,6 +1635,7 @@ export class Game {
       audio.jet();
       this.player.setRide('jetpack');
       this.player.hover = JET_HEIGHT;
+      this.spawner.clearOverhead(-12); // v117: take-off: no beam right above the runner
       this.skyT = 0;
       // a long coin line is there from the very first second (the regular lines below start at -77 m): fill -11 .. -75 m now
       // two lines per lane now (-11 .. -73 m); the regular line, one line-length further, is spawned at -77 m by updatePower
@@ -1620,6 +1682,7 @@ export class Game {
     if (silent) this.boostF = 1;
     this.player.setRide(null);
     this.skyFall = !silent && p?.type === 'jetpack';
+    if (!silent && p?.type === 'jetpack') this.spawner.clearOverhead(-(Math.max(this.speed, 12) * 1.4 + 10)); // v117: fall from 19 m takes ~1.2 s: no beams in the landing zone
     if (p && !silent && p.type !== 'magnet' && p.type !== 'double' && p.type !== 'sneakers') this.invuln = Math.max(this.invuln, p.type === 'jetpack' ? 1.6 : 1.0); // safe landing
   }
 
@@ -1740,7 +1803,7 @@ export class Game {
         // v26: the runner stands on the left of the screen (camera moved to the right), a little below the middle; a bit of ground is lowered into view so there is less sky
         pos.set(0.1, 2.0, 4.9);
         look.set(0.1, 1.2, 0);
-      } else if (this.menuTab === 'shop' || this.menuTab === 'missions') {
+      } else if (this.menuTab === 'shop' || this.menuTab === 'missions' || this.menuTab === 'maps' || this.menuTab === 'exchange' || this.menuTab === 'rewards') {
         pos.set(1.15, 1.9, 12.4); // v66: the Shop list starts higher: the whole hero and his platform stay above the tabs
         look.set(1.15, -2.45, 0);
       } else if (this.menuTab === 'settings' || this.menuTab === 'missions' || this.menuTab === 'shop') {

@@ -29,38 +29,34 @@ export class HeroStage {
   }
 
   render(r: THREE.WebGLRenderer, scene: THREE.Scene, world: THREE.Camera, runner: THREE.Object3D, podium: THREE.Object3D, shadow: THREE.Object3D | undefined, height: number) {
-    const W = r.domElement.clientWidth, H = r.domElement.clientHeight;
-    const u = Math.min(W, 460);
-    const stripTop = H - (u * 0.22 + 92);
-    const own = podium.getObjectByName('ownerStage')?.userData.ready;
-    // v73: with the stage, hero in the middle and higher up, the stats card sits below the stage
-    const cx = own ? W / 2 : W / 2 - u * 0.14;
-    // v78: on short phones keep the stage below the HEROES title
-    const feet = own ? Math.max(stripTop - u * 0.53, Math.min(335, stripTop - u * 0.2)) : stripTop - u * 0.15;
-    document.body.classList.toggle('stage-on', !!own);
-    const head = Math.max(108, feet - u * (own ? HERO_SIZE : 0.9));
-    const ppu = (feet - head) / height;
-    const floor = runner.position.y + 0.2; // soles (C.FLOOR_Y above the root)
+    const W = Math.max(1, r.domElement.clientWidth), H = Math.max(1, r.domElement.clientHeight);
+    const ownStage = podium.getObjectByName('ownerStage')?.userData.ready === true;
+    document.body.classList.toggle('stage-on', ownStage);
 
-    // 1) the real game world, without the runner
+    // Keep the existing stage-to-hero scale relationship, but use a stable world-unit scale.
+    // The camera below now fits the actual animated hero + stage bounds for the current aspect.
+    const scale = height * (0.56 / Math.max(HERO_SIZE, 0.01)) / 2.8;
+    const floor = runner.position.y + 0.2;
     const shown = [runner.visible, podium.visible, shadow?.visible ?? false];
     runner.visible = false;
     podium.visible = false;
     if (shadow) shadow.visible = false;
-    if (podium.getObjectByName('ownerStage')?.userData.ready) {
-      // v67: the owner's stage fills the screen: nothing of the game world (track, trains, sky) is drawn behind it
-      const cc = new THREE.Color(), ca = r.getClearAlpha();
-      r.getClearColor(cc);
+
+    if (ownStage) {
+      const clearColor = new THREE.Color();
+      const clearAlpha = r.getClearAlpha();
+      r.getClearColor(clearColor);
       r.setClearColor(0x04050d, 1);
       r.clear();
-      r.setClearColor(cc, ca);
-    } else r.render(scene, world);
+      r.setClearColor(clearColor, clearAlpha);
+    } else {
+      r.render(scene, world);
+    }
 
-    // 2) podium + runner on top, seen from a little above so that the podium top is visible
     runner.visible = true;
     podium.visible = true;
     if (!this.blob.parent) scene.add(this.key, this.fill, this.blob);
-    const scale = (u * 0.56) / ppu / 2.8;
+
     podium.scale.setScalar(scale);
     podium.position.set(runner.position.x, floor - 0.4 * scale, runner.position.z);
     podium.traverse((o) => o.layers.set(1));
@@ -72,15 +68,23 @@ export class HeroStage {
     this.key.position.set(p.x - 2, p.y + 4, p.z + 5);
     this.fill.position.set(p.x + 4, p.y + 2, p.z + 2);
 
-    const dist = H / ppu / (2 * Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)));
-    const lift = dist * Math.tan(THREE.MathUtils.degToRad(11));
-    this.cam.aspect = W / H;
-    this.cam.position.set(p.x, floor + lift, p.z + dist);
-    this.cam.setViewOffset(W, H, W / 2 - cx, H / 2 + ppu * lift - feet, W, H);
-    this.cam.layers.set(1);
+    // Dance clips can move the feet independently of the character root. Measure the
+    // animated foot/toe bones every frame and lift the whole rig only by the real deficit.
+    runner.updateMatrixWorld(true);
+    let lowestFoot = Infinity;
+    runner.traverseVisible((o) => {
+      if ((o as THREE.Bone).isBone && /(foot|toe)/i.test(o.name)) {
+        const y = o.getWorldPosition(this._a).y;
+        if (Number.isFinite(y)) lowestFoot = Math.min(lowestFoot, y);
+      }
+    });
+    const originalRootY = runner.position.y;
+    if (Number.isFinite(lowestFoot)) {
+      runner.position.y += (floor + 0.10) - lowestFoot;
+      runner.updateMatrixWorld(true);
+    }
 
-    // v67: swing the hips so the hips->neck line is vertical (twist is kept, so the hero still faces the player); restored after drawing
-    // (the `as` casts keep TypeScript from narrowing these two to `never`, because they are only assigned inside the callback)
+    // Optional upright correction remains opt-in; it is applied after foot-floor correction.
     let hips = undefined as THREE.Object3D | undefined;
     if (HeroStage.STRAIGHT) {
       let hipsFound = undefined as THREE.Object3D | undefined;
@@ -97,10 +101,9 @@ export class HeroStage {
         n.getWorldPosition(this._b).sub(this._a);
         if (this._b.lengthSq() > 1e-6) {
           this._b.normalize();
-          this._q1.setFromUnitVectors(this._b, new THREE.Vector3(0, 1, 0)); // the swing that makes the torso vertical
+          this._q1.setFromUnitVectors(this._b, new THREE.Vector3(0, 1, 0));
           this.hipsQ.copy(h.quaternion);
           h.parent.getWorldQuaternion(this._q2);
-          // local = parent^-1 * swing * parent * local
           h.quaternion.premultiply(this._q2).premultiply(this._q1).premultiply(this._q2.invert());
           runner.updateMatrixWorld(true);
           hips = h;
@@ -108,7 +111,38 @@ export class HeroStage {
       }
     }
 
-    // v67: the head is NOT forced any more: it moves with the body exactly as the idle clip animates it
+    // Fit the complete stage and the animated character, not a fixed pixel estimate.
+    // This keeps the LCD, stage edges, head and feet inside both narrow and tall phones.
+    podium.updateWorldMatrix(true, true);
+    runner.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3().setFromObject(podium);
+    bounds.expandByObject(runner);
+    if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(p.x, floor + height * 0.5, p.z), new THREE.Vector3(4, height + 2, 2));
+    const size = bounds.getSize(this._a);
+    const center = bounds.getCenter(this._b);
+    const aspect = W / H;
+    this.cam.aspect = aspect;
+    this.cam.fov = 22;
+    this.cam.zoom = 1;
+    this.cam.updateProjectionMatrix();
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.cam.fov * 0.5));
+    const tanH = tanV * aspect;
+    const fitY = (size.y * 0.5) / Math.max(tanV, 0.001);
+    const stageWidthFraction = 0.68; // reserve the right-side information-card column
+    const fitX = (size.x * 0.5) / Math.max(tanH * stageWidthFraction, 0.001);
+    const fitZ = size.z * 0.5;
+    const distance = (Math.max(fitX, fitY, fitZ, 4) + size.z * 0.5) * 1.18;
+    const direction = new THREE.Vector3(0, 0.075, 1).normalize();
+    const viewCenterX = W * 0.34;
+    this.cam.position.copy(center).addScaledVector(direction, distance);
+    this.cam.lookAt(center);
+    this.cam.setViewOffset(W, H, W * 0.5 - viewCenterX, 0, W, H);
+    this.cam.near = Math.max(0.05, distance / 100);
+    this.cam.far = Math.max(200, distance * 8);
+    this.cam.layers.set(1);
+    this.cam.updateProjectionMatrix();
+    this.cam.updateMatrixWorld(true);
+
     const bg = scene.background, fog = scene.fog, auto = r.autoClear;
     scene.background = null;
     scene.fog = null;
@@ -120,6 +154,7 @@ export class HeroStage {
     scene.fog = fog;
 
     if (hips) { hips.quaternion.copy(this.hipsQ); runner.updateMatrixWorld(true); }
+    runner.position.y = originalRootY;
     this.blob.visible = false;
     runner.visible = shown[0];
     podium.visible = shown[1];

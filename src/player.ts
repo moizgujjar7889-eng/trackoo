@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Dancer, findHips, loadClip } from './dance';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { C } from './config';
 import type { Assets } from './assets';
 
@@ -80,12 +81,12 @@ function kid(id: string, name: string, ks: number, zs: number, gs: number): Char
     hipScale: { run: ks, jump: ks, stumble: ks, fly: zs, kick: ns, slide: ns, die: ns, defeated: ns, fall: gs, land: gs, ride: gs, hit: ks * 0.938, idle: ns, board: ns },
     clips: [
       ['idle', '../shared/idle2.json'], // v84: the new Idle (Mixamo) for every hero
-      ['hit', '../shared/Hit.fbx'], // v86: Getting Hit Backwards: the fall after a head-on train hit
+      ['hit', '../shared/Die.fbx'], // v103: falls where he was hit, no jump back
       ['board', '../shared/Board.fbx'], // v84: Skateboarding clip: played while riding the hoverboard
       ['run', '../shared/Run.fbx'],
       ['jump', '../shared/Jump.fbx'],
-      ['slide', '../shared/crouch.json'], // v84: Crouching Idle: the runner ducks low while sliding under a barrier
-      ['die', '../shared/die2.json'], // v84: Getting Hit Backwards: thrown back by the crash, lies down
+      ['slide', '../shared/Slide.fbx'], // v100: real running slide instead of the crouch
+      ['die', '../shared/Die.fbx'], // v103
       ['defeated', '../shared/defeated.json'], // game over: gets up and slumps
       ['stumble', '../shared/Stumble.fbx'],
       ['fly', '../shared/Fly.fbx'],
@@ -411,7 +412,7 @@ export class Player {
       let glbAnims: THREE.AnimationClip[] = [];
       try {
         if (set.glbClips) {
-          const g = await new GLTFLoader().loadAsync(`${set.dir}${set.main}`);
+          const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${set.dir}${set.main}`);
           main = g.scene as THREE.Group;
           glbAnims = g.animations;
         } else main = await fbx.loadAsync(`${set.dir}${set.main}`);
@@ -623,6 +624,32 @@ export class Player {
     this.tmpQ.multiply(this.tmpQ2.copy(m.bindQ).invert());
     g.position.copy(this.jetOff).applyQuaternion(this.tmpQ).add(this.tmpP);
     g.quaternion.copy(this.tmpQ).multiply(this.jetBaseQ);
+  }
+
+  private legBlend = 0;
+  /** v107: in flight the legs trail together behind the runner (the Fly clip spreads them wide). Works for every hero and rig. */
+  private closeFlyingLegs(dt: number) {
+    this.legBlend += ((this.hover > 0 && this.alive ? 1 : 0) - this.legBlend) * (1 - Math.exp(-dt * 5.5));
+    const root = this.main;
+    if (!root || this.legBlend < 0.001) return;
+    const want = new THREE.Vector3(), cur = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    const delta = new THREE.Quaternion(), world = new THREE.Quaternion(), parent = new THREE.Quaternion();
+    // thighs first, then shins: [bone, child, direction in world space: down and back towards the camera]
+    const chains: [string, string, number, number][] = [['UpLeg', 'Leg', -0.72, 0.69], ['Leg', 'Foot', -0.55, 0.84]];
+    for (const [from, to, y, z] of chains) {
+      for (const side of ['Left', 'Right']) {
+        const find = (n: string) => root.getObjectByName(`mixamorig${side}${n}`) ?? root.getObjectByName(`mixamorig:${side}${n}`) ?? root.getObjectByName(side + n);
+        const bone = find(from), child = find(to);
+        if (!bone?.parent || !child) continue;
+        this.root.updateWorldMatrix(true, true);
+        cur.copy(child.getWorldPosition(b)).sub(bone.getWorldPosition(a)).normalize();
+        want.set(0, y, z).normalize();
+        delta.setFromUnitVectors(cur, want);
+        bone.getWorldQuaternion(world).premultiply(delta);
+        bone.parent.getWorldQuaternion(parent).invert();
+        bone.quaternion.slerp(parent.multiply(world), this.legBlend);
+      }
+    }
   }
 
   private applyJetpackPose(dt: number) {
@@ -1143,7 +1170,7 @@ export class Player {
     a.setEffectiveWeight(1); // always start at full weight (fades are multiplied on top)
     a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
     a.clampWhenFinished = once;
-    a.timeScale = fitSeconds && name !== 'slide' ? a.getClip().duration / fitSeconds : name === 'die' ? 1.1 : 1; // v84: the crouch plays at normal speed
+    a.timeScale = fitSeconds ? a.getClip().duration / fitSeconds : name === 'die' ? 1.1 : 1; 
     if (name === 'die' && this.dieStart > 0) a.time = this.dieStart;
     for (const k of Object.keys(this.actions) as Anim[]) {
       const other = this.actions[k];
@@ -1312,6 +1339,7 @@ export class Player {
     this.followJetpack();
     this.flickerFlames();
     this.applyJetpackPose(dt);
+    this.closeFlyingLegs(dt);
     if (!this.animated) this.proceduralPose(speed);
   }
 

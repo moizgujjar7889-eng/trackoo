@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { C } from './config';
 
 /**
@@ -46,7 +47,7 @@ export class Dog {
     if (this.loading || this.mixer) return;
     this.loading = true;
     try {
-      const gltf = await new GLTFLoader().loadAsync(url);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
       const model = gltf.scene;
       model.traverse((o: THREE.Object3D) => {
         if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false; // skinned bounds come from the bind pose

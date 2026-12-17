@@ -87,8 +87,22 @@ export class World {
       for (const r of (seg.userData.rails as THREE.Object3D[] | undefined) ?? []) r.visible = !isCity;
       const road = seg.userData.road as THREE.Object3D | undefined;
       if (road) road.visible = isCity;
+      const lm = seg.userData.landmark as THREE.Object3D | undefined;
+      if (lm) lm.visible = !isCity;
       const wires = seg.userData.wires as THREE.Object3D | undefined;
       if (wires) wires.visible = !isCity;
+      const gr = seg.userData.ground as THREE.Object3D | undefined;
+      if (gr) gr.visible = !isCity;
+      for (const o of (seg.userData.railPoles as THREE.Object3D[] | undefined) ?? []) o.visible = !isCity;
+    }
+  }
+  /** v108: call when more building models have arrived: the roadside is filled again from the full set */
+  refresh() {
+    this.bag = [];
+    this.lastTpl = undefined;
+    for (const seg of this.segs) {
+      const dyn = seg.userData.dyn as THREE.Group | undefined;
+      if (dyn && this.tpls.length) this.fillDyn(dyn);
     }
   }
   private roadGeo?: THREE.BufferGeometry;
@@ -242,6 +256,13 @@ export class World {
   update(dz: number) {
     if (!this.skyline && this.assetsRef?.skyline) this.mountSkyline();
     if (this.skyline) this.skyline.visible = this.mapId === 'city';
+    for (const s of this.segs) {
+      // Karachi-only structures never show in the road city; the bridge also never covers the segment with the city-name sign
+      const lm = s.userData.landmark as THREE.Object3D | undefined;
+      if (lm && this.mapId === 'city') lm.visible = false;
+      const br = s.userData.bridge as THREE.Object3D | undefined;
+      if (br) br.visible = this.mapId !== 'city' && !(s.userData.gantry as THREE.Object3D | undefined)?.visible;
+    }
     if (dz === 0) return;
     const total = C.SEG_COUNT * C.SEG_LEN;
     for (const s of this.segs) {
@@ -266,6 +287,8 @@ export class World {
     ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
     g.add(ground);
+    g.userData.ground = ground; // v115: gravel ballast = Karachi rail bed only; hidden in the New City
+    ground.visible = this.mapId !== 'city';
     for (const s of [-1, 1]) {
       const p = new THREE.Mesh(this.paveGeo, this.paveMat);
       p.receiveShadow = true;
@@ -319,14 +342,19 @@ export class World {
     this.fillDyn(dyn);
 
     // electric poles + overhead wires
+    const rail_poles: THREE.Object3D[] = [];
     for (const s of [-1, 1]) {
       const pole = new THREE.Mesh(this.poleGeo, this.darkMat);
       pole.position.set(s * 5.2, 4.5, 0);
       g.add(pole);
+      rail_poles.push(pole);
     }
     const arm = new THREE.Mesh(this.armGeo, this.darkMat);
     arm.position.set(0, 8.7, 0);
     g.add(arm);
+    rail_poles.push(arm);
+    g.userData.railPoles = rail_poles; // v115: railway electric poles + arm: Karachi only
+    for (const o of rail_poles) o.visible = this.mapId !== 'city';
     const wires = new THREE.LineSegments(this.wireGeo, this.wireMat);
     wires.visible = this.mapId !== 'city';
     g.userData.wires = wires;
@@ -345,6 +373,8 @@ export class World {
     if (!this.bag.length) {
       // v85: each map has its own set: Karachi = everything that is not marked `only`; the New City = every 'city' building, the ghetto houses included
       let pool = this.tpls.filter((t) => (this.mapId === 'city' ? t.kind === 'city' : !t.only));
+      // v108: the New City uses its own varied set, without the shared white / green houses
+      if (this.mapId === 'city') { const own = this.tpls.filter((t) => t.only === 'city'); if (own.length >= 8) pool = own; }
       if (!pool.length) pool = this.tpls.filter((t) => !t.only);
       if (!pool.length) pool = this.tpls;
       this.bag = [...pool];
@@ -550,28 +580,40 @@ export class World {
     const c = cv.getContext('2d')!;
     c.clearRect(0, 0, 512, 256);
     c.drawImage(this.signImg, 0, 0, 512, 256);
+    // v106: the green city-name box used to sit right on top of the TRACKOO lettering. The old lettering is painted over with the sign's own blue
+    // and TRACKOO is written again in the top part, the city name goes into the box underneath, so nothing covers anything.
+    c.fillStyle = 'rgb(14,71,181)';
+    c.fillRect(26, 26, 460, 204);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.direction = 'ltr';
+    c.font = "bold 58px system-ui, Arial, sans-serif";
+    c.lineJoin = 'round';
+    c.lineWidth = 9;
+    c.strokeStyle = '#0a2a6e';
+    c.strokeText('TRACKOO', 256, 64);
+    c.fillStyle = '#ffd23d';
+    c.fillText('TRACKOO', 256, 64);
     c.fillStyle = '#0f5a2e';
     c.strokeStyle = '#f4e2b0';
     c.lineWidth = 3;
     c.beginPath();
-    c.roundRect(150, 62, 212, 134, 14);
+    c.roundRect(146, 110, 220, 112, 14);
     c.fill();
     c.stroke();
     c.fillStyle = '#ffffff';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
     c.direction = 'rtl';
-    let fs = 64;
+    let fs = 56;
     c.font = `bold ${fs}px 'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',Arial,serif`;
-    while (c.measureText(ur).width > 190 && fs > 24) {
+    while (c.measureText(ur).width > 196 && fs > 24) {
       fs -= 4;
       c.font = `bold ${fs}px 'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',Arial,serif`;
     }
-    c.fillText(ur, 256, 118);
+    c.fillText(ur, 256, 152);
     c.direction = 'ltr';
     c.fillStyle = '#ffd24a';
     c.font = "bold 22px system-ui, Arial, sans-serif";
-    c.fillText(en, 256, 172);
+    c.fillText(en, 256, 201);
     tex.needsUpdate = true;
     gg.visible = true;
   }
@@ -590,6 +632,11 @@ export class World {
   private addFootbridge(g: THREE.Group) {
     const deck = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 2.2), this.grayMat);
     deck.position.set(0, 12.8, 0);
+    const root = g;
+    g = new THREE.Group();
+    g.visible = this.mapId !== 'city';
+    root.userData.bridge = g;
+    root.add(g);
     g.add(deck);
     for (const z of [-1.4, 1.4]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(12, 0.9, 0.12), this.darkMat);

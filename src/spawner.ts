@@ -186,7 +186,7 @@ export class Spawner {
   private shieldGeo = new THREE.SphereGeometry(0.78, 20, 14);
   private shieldBubbleMat = new THREE.MeshBasicMaterial({ color: 0x35d8ff, transparent: true, opacity: 0.32, depthWrite: false, fog: false });
   private shieldPicMat = new THREE.SpriteMaterial({ map: Spawner.shieldTex(), transparent: true, depthWrite: false, fog: false });
-  private static shieldTex() { const t = new THREE.TextureLoader().load('ui/h_shield.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; }
+  private static shieldTex() { const t = new THREE.TextureLoader().load('ui/op/T_OPI_Shield.webp'); t.colorSpace = THREE.SRGBColorSpace; return t; }
   private goldMat: THREE.SpriteMaterial; // the gold bar pick-up (always faces the camera)
   private doubleGeo = new THREE.TorusGeometry(0.38, 0.09, 8, 20);
   private doubleMat = new THREE.MeshBasicMaterial({ color: 0x55e8ff, side: THREE.DoubleSide, fog: false });
@@ -257,7 +257,7 @@ export class Spawner {
   private menuPass(dt: number) {
     this.menuPassT -= dt;
     if (this.menuPassT > 0 || this.ambient.some((m) => m.obj.userData.menuPass)) return;
-    const len = 44;
+    const len = this.cityMode ? 7.2 : 44;
     const g = this.makeTrainObj(len, 'br');
     g.userData.menuPass = true;
     const z = -120 - len / 2;
@@ -271,9 +271,9 @@ export class Spawner {
     this.menuMode = true;
     this.menuPassT = 2;
     // v26: one parked train right behind the runner (his own track, nose 9 m away) and one on the right-hand track standing a little ahead of him
-    this.addTrain(C.LANES[1], -9 - 22, 44, 'br', 0);
-    this.addTrain(C.LANES[0], -14 - 22, 44, 'br', 0); // v28: more trains in the menu: left track
-    this.addTrain(C.LANES[1], -58 - 22, 44, 'br', 0); // and a second one further back on the runner's track
+    this.addTrain(C.LANES[1], -9 - 22, this.cityMode ? 7.2 : 44, 'br', 0);
+    this.addTrain(C.LANES[0], -14 - 22, this.cityMode ? 7.2 : 44, 'br', 0); // v28: more trains in the menu: left track
+    this.addTrain(C.LANES[1], -58 - 22, this.cityMode ? 7.2 : 44, 'br', 0); // and a second one further back on the runner's track
   }
 
   update(dz: number, dt: number, dist: number, speed: number) {
@@ -537,9 +537,13 @@ export class Spawner {
       rowLen = 0;
       for (const l of blocked) {
         const style = STYLES[Math.floor(Math.random() * STYLES.length)];
-        const len = isContainer ? 6.6 : this.lenFor(style, false);
+        const ramp = (style === 'br' || style === 'lhb') && Math.random() < 0.5;
+        // v107: New City shows separate vehicles, not a train-long convoy (two only where a ramp leads onto the roofs)
+        const len = isContainer ? 6.6 : this.cityMode ? (ramp ? 14.4 : 7.2) : this.lenFor(style, false);
         rowLen = Math.max(rowLen, len);
         const lx = C.LANES[l];
+        // v112: New City skate track: ramp up, then a low rail deck to ride along
+        if (this.cityMode && Math.random() < 0.25) { this.addSkate(lx, z0); rowLen = Math.max(rowLen, 18); continue; }
         if (isContainer) this.addContainer(lx, z0 - len / 2, len, false); // no ramp in front of containers
         else {
           // moving trains rush towards the player, only in lanes with nothing ahead
@@ -547,9 +551,9 @@ export class Spawner {
           const vz = 14 + Math.random() * 5 + diff * 9;
           const moving = dist > 50 && this.canRush(lx, vz, speed) && this.rushOk(l, dist) && Math.random() < Math.min(0.65, 0.32 + diff * 0.33);
           if (moving) {
-            const mlen = this.lenFor(style, true);
+            const mlen = this.cityMode ? 7.2 : this.lenFor(style, true);
             this.addTrain(lx, z0 - mlen / 2, mlen, style, vz);
-          } else this.addTrain(lx, z0 - len / 2, len, style, 0, (style === 'br' || style === 'lhb') && Math.random() < 0.5);
+          } else this.addTrain(lx, z0 - len / 2, len, style, 0, ramp);
         }
       }
       const freeLanes = [0, 1, 2].filter((l) => !blocked.includes(l));
@@ -605,7 +609,7 @@ export class Spawner {
     const gap = THREE.MathUtils.clamp(speed * 0.45, 8, 20);
     let near = z0; // end of the next train that faces the player
     for (let i = 0; i < count; i++) {
-      const len = (6 + Math.floor(Math.random() * 3)) * 4.8; // 6-8 carriages
+      const len = this.cityMode ? (i === 0 ? 14.4 : 7.2) : (6 + Math.floor(Math.random() * 3)) * 4.8; // 6-8 carriages
       const first = this.obstacles.length;
       this.addTrain(x, near - len / 2, len, 'br', 0, i === 0);
       const train = this.obstacles[first];
@@ -970,6 +974,41 @@ export class Spawner {
   }
 
   private cityVehicles(len: number) {
+    const all = this.a.props.filter((p) => p.only === 'city' && p.vehicle);
+    const big = all.filter((p) => p.big);
+    const cars = big.length ? big : all; // v102: tall trucks on the road, so they are not stretched up to the roof height
+    // v111: most single slots are a normal car (hatchback, sedan, taxi...) at its real shape, with a hit-box to match
+    const small = all.filter((p) => !p.big);
+    if (len <= 7.2 && small.length && Math.random() < 0.6) {
+      const car = small[Math.floor(Math.random() * small.length)];
+      const k = Math.min(2.3 / car.w, 6 / car.d);
+      const g = new THREE.Group();
+      const w = new THREE.Group();
+      w.add(car.obj.clone(true));
+      w.scale.setScalar(k);
+      g.add(w);
+      g.userData.hw = (car.w * k) / 2;
+      g.userData.roof = car.h * k;
+      g.userData.len = car.d * k;
+      return g;
+    }
+    if (cars.length) {
+      // separate cars with small gaps; the hit-box (length, width, roof) stays the same, so ramps and roof coins still work
+      const g = new THREE.Group();
+      const n = Math.max(1, Math.round(len / 7.2));
+      const ul = len / n;
+      for (let i = 0; i < n; i++) {
+        const car = cars[Math.floor(Math.random() * cars.length)];
+        const w = new THREE.Group();
+        w.add(car.obj.clone(true));
+        w.scale.set(2.5 / car.w, Spawner.VEH_ROOF / car.h, (ul - 0.6) / car.d);
+        w.position.z = -len / 2 + (i + 0.5) * ul;
+        g.add(w);
+      }
+      g.userData.hw = 1.3;
+      g.userData.roof = Spawner.VEH_ROOF;
+      return g;
+    }
     const g = new THREE.Group();
     const m = new THREE.Mesh(this.vehicleGeo(len, Math.floor(Math.random() * Spawner.VEH_COLORS.length)), this.vehMat);
     g.add(m);
@@ -1037,12 +1076,39 @@ export class Spawner {
     const roof = g.userData.roof as number | undefined;
     // every train with a flat roof can be stood on, also an oncoming one: landing on its roof is not a hit (the roof carries the runner back)
     const walk = !!roof;
-    this.obstacles.push({ kind: 'train', x, z, pz: z, len, hw, y0: 0.4, y1: walk && roof ? roof : 3.6, vz, walk, obj: g });
-    if (walk && roof && vz === 0) {
+    const hit = (g.userData.len as number | undefined) ?? len; // a single car is shorter than its slot
+    this.obstacles.push({ kind: 'train', x, z, pz: z, len: hit, hw, y0: 0.4, y1: walk && roof ? roof : 3.6, vz, walk, obj: g });
+    if (walk && roof && vz === 0 && !g.userData.len) {
       const near = z + len / 2; // end of the train that faces the player
       if (ramp) this.addRamp(x, near, roof);
       this.coinLine(x, roof + 0.9, Math.max(8, Math.min(36, Math.floor((len - 4) / C.COIN_GAP_UP))), C.COIN_GAP_UP, near - 2); // at least eight coins on every walkable roof
     }
+  }
+
+  private skateParts?: { deck: THREE.BufferGeometry; rail: THREE.BufferGeometry; dm: THREE.Material; rm: THREE.Material };
+
+  private addSkate(x: number, z0: number) {
+    const len = 18, roof = 1.2;
+    const p = (this.skateParts ??= {
+      deck: new THREE.BoxGeometry(2.3, roof - 0.04, len),
+      rail: new THREE.CylinderGeometry(0.07, 0.07, len, 10).rotateX(Math.PI / 2),
+      dm: new THREE.MeshLambertMaterial({ color: 0x39404d }),
+      rm: new THREE.MeshBasicMaterial({ color: 0x38e1ff }),
+    });
+    const g = new THREE.Group();
+    const deck = new THREE.Mesh(p.deck, p.dm);
+    deck.position.y = (roof - 0.04) / 2;
+    g.add(deck);
+    for (const sx of [-1.1, 1.1]) {
+      const rail = new THREE.Mesh(p.rail, p.rm);
+      rail.position.set(sx, roof, 0);
+      g.add(rail);
+    }
+    const z = z0 - len / 2;
+    this.place(g, x, z);
+    this.obstacles.push({ kind: 'train', x, z, pz: z, len, hw: 1.15 * C.LANE_K, y0: 0.4, y1: roof, vz: 0, walk: true, obj: g });
+    this.addRamp(x, z0, roof);
+    this.coinLine(x, roof + 0.9, 8, C.COIN_GAP_UP, z0 - 2);
   }
 
   private artTex: THREE.Texture[] = [];
@@ -1259,7 +1325,7 @@ export class Spawner {
         }
       }
       const style = STYLES[Math.floor(Math.random() * STYLES.length)];
-      const len =
+      const len = this.cityMode ? 7.2 :
         style === 'lhb' ? this.lenFor('lhb', oncoming) : style === 'br' ? [22, 44][Math.floor(Math.random() * 2)] : oncoming ? [12, 24][Math.floor(Math.random() * 2)] : [12, 24, 36][Math.floor(Math.random() * 3)];
       const g = this.makeTrainObj(len, style);
       const z = -C.SPAWN_DIST - len / 2;
@@ -1342,6 +1408,23 @@ export class Spawner {
     g.scale.x = C.LANE_K;
     this.place(g, x, z);
     this.obstacles.push({ kind: 'low', x, z, pz: z, len: 0.6, hw: 1.3 * C.LANE_K, y0: 0, y1: 1.05, vz: 0, obj: g });
+  }
+
+  /**
+   * v117: jetpack take-off / landing: the runner glides up (take-off) or falls from 19 m (landing) straight through anything that
+   * hangs over the track. Beams ("high" obstacles: two posts + a beam at 1.5 m + a top at 3.5 m, nothing to land on) in the
+   * zone he passes are removed. Trains, ramps and bridge decks stay: he lands ON those. Only the beam row is thin and sits
+   * ahead of him, so nobody sees a train vanish.
+   * @param zFar the far end of the zone (negative = ahead of the runner); the zone reaches 6 m behind him
+   */
+  clearOverhead(zFar: number) {
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const o = this.obstacles[i];
+      if (o.kind !== 'high') continue;
+      if (o.z + o.len / 2 < zFar || o.z - o.len / 2 > 6) continue;
+      this.scene.remove(o.obj); // the geometry is shared (lowGeos): nothing to dispose
+      this.obstacles.splice(i, 1);
+    }
   }
 
   private addHigh(x: number, z: number) {

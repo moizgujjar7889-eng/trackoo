@@ -1,6 +1,7 @@
 // Daily, weekly and lifetime missions: counters, claiming and the list on the Missions page.
 import { DIA_ICON, fmt } from './economy';
 import { writeSave, type MissionKind, type SaveData } from './save';
+import { claimFx } from './claim';
 
 export interface Quests { day: string; week: string; d: Record<string, number>; w: Record<string, number>; all: Record<string, number>; claimed: string[] }
 export function newQuests(): Quests { return { day: '', week: '', d: {}, w: {}, all: {}, claimed: [] }; }
@@ -40,9 +41,12 @@ export function renderQuests(s: SaveData, changed: () => void) {
   roll(s);
   const x = s.quests;
   const have = (t: Tab, m: Q) => Math.min(m.n, (t === 'd' ? x.d : t === 'w' ? x.w : x.all)[m.k] ?? 0);
-  const pay = (id: string, coins: number, gold = 0, dia = 0) => {
-    if (x.claimed.includes(id)) return;
+  const pay = (id: string, coins: number, gold = 0, dia = 0, from?: HTMLElement) => {
+    if (x.claimed.includes(id)) return; // one claim only: saved before the effect starts
+    const rect = from?.getBoundingClientRect();
+    const before = { coins: s.coins, gold: s.tokens, dia: s.diamonds };
     x.claimed.push(id); s.coins += coins; s.tokens += gold; s.diamonds += dia; writeSave(s); changed();
+    if (rect) claimFx(rect, { coins, gold, dia }, before, changed);
   };
   el('questList').replaceChildren(...LISTS[tab].map((m) => {
     const got = have(tab, m), claimed = x.claimed.includes(m.id), ready = got >= m.n && !claimed;
@@ -52,7 +56,7 @@ export function renderQuests(s: SaveData, changed: () => void) {
       + `<em><i class="cn"></i>${m.coins}${m.gold ? ` +${m.gold}<img src="tex/goldbar.webp" alt="gold">` : ''}${m.dia ? ` +${m.dia}${DIA_ICON}` : ''}</em><button class="${ready ? 'claim' : ''}">${claimed ? '✓' : ready ? 'CLAIM' : 'GO'}</button>`;
     const b = row.querySelector('button')!;
     b.disabled = claimed;
-    b.onclick = () => { if (ready) pay(m.id, m.coins, m.gold, m.dia); else { el('pageBack').click(); el('playBtn').click(); } };
+    b.onclick = () => { if (ready) pay(m.id, m.coins, m.gold, m.dia, b); else { el('pageBack').click(); el('playBtn').click(); } };
     return row;
   }));
   const done = LISTS.w.filter((m) => have('w', m) >= m.n).length, total = LISTS.w.length;
@@ -61,7 +65,7 @@ export function renderQuests(s: SaveData, changed: () => void) {
   const chest = el('qChest') as HTMLButtonElement, got = x.claimed.includes('wAll'), ready = done === total && !got;
   chest.textContent = got ? '✓' : ready ? 'CLAIM' : 'VIEW';
   chest.disabled = got;
-  chest.onclick = () => { if (ready) pay('wAll', 1500, 3, 1); else { tab = 'w'; renderQuests(s, changed); } };
+  chest.onclick = () => { if (ready) pay('wAll', 1500, 3, 1, chest); else { tab = 'w'; renderQuests(s, changed); } };
   el('mulBox').classList.toggle('hidden', tab !== 'a');
   el('setCoins2').textContent = String(s.coins);
   el('setGold2').textContent = String(s.tokens);

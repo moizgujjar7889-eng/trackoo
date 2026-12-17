@@ -77,11 +77,17 @@ const CITY_KIT_BUILDINGS: string[] = [
 /** Roadside street life (public/models/props.glb, 0.5 MB): parked cars, bus, van, bus stop, bench, hydrant, cone, dumpster, fence. */
 export interface PropTpl extends Prepped {
   vehicle: boolean;
+  big?: boolean; // v102: tall enough for the road convoys
   only?: 'city'; // New City map only
 }
 function lite(root: THREE.Object3D, unlit = false) {
   // cheap Lambert materials instead of PBR (faster on phones); colour + texture are kept
   const cache = new Map<THREE.Material, THREE.Material>();
+  // v107: a model saved without normals (the jetpack) renders pure black with a lit material
+  root.traverse((o) => {
+    const g = (o as THREE.Mesh).geometry;
+    if (g && !g.getAttribute('normal')) g.computeVertexNormals();
+  });
   const conv = (mt: THREE.Material): THREE.Material => {
     let c = cache.get(mt);
     if (!c) {
@@ -151,7 +157,14 @@ async function loadExtraProps(gl: GLTFLoader): Promise<PropTpl[]> {
 async function loadNewCity(a: Assets) {
   const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const cars: [string, number][] = [['car-compact', 3.9], ['car-coupe', 4.3], ['car-hatchback', 4.1], ['car-offroad', 4.2], ['car-pickup', 5], ['car-sedan', 4.5], ['car-suv', 4.6], ['car-wagon', 4.5], ['police-a', 4.7], ['police-b', 4.5], ['ambulance', 5.6]];
+  // v108: 19 buildings from "Low Poly City" by kabukidanshii (CC-BY-4.0); facade turned to +z
+  const houses = Array.from({ length: 19 }, (_, i) =>
+    gl.loadAsync(`models/extra/kb-${i + 1}.glb`).then((g) => {
+      lite(g.scene);
+      a.buildings.push({ ...prep(g.scene, 1, -Math.PI / 2), kind: 'city', only: 'city' });
+    }).catch((e) => console.warn('[Assets] city building missing:', i + 1, e)));
   await Promise.all([
+    ...houses,
     ...cars.map(async ([n, len]) => {
       try {
         const g = await gl.loadAsync(`models/newcity/${n}.glb`);
@@ -205,7 +218,7 @@ async function loadTrees(gl: GLTFLoader): Promise<Prepped[]> {
   }
   try {
     const tl = new THREE.TextureLoader();
-    const [bark, branch] = await Promise.all([tl.loadAsync('models/trees/bark.jpg'), tl.loadAsync('models/trees/branch.png')]);
+    const [bark, branch] = await Promise.all([tl.loadAsync('models/trees/bark.webp'), tl.loadAsync('models/trees/branch.webp')]);
     bark.colorSpace = branch.colorSpace = THREE.SRGBColorSpace;
     const obj = await new OBJLoader().loadAsync('models/trees/fir.obj');
     obj.traverse((o) => {
@@ -235,6 +248,7 @@ export interface Assets {
   props: PropTpl[];
   powerups: Record<string, THREE.Object3D>; // magnet, jetpack, bike, hoverboard (the pick-up icon), double, sneakers, barrier
   street?: Prepped; // New City restaurant street block
+  cityLoad?: Promise<void>; // v98: set once the New City files have been asked for
   stage?: THREE.Object3D; // v62: the Heroes-page stage (public/models/stage.glb, top face at y 0.4, ~2.9 m wide)
   bikes: Record<string, THREE.Object3D>; // v62: the motorbikes you ride (see bikes.ts)
   boards: Record<string, THREE.Object3D>; // the hoverboards you ride (see boards.ts)
@@ -259,7 +273,7 @@ export interface Assets {
 
 // only what the first screen needs; everything else loads in the background
 const FILES: Record<string, string> = {
-  container: 'tex/container.jpg',
+  container: 'tex/container.webp',
   gravel: 'tex/gravel.jpg',
   sleeper: 'tex/sleeper.jpg',
   sign: 'tex/sign_karachi.webp',
@@ -443,7 +457,7 @@ export async function loadAssets(onProgress: (p: number) => void): Promise<Asset
       onProgress((done / keys.length) * 0.5);
     }),
   );
-  const gl = new GLTFLoader();
+  const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const kit: Kit = { parts: {}, houses: [] };
   const buildings: BuildingTpl[] = [];
   await addHouses(gl, kit, buildings, HOUSES.slice(0, 6));
@@ -474,7 +488,7 @@ export async function loadAssets(onProgress: (p: number) => void): Promise<Asset
 }
 
 export async function loadRest(a: Assets): Promise<void> {
-  const gl = new GLTFLoader();
+  const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await Promise.all([addKitParts(gl, a.kit!, KIT_TRAIN_PARTS), addPowerups(gl, a), addHouses(gl, a.kit!, a.buildings, HOUSES.slice(6))]);
 }
 
@@ -495,8 +509,8 @@ async function loadWorldPieces(gl: GLTFLoader, a: Assets) {
   );
 }
 
-export async function loadLater(a: Assets): Promise<void> {
-  const gl = new GLTFLoader();
+export async function loadLater(a: Assets, wantCity = false): Promise<void> {
+  const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // pavement scenery from the owner's Sidewalk model (by Kadre, CC-BY-4.0, see CREDITS.md)
   const sidewalk = ['tree', 'bench', 'bin', 'postbox', 'lamp', 'cycle'].map((n) =>
     gl.loadAsync(`models/sidewalk/${n}.glb`).then((g) => {
@@ -508,11 +522,27 @@ export async function loadLater(a: Assets): Promise<void> {
         a.sidewalk[n] = new THREE.Group().add(g.scene, post);
       } else a.sidewalk[n] = g.scene;
     }).catch((e) => console.warn('[Assets] sidewalk', n, e)));
-  // v27: all background groups download at the same time (they were one after the other)
+  await Promise.all([
+    ...sidewalk,
+    loadProps(gl).then((p) => { a.props.push(...p); }),
+    loadExtraProps(gl).then((p) => { a.props.push(...p); }),
+    loadTrees(gl).then((t) => { a.trees.push(...t); }),
+    addExtraBuildings(gl, a.buildings),
+    addCityKit(gl, a.buildings),
+    loadWorldPieces(gl, a),
+  ]);
+  if (wantCity) await loadCityAssets(a);
+}
+
+/** v98: everything that only the New City shows (road block, cars, parked traffic, skyline) is downloaded only when the city is the chosen map, or on the first time it is chosen. Safe to call many times. */
+export function loadCityAssets(a: Assets): Promise<void> {
+  return (a.cityLoad ??= (async () => {
+    const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // parked cars, cycle and cycle rickshaw for the New City kerb lanes (same overlap-safe pool as the other city cars)
   const extra: [string, number, string[]?][] = [['cars', 3.6, ['Tesla', 'Audi', 'Lambo', 'Dodge']], ['cycle', 1.7], ['rick', 2.6]];
+  const pendingTraffic: Promise<unknown>[] = [];
   for (const [file, len, names] of extra) {
-    gl.loadAsync(`models/traffic/${file}.glb`).then((g) => {
+    pendingTraffic.push(gl.loadAsync(`models/traffic/${file}.glb`).then((g) => {
       lite(g.scene);
       g.scene.updateMatrixWorld(true);
       const parts = names ? names.map((n) => {
@@ -529,19 +559,38 @@ export async function loadLater(a: Assets): Promise<void> {
         const p0 = prep(part);
         a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, only: 'city' });
       }
-    }).catch((e) => console.warn('[Assets] traffic', file, e));
+    }).catch((e) => console.warn('[Assets] traffic', file, e)));
   }
-  await Promise.all([
-    ...sidewalk,
-    loadProps(gl).then((p) => { a.props.push(...p); }),
-    loadExtraProps(gl).then((p) => { a.props.push(...p); }),
-    loadTrees(gl).then((t) => { a.trees.push(...t); }),
-    addExtraBuildings(gl, a.buildings),
-    addCityKit(gl, a.buildings),
-    loadWorldPieces(gl, a),
-    loadNewCity(a),
-    gl.loadAsync('models/extra/skyline.glb').then((g) => { lite(g.scene); a.skyline = prep(g.scene); }).catch((e) => console.warn('[Assets] skyline missing', e)),
-  ]);
+    // v102: owner's civil vehicle pack. big = used on the road, the others only stand at the kerb
+    pendingTraffic.push(gl.loadAsync('models/traffic/civil.glb').then((g) => {
+      lite(g.scene);
+      const list: [string, number, boolean][] = [['ambulance', 5.5, true], ['garbage_truck', 7, true], ['fire_truck', 8, true], ['towtruck', 6, true], ['citybus', 9, true], ['school_bus', 8.5, true], ['rdservtruck', 5.3, true], ['taxi', 4.2, false]];
+      for (const [name, len, big] of list) {
+        const o = g.scene.getObjectByName(name);
+        if (!o) continue;
+        o.quaternion.set(-Math.SQRT1_2, 0, 0, Math.SQRT1_2); // the pack shows them turned: line all up the same way
+        o.updateWorldMatrix(true, true);
+        const c = o.clone(true);
+        o.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+        const part = new THREE.Group();
+        part.add(c);
+        const p0 = prep(part);
+        a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, big, only: 'city' });
+      }
+    }).catch((e) => console.warn('[Assets] civil vehicles', e)));
+    // v105: owner's police car, parked at the kerb
+    pendingTraffic.push(gl.loadAsync('models/extra/police-new.glb').then((g) => {
+      lite(g.scene);
+      const p0 = prep(g.scene);
+      a.props.push({ ...prep(g.scene, 4.2 / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, only: 'city' });
+    }).catch((e) => console.warn('[Assets] police car', e)));
+    await Promise.all([
+      loadNewCity(a),
+      gl.loadAsync('models/extra/skyline.glb').then((g) => { lite(g.scene); a.skyline = prep(g.scene); }).catch((e) => console.warn('[Assets] skyline missing', e)),
+    ]);
+    // the traffic loaders above run on their own; give them time to finish before reporting done
+    await Promise.all(pendingTraffic);
+  })());
 }
 
 /** v85: bring a raw skateboard model to the same shape as the other boards: lying flat, long along Z (1 m), top up, centred, bottom at y 0. userData.deck = height of its top (m). */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { makeChakraPlatform } from './chakraPlatform';
 import { beatPhase } from './heroMusic';
 
@@ -236,12 +237,52 @@ function makeLiveScreens(stage: THREE.Group): THREE.Group {
 }
 
 /** v73: the owner's corporate event stage (original materials and screens) with his lighting rig and moving lights. */
+/** v108: audience of real textured people ("Lowpoly People 2" by Loïc Norgeot), seen from behind, hero stage only */
+function makeCrowd(frontZ: number): THREE.Group {
+  const g = new THREE.Group();
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('models/extra/crowd.glb', (gltf) => {
+    gltf.scene.updateMatrixWorld(true);
+    const people: THREE.Object3D[] = [];
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = new THREE.MeshBasicMaterial({ map: (m.material as THREE.MeshStandardMaterial).map, color: 0xd4d4ee, toneMapped: false, fog: false });
+      const inner = new THREE.Mesh(m.geometry, mat);
+      m.matrixWorld.decompose(inner.position, inner.quaternion, inner.scale);
+      const holder = new THREE.Group();
+      holder.add(inner);
+      const box = new THREE.Box3().setFromObject(holder);
+      const c = box.getCenter(new THREE.Vector3());
+      inner.position.sub(new THREE.Vector3(c.x, box.min.y, c.z));
+      holder.scale.setScalar(0.72 / Math.max(box.max.y - box.min.y, 1e-6));
+      people.push(holder);
+    });
+    if (!people.length) return;
+    for (let i = 0; i < 18; i++) {
+      const row = i < 9 ? 0 : 1, k = i % 9;
+      const p = people[(i * 5 + row) % people.length].clone(true);
+      const y = -0.78 - row * 0.14;
+      p.position.set((k - 4) * 0.32 + row * 0.16, y, frontZ + 0.2 + row * 0.24);
+      p.rotation.y = Math.PI + Math.sin(i * 2.3) * 0.25; // facing the stage
+      const mesh = p.children[0] as THREE.Mesh;
+      mesh.frustumCulled = false;
+      g.add(p);
+    }
+    const base = g.children.map((p) => p.position.y);
+    (g.children[0].children[0] as THREE.Mesh).onBeforeRender = () => {
+      const t = performance.now() / 1000;
+      g.children.forEach((p, i) => { p.position.y = base[i] + Math.abs(Math.sin(t * 3 + i * 1.7)) * 0.03; });
+    };
+  }, undefined, (e) => console.warn('[Stage] crowd missing:', e));
+  return g;
+}
+
 export function makeOwnerStage(): THREE.Group {
   const g = new THREE.Group();
   g.name = 'ownerStage';
   g.add(makeChakraPlatform());
   const file = 'models/owner_originals/corporate_event_stage.glb';
-  new GLTFLoader().load(
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(
     file,
     (gltf) => {
       const model = gltf.scene;
@@ -264,10 +305,10 @@ export function makeOwnerStage(): THREE.Group {
       model.scale.setScalar(s);
       model.position.set(-s * stand.x, 0.4 - s * stand.y, -s * stand.z);
       g.clear();
-      g.add(model, makeLcd(s * (box.min.z - stand.z) - 0.05), makeBeams(), makeParty(), makeLiveScreens(g));
+      g.add(model, makeCrowd(s * (box.max.z - stand.z)), makeLcd(s * (box.min.z - stand.z) - 0.05), makeBeams(), makeParty(), makeLiveScreens(g));
       g.userData.ready = true;
       if (document.body.dataset.q === 'low') g.children.slice(-2, -1).forEach((party) => (party.visible = false)); // weak phone: no confetti / smoke
-      new GLTFLoader().load(
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(
         'models/owner_originals/lighting_rig_lite.glb',
         (rg) => {
           const rig = rg.scene;
