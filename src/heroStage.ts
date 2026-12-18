@@ -79,14 +79,14 @@ export class HeroStage {
     runner.updateMatrixWorld(true);
     let lowestFoot = Infinity;
     runner.traverseVisible((o) => {
-      if ((o as THREE.Bone).isBone && /(foot|toe)/i.test(o.name)) {
+      if ((o as THREE.Bone).isBone) { // v133: any bone (hands/head/hips too): floor dances and handstands no longer sink the hero into the stage
         const y = o.getWorldPosition(this._a).y;
         if (Number.isFinite(y)) lowestFoot = Math.min(lowestFoot, y);
       }
     });
     const originalRootY = runner.position.y;
     if (Number.isFinite(lowestFoot)) {
-      runner.position.y += (floor + 0.03) - lowestFoot;
+      runner.position.y += Math.max(0, (floor + 0.03) - lowestFoot + 0.04); // only ever lift, never push the hero down into the stage
       runner.updateMatrixWorld(true);
     }
 

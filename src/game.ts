@@ -1837,14 +1837,11 @@ export class Game {
     } else if (this.state === 'dead') {
       // v129: camera in FRONT of the hero (he runs towards -z). It follows the hero's real bounding box, so the face and the sad
       // pose stay in the frame even when the defeated clip moves or lowers the body.
-      const vis = (this.player as unknown as { visual?: THREE.Object3D }).visual;
-      let cx = px, cyy = 1.1 + cy, cz = this.player.z, hh = 1.8;
-      if (vis) {
-        const bb = new THREE.Box3().setFromObject(vis);
-        if (!bb.isEmpty()) { cx = (bb.min.x + bb.max.x) / 2; cyy = (bb.min.y + bb.max.y) / 2; cz = (bb.min.z + bb.max.z) / 2; hh = Math.max(0.8, bb.max.y - bb.min.y); }
-      }
-      pos.set(cx, cyy - 0.45, cz - Math.max(4.6, hh * 3.0)); // further back and aimed a little lower: the hero sits between the banner and the score cards
-      look.set(cx, cyy - 0.5, cz);
+      // v133: fixed, bounding-box-free framing (the box included flames / shadow planes and sent the camera to the ground).
+      // Camera in front of the hero at chest height, aimed lower so he sits in the open space between the banner and the score cards.
+      const fy = this.player.floorY + 0.95;
+      pos.set(px, fy + 0.35, this.player.z - 5.3);
+      look.set(px, fy - 0.8, this.player.z);
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)

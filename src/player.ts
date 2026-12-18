@@ -586,12 +586,12 @@ export class Player {
     add('mixamorigSpine1', X, 0.34);
     add('mixamorigSpine2', X, 0.22);
     add('mixamorigNeck', X, -0.12);
-    add('mixamorigLeftArm', Z, -0.82);
-    add('mixamorigRightArm', Z, 0.82);
-    add('mixamorigLeftArm', Y, 0.38);
-    add('mixamorigRightArm', Y, -0.38);
-    add('mixamorigLeftForeArm', X, -0.58);
-    add('mixamorigRightForeArm', X, -0.58);
+    add('mixamorigLeftArm', Z, -0.82, true);
+    add('mixamorigRightArm', Z, 0.82, true);
+    add('mixamorigLeftArm', Y, 0.38, true);
+    add('mixamorigRightArm', Y, -0.38, true);
+    add('mixamorigLeftForeArm', X, -0.58, true);
+    add('mixamorigRightForeArm', X, -0.58, true);
     // v32: legs together and straight, trailing behind (absolute: the open legs of the run clip are replaced, not added to)
     add('mixamorigLeftUpLeg', X, 0.5, true);
     add('mixamorigRightUpLeg', X, 0.5, true);

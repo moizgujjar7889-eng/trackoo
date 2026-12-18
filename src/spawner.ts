@@ -549,7 +549,7 @@ export class Spawner {
           // moving trains rush towards the player, only in lanes with nothing ahead
           // (a lot of trains just stand still, only some rush at the player)
           const vz = 14 + Math.random() * 5 + diff * 9;
-          const moving = dist > 50 && this.canRush(lx, vz, speed) && this.rushOk(l, dist) && Math.random() < Math.min(0.65, 0.32 + diff * 0.33);
+          const moving = dist > 50 && this.canRush(lx, vz, speed) && this.rushOk(l, dist) && Math.random() < (this.cityMode && !ramp ? 0.85 : Math.min(0.65, 0.32 + diff * 0.33)); // v133: New City: cars mostly drive, not stand
           if (moving) {
             const mlen = this.cityMode ? 7.2 : this.lenFor(style, true);
             this.addTrain(lx, z0 - mlen / 2, mlen, style, vz);
@@ -1305,9 +1305,9 @@ export class Spawner {
           const o = car.obj.clone(true);
           const cz = -C.SPAWN_DIST - car.d / 2;
           o.position.set(side * C.OUTER_X, 0.03, cz);
-          o.rotation.y = side < 0 ? 0 : Math.PI;
+          o.rotation.y = Math.PI; // v133: city cars drive towards the player on the side lanes, they no longer stand still
           this.scene.add(o);
-          this.ambient.push({ obj: o, z: cz, len: car.d, vz: 0, side });
+          this.ambient.push({ obj: o, z: cz, len: car.d, vz: 12 + Math.random() * 8, side });
           this.ambT[s] = 0.5 + Math.random();
           continue;
         }
