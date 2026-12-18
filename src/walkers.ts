@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { C } from './config';
 
 const X = 4.5; // pavement, outside the three lanes (±2.2): decoration only, never hit
@@ -20,11 +21,14 @@ export class Walkers {
   private load() {
     this.started = true;
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    void this.addPolice().catch((e) => console.warn('[Walkers] police', e));
-    for (let i = 0; i < 8; i++) {
+    const people = Array.from({ length: 8 }, (_, i) =>
       gl.loadAsync(`models/extra/walker-${i}.glb`).then((g) => this.add(g.scene, g.animations[0], i))
-        .catch((e) => console.warn('[Walkers]', i, e));
-    }
+        .catch((e) => console.warn('[Walkers]', i, e)));
+    // v135: the big police FBX (3.6 MB) is parsed on the main thread: do it after the people, in its own time slice, not in the same frame as everything else
+    void Promise.all(people)
+      .then(() => new Promise<void>((r) => window.setTimeout(r, 400)))
+      .then(() => this.addPolice())
+      .catch((e) => console.warn('[Walkers] police', e));
   }
 
   /** v113: police officers standing and talking on both pavements (owner's Talking clip on the game's police model) */
@@ -32,8 +36,9 @@ export class Walkers {
     const loader = new FBXLoader();
     const talk = (await loader.loadAsync('models/police/Talk.fbx')).animations[0];
     const bare = (n: string) => n.replace(/^mixamorig\d*/, '');
+    const base = await loader.loadAsync('models/police/Police.fbx'); // v135: parsed ONCE; the second officer is a skeleton-safe clone (it used to parse the 3.6 MB file twice)
     for (const side of [1, -1]) {
-      const model = await loader.loadAsync('models/police/Police.fbx');
+      const model = side === 1 ? base : cloneSkinned(base);
       const bones = new Map<string, string>();
       let hips: THREE.Object3D | undefined;
       model.traverse((o) => {
@@ -93,13 +98,23 @@ export class Walkers {
     this.list.push({ obj, model, hips, mixer, yaw: Math.atan2(b.x - a.x, b.z - a.z), speed, dir });
   }
 
-  update(dt: number, dz: number, show: boolean) {
+  /** v135: how many of the people are drawn at all (Low quality: fewer skinned characters) */
+  private static readonly LIMIT: Record<string, number> = { low: 4, medium: 7, high: 10 };
+
+  update(dt: number, dz: number, show: boolean, quality = 'high') {
     if (show && !this.started) this.load();
+    const limit = Walkers.LIMIT[quality] ?? 10;
+    let n = 0;
     for (const w of this.list) {
-      w.obj.visible = show;
-      if (!show) continue;
+      if (!show) { w.obj.visible = false; continue; }
       w.obj.position.z += dz + w.dir * w.speed * dt;
       if (w.obj.position.z > 10) w.obj.position.z = -60 - Math.random() * 30;
+      // v135: people that are far away (or over the quality limit) are neither animated nor drawn: all of them have frustumCulled off, so they were drawn even when out of sight
+      const z = w.obj.position.z;
+      const near = z < 12 && z > -75 && n < limit;
+      w.obj.visible = near;
+      if (!near) continue;
+      n++;
       w.mixer.update(dt);
       // keep the person on the spot (the clip walks away by itself) and facing the way we move him
       w.obj.rotation.y = (w.dir > 0 ? 0 : Math.PI) - w.yaw;

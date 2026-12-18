@@ -232,32 +232,51 @@ function straightenCar(scene: THREE.Object3D): THREE.Object3D {
   return holder;
 }
 
+/** v135: after prep() every New City car must have its FRONT towards +z (the player). Measured on the real files (headlight / taillight colours + silhouettes):
+ * these five models are built the other way round (front at -z), so they get one extra half turn. All others already face +z. */
+const FRONT_AT_MINUS_Z = new Set(['car-compact', 'car-coupe', 'car-offroad', 'car-sedan', 'car-wagon']);
+
+/** v135: runs one download step of the New City; a step that failed is NOT remembered as done, so the next call retries only that step (no doubled models). */
+async function cityStep(a: Assets, key: string, fn: () => Promise<void>): Promise<void> {
+  const done = (a.cityDone ??= new Set<string>());
+  if (done.has(key)) return;
+  try {
+    await fn();
+    done.add(key);
+  } catch (e) {
+    a.cityFailed = (a.cityFailed ?? 0) + 1;
+    console.warn('[Assets] city step failed:', key, e);
+  }
+}
+
 /** New City only: vehicles and the restaurant street block (public/models/newcity/), already compressed. */
 async function loadNewCity(a: Assets) {
   const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const cars: [string, number][] = [['car-compact', 4.2], ['car-coupe', 4.3], ['car-hatchback', 4.2], ['car-offroad', 4.2], ['car-pickup', 4.8], ['car-sedan', 4.5], ['car-suv', 4.6], ['car-wagon', 4.5], ['police-a', 4.7], ['police-b', 4.5], ['ambulance', 4.8]];
   // v108: 19 buildings from "Low Poly City" by kabukidanshii (CC-BY-4.0); facade turned to +z
   const houses = Array.from({ length: 19 }, (_, i) =>
-    gl.loadAsync(`models/extra/kb-${i + 1}.glb`).then((g) => {
+    cityStep(a, `kb-${i + 1}`, async () => {
+      const g = await gl.loadAsync(`models/extra/kb-${i + 1}.glb`);
       lite(g.scene, false, true);
       a.buildings.push({ ...prep(g.scene, 1, -Math.PI / 2), kind: 'city', only: 'city' });
-    }).catch((e) => console.warn('[Assets] city building missing:', i + 1, e)));
+    }));
   await Promise.all([
     ...houses,
-    ...cars.map(async ([n, len]) => {
-      try {
-        const g = await gl.loadAsync(`models/newcity/${n}.glb`);
-        lite(g.scene);
-        repairNewCityFallbackMaterials(g.scene);
-        const straight = straightenCar(g.scene);
-        const p0 = prep(straight);
-        const yaw = p0.w > p0.d ? Math.PI / 2 : 0;
-        a.props.push({ ...prep(straight, len / Math.max(p0.w, p0.d), yaw), vehicle: true, road: true, only: 'city' });
-      } catch (e) {
-        console.warn('[Assets] new city car missing:', n, e);
-      }
+    ...cars.map(([n, len]) => cityStep(a, `car:${n}`, async () => {
+      const g = await gl.loadAsync(`models/newcity/${n}.glb`);
+      lite(g.scene);
+      repairNewCityFallbackMaterials(g.scene);
+      const straight = straightenCar(g.scene);
+      const p0 = prep(straight);
+      const yaw = (p0.w > p0.d ? Math.PI / 2 : 0) + (FRONT_AT_MINUS_Z.has(n) ? Math.PI : 0);
+      a.props.push({ ...prep(straight, len / Math.max(p0.w, p0.d), yaw), vehicle: true, road: true, only: 'city' });
+    })),
+    cityStep(a, 'street', async () => {
+      const g = await gl.loadAsync('models/newcity/street.glb');
+      lite(g.scene);
+      repairNewCityFallbackMaterials(g.scene);
+      a.street = prep(g.scene);
     }),
-    gl.loadAsync('models/newcity/street.glb').then((g) => { lite(g.scene); repairNewCityFallbackMaterials(g.scene); a.street = prep(g.scene); }).catch((e) => console.warn('[Assets] street missing', e)),
   ]);
 }
 
@@ -330,6 +349,9 @@ export interface Assets {
   powerups: Record<string, THREE.Object3D>; // magnet, jetpack, hoverboard, double, sneakers, barrier
   street?: Prepped; // New City restaurant street block
   cityLoad?: Promise<void>; // v98: set once the New City files have been asked for
+  cityDone?: Set<string>; // v135: download steps of the New City that finished
+  cityFailed?: number; // v135: steps that failed in the last call (the next call retries only those)
+  cityReady?: boolean; // v135: every New City file is here: only then is the city map switched on
   stage?: THREE.Object3D; // v62: the Heroes-page stage (public/models/stage.glb, top face at y 0.4, ~2.9 m wide)
   bikes: Record<string, THREE.Object3D>; // legacy empty map; retained for old save / runtime compatibility
   boards: Record<string, THREE.Object3D>; // the hoverboards you ride (see boards.ts)
@@ -609,55 +631,60 @@ export async function loadLater(a: Assets, wantCity = false): Promise<void> {
 
 /** v98: everything that only the New City shows (road block, cars, parked traffic, skyline) is downloaded only when the city is the chosen map, or on the first time it is chosen. Safe to call many times. */
 export function loadCityAssets(a: Assets): Promise<void> {
+  if (a.cityReady) return Promise.resolve();
+  // v135: a call that is already running is shared; after a failure the next call starts again and only repeats the steps that failed
   return (a.cityLoad ??= (async () => {
+    a.cityFailed = 0;
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  // parked cars, cycle and cycle rickshaw for the New City kerb lanes (same overlap-safe pool as the other city cars)
-  const extra: [string, number, string[]?][] = [['cars', 4.4, ['Tesla', 'Audi', 'Lambo', 'Dodge']], ['cycle', 1.7], ['rick', 2.6]];
-  const pendingTraffic: Promise<unknown>[] = [];
-  for (const [file, len, names] of extra) {
-    pendingTraffic.push(gl.loadAsync(`models/traffic/${file}.glb`).then((g) => {
-      lite(g.scene);
-      g.scene.updateMatrixWorld(true);
-      if (file === 'rick') g.scene.getObjectByName('m14')?.removeFromParent(); // v131: remove the 2.6 x 2.6 m ground plane inside rick.glb (pink tile under the rickshaw, wrong size)
-      // v131: the wheels of the four sports cars are separate top-level nodes of cars.glb: add them to their car (the cars used to float without tyres)
-      const TIRES: Record<string, string[]> = { Tesla: ['TeslaTire001'], Audi: ['AudiTire001'], Lambo: ['Huracan005'], Dodge: ['DodgeTire001'] };
-      const parts = names ? names.map((n) => {
-        const o = g.scene.getObjectByName(n);
-        if (!o) return undefined;
-        const holder = new THREE.Group();
-        for (const nm of [n, ...(TIRES[n] ?? [])]) {
-          const src = g.scene.getObjectByName(nm);
-          if (!src) continue;
-          const c = src.clone(true);
-          src.matrixWorld.decompose(c.position, c.quaternion, c.scale);
-          holder.add(c);
+    // parked cars, cycle and cycle rickshaw for the New City kerb lanes (same overlap-safe pool as the other city cars)
+    const extra: [string, number, string[]?][] = [['cars', 4.4, ['Tesla', 'Audi', 'Lambo', 'Dodge']], ['cycle', 1.7], ['rick', 2.6]];
+    const steps: Promise<void>[] = [];
+    for (const [file, len, names] of extra) {
+      steps.push(cityStep(a, `traffic:${file}`, async () => {
+        const g = await gl.loadAsync(`models/traffic/${file}.glb`);
+        lite(g.scene);
+        g.scene.updateMatrixWorld(true);
+        if (file === 'rick') g.scene.getObjectByName('m14')?.removeFromParent(); // v131: remove the 2.6 x 2.6 m ground plane inside rick.glb (pink tile under the rickshaw, wrong size)
+        // v131: the wheels of the four sports cars are separate top-level nodes of cars.glb: add them to their car (the cars used to float without tyres)
+        const TIRES: Record<string, string[]> = { Tesla: ['TeslaTire001'], Audi: ['AudiTire001'], Lambo: ['Huracan005'], Dodge: ['DodgeTire001'] };
+        const parts = names ? names.map((n) => {
+          const o = g.scene.getObjectByName(n);
+          if (!o) return undefined;
+          const holder = new THREE.Group();
+          for (const nm of [n, ...(TIRES[n] ?? [])]) {
+            const src = g.scene.getObjectByName(nm);
+            if (!src) continue;
+            const c = src.clone(true);
+            src.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+            holder.add(c);
+          }
+          if (n === 'Dodge') { // v131: the Dodge texture is almost pure black (the car looked like a flat silhouette): give the body a deep red tint
+            holder.traverse((o) => {
+              const m = o as THREE.Mesh;
+              if (!m.isMesh) return;
+              const fix = (mt: THREE.Material) => {
+                const sm = mt as THREE.MeshStandardMaterial;
+                if (sm.name !== 'Dodge_Mat') return mt;
+                const k = sm.clone();
+                k.emissive = new THREE.Color(0x7a1a12);
+                k.emissiveIntensity = 0.9;
+                return k;
+              };
+              m.material = Array.isArray(m.material) ? m.material.map(fix) : fix(m.material);
+            });
+          }
+          return holder;
+        }) : [g.scene];
+        for (const part of parts) {
+          if (!part) continue;
+          const p0 = prep(part);
+          a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, road: file === 'cars', only: 'city' });
         }
-        if (n === 'Dodge') { // v131: the Dodge texture is almost pure black (the car looked like a flat silhouette): give the body a deep red tint
-          holder.traverse((o) => {
-            const m = o as THREE.Mesh;
-            if (!m.isMesh) return;
-            const fix = (mt: THREE.Material) => {
-              const sm = mt as THREE.MeshStandardMaterial;
-              if (sm.name !== 'Dodge_Mat') return mt;
-              const k = sm.clone();
-              k.emissive = new THREE.Color(0x7a1a12);
-              k.emissiveIntensity = 0.9;
-              return k;
-            };
-            m.material = Array.isArray(m.material) ? m.material.map(fix) : fix(m.material);
-          });
-        }
-        return holder;
-      }) : [g.scene];
-      for (const part of parts) {
-        if (!part) continue;
-        const p0 = prep(part);
-        a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, road: file === 'cars', only: 'city' });
-      }
-    }).catch((e) => console.warn('[Assets] traffic', file, e)));
-  }
+      }));
+    }
     // v102: owner's civil vehicle pack. big = used on the road, the others only stand at the kerb
-    pendingTraffic.push(gl.loadAsync('models/traffic/civil.glb').then((g) => {
+    steps.push(cityStep(a, 'civil', async () => {
+      const g = await gl.loadAsync('models/traffic/civil.glb');
       lite(g.scene);
       const list: [string, number, boolean][] = [['ambulance', 5.5, true], ['garbage_truck', 7, true], ['fire_truck', 8, true], ['towtruck', 6, true], ['citybus', 9, true], ['school_bus', 8.5, true], ['rdservtruck', 5.3, true], ['taxi', 4.2, false]];
       for (const [name, len, big] of list) {
@@ -672,19 +699,23 @@ export function loadCityAssets(a: Assets): Promise<void> {
         const p0 = prep(part);
         a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, road: true, big, only: 'city' });
       }
-    }).catch((e) => console.warn('[Assets] civil vehicles', e)));
+    }));
     // v105: owner's police car, parked at the kerb
-    pendingTraffic.push(gl.loadAsync('models/extra/police-new.glb').then((g) => {
+    steps.push(cityStep(a, 'police-new', async () => {
+      const g = await gl.loadAsync('models/extra/police-new.glb');
       lite(g.scene);
       const p0 = prep(g.scene);
       a.props.push({ ...prep(g.scene, 4.2 / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, road: true, only: 'city' });
-    }).catch((e) => console.warn('[Assets] police car', e)));
-    await Promise.all([
-      loadNewCity(a),
-      gl.loadAsync('models/extra/skyline.glb').then((g) => { lite(g.scene); a.skyline = prep(g.scene); }).catch((e) => console.warn('[Assets] skyline missing', e)),
-    ]);
-    // the traffic loaders above run on their own; give them time to finish before reporting done
-    await Promise.all(pendingTraffic);
+    }));
+    steps.push(cityStep(a, 'skyline', async () => {
+      const g = await gl.loadAsync('models/extra/skyline.glb');
+      lite(g.scene);
+      a.skyline = prep(g.scene);
+    }));
+    steps.push(loadNewCity(a));
+    await Promise.all(steps);
+    if ((a.cityFailed ?? 0) === 0) a.cityReady = true;
+    else a.cityLoad = undefined; // some file did not come: the next call retries just those
   })());
 }
 

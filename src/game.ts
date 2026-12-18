@@ -45,7 +45,7 @@ export class Game {
 
   /** people on the pavements: New City only, and not on the Heroes page */
   private walk(dt: number, dz: number) {
-    (this.walkers ??= new Walkers(this.scene)).update(dt, dz, this.spawner.cityMode && (this.state !== 'menu' || this.menuTab !== 'characters'));
+    (this.walkers ??= new Walkers(this.scene)).update(dt, dz, this.spawner.cityMode && (this.state !== 'menu' || this.menuTab !== 'characters'), this.save.quality);
   }
   private walkers?: Walkers;
   private sparks: THREE.Sprite[] = [];
@@ -721,26 +721,39 @@ export class Game {
   }
 
   /** v108: late building downloads are done */
-  refreshScenery() { this.world.refresh(); }
+  refreshScenery() {
+    this.applyMap(); // v135: the saved map is switched on only now that every file of it is here (no half-loaded city at start-up)
+    this.world.refresh();
+  }
 
   /** v85: put the chosen map on: building set + ground (world.ts) and a warmer evening light on the New City; cheap and safe to call often */
+  /** v135: the New City download is running (buttons locked, a later tap cannot flip the map back and forth) / how many times it failed */
+  private mapLoading = false;
+  private cityTries = 0;
+  private cityGaveUp = false;
+
   private applyMap() {
-    const city = this.save.map === 'city' && this.save.ownedMaps.includes('city');
-    this.world.setMap(city ? 'city' : 'karachi');
-    this.sets?.setCity(city); // v117: no railway tunnel / station / bridge in the New City
-    if (this.spawner.cityMode !== city) {
-      this.spawner.cityMode = city; // v89: buses / trucks on a road instead of trains on rails
-      if (this.state === 'menu') this.spawner.menuScene();
+    const wantCity = this.save.map === 'city' && this.save.ownedMaps.includes('city');
+    // v135: the city is shown only when all its files are here (or after two failed downloads: then with what there is); never in the middle of a run
+    const city = wantCity && (!!this.assets.cityReady || this.cityGaveUp);
+    if (this.state !== 'run') {
+      this.world.setMap(city ? 'city' : 'karachi');
+      this.sets?.setCity(city); // v117: no railway tunnel / station / bridge in the New City
+      if (this.spawner.cityMode !== city) {
+        this.spawner.cityMode = city; // v89: buses / trucks on a road instead of trains on rails
+        if (this.state === 'menu') this.spawner.menuScene();
+      }
+      this.sun?.color.setHex(city ? 0xffc890 : 0xfff0d0);
+      this.hemi?.color.setHex(city ? 0xffe6d0 : 0xffffff);
     }
-    this.sun?.color.setHex(city ? 0xffc890 : 0xfff0d0);
-    this.hemi?.color.setHex(city ? 0xffe6d0 : 0xffffff);
+    const shown = this.spawner.cityMode;
     const k = document.getElementById('mapK') as HTMLButtonElement | null;
     const c = document.getElementById('mapC') as HTMLButtonElement | null;
-    if (k) { k.textContent = city ? 'USE' : 'PLAYING'; k.disabled = !city; }
+    if (k) { k.textContent = shown ? 'USE' : 'PLAYING'; k.disabled = !shown || this.mapLoading; }
     if (c) {
       const owned = this.save.ownedMaps.includes('city');
-      c.textContent = city ? 'PLAYING' : owned ? 'USE' : 'UNLOCK';
-      c.disabled = city;
+      c.textContent = shown ? 'PLAYING' : this.mapLoading ? 'LOADING' : owned ? 'USE' : 'UNLOCK';
+      c.disabled = shown || this.mapLoading;
     }
   }
 
@@ -883,17 +896,33 @@ export class Game {
     document.querySelectorAll<HTMLElement>('[data-x]').forEach((el) => { el.textContent = rate[el.dataset.x!] ?? ''; });
     // maps: Trackoo is always open; the New City costs diamonds once, then it is just selected / deselected
     const mapmsg = (t: string) => { const e = document.getElementById('mapmsg'); if (e) e.textContent = t; };
-    bind('mapK', () => { this.save.map = 'karachi'; writeSave(this.save); this.refreshMenu(); mapmsg(''); });
+    bind('mapK', () => {
+      if (this.mapLoading) return;
+      this.save.map = 'karachi'; writeSave(this.save); this.refreshMenu(); mapmsg('');
+    });
     bind('mapC', () => {
+      if (this.mapLoading) return; // v135: one download at a time
       if (!this.save.ownedMaps.includes('city')) {
         if (this.save.diamonds < ECON.mapCityDiamonds) { mapmsg(`Need ${ECON.mapCityDiamonds} diamonds`); return; }
         this.save.diamonds -= ECON.mapCityDiamonds; this.save.ownedMaps.push('city'); audio.milestone(); playClap();
         writeSave(this.save); // paid once: saved before the city files are downloaded
       }
       // v98: the New City files are downloaded the first time it is chosen; the map switches when they are here
+      this.mapLoading = true;
       mapmsg('Loading city...');
-      loadCityAssets(this.assets).catch(() => { /* a missing file only means fewer props */ }).then(() => {
-        this.save.map = 'city'; writeSave(this.save); this.refreshMenu(); mapmsg('NEW CITY ready');
+      this.refreshMenu();
+      loadCityAssets(this.assets).catch(() => { /* handled below through cityReady */ }).then(() => {
+        this.mapLoading = false;
+        if (this.assets.cityReady) {
+          this.cityTries = 0;
+          this.save.map = 'city'; writeSave(this.save); this.refreshMenu(); mapmsg('NEW CITY ready');
+        } else if (++this.cityTries >= 2) {
+          // second failed try: play the city with the files that did arrive (a missing file only means fewer cars / buildings)
+          this.cityGaveUp = true;
+          this.save.map = 'city'; writeSave(this.save); this.refreshMenu(); mapmsg('NEW CITY ready (some files are missing: check your connection and reload)');
+        } else {
+          this.refreshMenu(); mapmsg('Some city files did not load. Check your connection and tap USE again.');
+        }
       });
     });
     bind('xg1', () => buyGold(1)); bind('xg10', () => buyGold(10));
@@ -1334,6 +1363,7 @@ export class Game {
   private startGame() {
     this.ensureTrap();
     if (!this.ready) return;
+    this.applyMap(); // v135: a map that finished loading while the menu was not showing is put on before the run starts
     this.spawner.reset();
     this.endPower(true);
     this.dist = 0;
@@ -1582,7 +1612,7 @@ export class Game {
     if (this.state !== 'run' || this.paused || this.power || this.resuming) return;
     if (this.elapsed < this.rideCoolT) return;
     // v32: the hoverboard (with the skin chosen in the Shop) is always there; if you bought and equipped the bike, the bike comes instead
-    const ride = 'hoverboard' as const; // v126: motorbike removed from the game (no animation available); only the hoverboard is ridden
+    const ride: 'hoverboard' | 'bike' = this.save.equippedRide === 'bike' && this.save.ownedRides.includes('bike') ? 'bike' : 'hoverboard'; // use the equipped ride on double-tap; never spawn a road pickup
     this.rideCoolT = this.elapsed + 30;
     this.takePower(ride);
   }

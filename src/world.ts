@@ -61,6 +61,7 @@ export class World {
   setMap(id: 'karachi' | 'city') {
     if (id === this.mapId) return;
     this.mapId = id;
+    this.streetCount = 0; // v135: the street block pattern starts the same way on every switch
     this.bag = [];
     this.lastTpl = undefined;
     this.sandMat.color.setHex(id === 'city' ? 0x3d4046 : 0xd8c39a);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { C } from './config';
-import type { Assets, Kit } from './assets';
+import type { Assets, Kit, Prepped } from './assets';
 import { PASS_STYLES, LOCOS, CARS, WALK_FAMILIES } from './assets';
 import { makeCoinGeometry } from './coinFbx';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -17,7 +17,13 @@ const roofRootY = (roofWorldY: number) => roofWorldY - C.FLOOR_Y;
 const ROOF_STEP = 1.2; // a roof up to this much higher than the feet is stepped onto, never a crash
 const ROOF_CATCH = 1.9; // a runner who comes from a roof / ramp / sneakers jump is caught by the next roof if his feet are at most this far below it (crossing a gap between two trains)
 const ROOF_CLEAR = 0.05; // feet rest a hair above the roof so they never sink into it
-const roofTop = (roofWorldY: number) => Math.max(roofRootY(roofWorldY) - ROOF_STEP, 2.3);
+// Low city skate decks are only 1.2 m high: use their real walkable surface as
+// the collision ceiling. The old 2.3 m minimum made a jump onto/over the deck
+// collide with an invisible 2.3 m wall. Full-height train roofs keep the step-up
+// allowance used for crossing between carriages.
+const roofTop = (roofWorldY: number) => roofWorldY <= C.PLAYER_H + C.FLOOR_Y
+  ? roofRootY(roofWorldY)
+  : Math.max(roofRootY(roofWorldY) - ROOF_STEP, 2.3);
 const RAMP_L = 8; // length of a ramp in front of a train (the row gap is at least 14 m)
 // EVERY train is a walkable one now (same flat roof): changing from roof to roof sideways can never crash into a freight wagon
 const STYLES: TrainStyle[] = ['br']; // v26: the LHB coach (train_lhb.glb) is no longer spawned: its simplified mesh had torn faces and no engine. Code kept, just not used. // two thirds Kenney carriages, one third the Indian Railway LHB coach (public/models/world/train_lhb.glb)
@@ -148,6 +154,7 @@ export class Spawner {
   ambient: Ambient[] = [];
   onHorn: () => void = () => {};
   private ambT = [2, 5];
+  private sideSpeed = [14, 14]; // v135: speed of the New City cars on the left / right outer lane
   private stars: CoinPool; // the normal coins
   private dollars: CoinPool; // the special $ coins (jetpack coin lines, worth 2)
   private patternIndex = 0;
@@ -973,11 +980,19 @@ export class Spawner {
     return g;
   }
 
+  /** v135: road cars of the New City, cached (the list only changes when the city files arrive) */
+  private roadCars?: { n: number; list: Prepped[] };
+  private cityRoadCars(): Prepped[] {
+    const n = this.a.props.length;
+    if (!this.roadCars || this.roadCars.n !== n) this.roadCars = { n, list: this.a.props.filter((p) => p.only === 'city' && p.vehicle && p.road !== false) };
+    return this.roadCars.list;
+  }
+
   private cityVehicles(len: number) {
-    // Road traffic uses only road cars (assets.ts normalises them to 4.2–4.8 m).
+    // Road traffic uses only road cars (assets.ts normalises them to 4.2–4.8 m, front towards +z = the player).
     // Cycles are normalised to 1.7 m and rickshaws to 2.6 m, but both remain
     // kerbside scenery: never stretch either into a road convoy / obstacle.
-    const all = this.a.props.filter((p) => p.only === 'city' && p.vehicle && p.road !== false);
+    const all = this.cityRoadCars();
     if (!all.length) {
       const g = new THREE.Group();
       const m = new THREE.Mesh(this.vehicleGeo(len, Math.floor(Math.random() * Spawner.VEH_COLORS.length)), this.vehMat);
@@ -986,20 +1001,27 @@ export class Spawner {
     const g = new THREE.Group();
     const n = Math.max(1, Math.round(len / 7.2));
     const ul = len / n;
+    const GAP = 0.35; // two cars of a ramp pair stand nose to tail: no empty stretch that still has a hit-box
     let maxRoof = 0, maxHalfWidth = 0;
+    const placed: { w: THREE.Group; d: number }[] = [];
     for (let i = 0; i < n; i++) {
       const car = all[Math.floor(Math.random() * all.length)];
       // Keep the source model's proportions; shrink uniformly only if its length
       // exceeds the available slot. No independent width/height/length stretching.
-      const k = Math.min(1, Math.max(0.1, (ul - 0.55) / Math.max(car.d, 0.01)));
+      const k = Math.min(1, Math.max(0.1, (ul - GAP) / Math.max(car.d, 0.01)));
       const w = new THREE.Group();
       w.add(car.obj.clone(true));
       w.scale.setScalar(k);
-      w.position.z = -len / 2 + (i + 0.5) * ul;
       g.add(w);
+      placed.push({ w, d: car.d * k });
       maxHalfWidth = Math.max(maxHalfWidth, car.w * k * 0.5);
       maxRoof = Math.max(maxRoof, car.h * k);
     }
+    // lay the cars out nose to tail and centre the whole row on the group origin: the hit-box (userData.len) is then exactly what is drawn
+    const total = placed.reduce((t, c) => t + c.d, 0) + GAP * (n - 1);
+    let z = -total / 2;
+    for (const c of placed) { c.w.position.z = z + c.d / 2; z += c.d + GAP; }
+    g.userData.len = total; // v135: a car is shorter than its 7.2 m slot: the hit-box follows the real car (it used to be the whole slot: invisible walls in front of / behind every car)
     g.userData.hw = Math.max(1.0, Math.min(1.55, maxHalfWidth));
     g.userData.roof = Math.max(1.4, Math.min(Spawner.VEH_ROOF, maxRoof));
     return g;
@@ -1064,15 +1086,17 @@ export class Spawner {
     const roof = g.userData.roof as number | undefined;
     // every train with a flat roof can be stood on, also an oncoming one: landing on its roof is not a hit (the roof carries the runner back)
     const walk = !!roof;
-    const hit = (g.userData.len as number | undefined) ?? len; // a single car is shorter than its slot
+    const own = g.userData.len as number | undefined; // New City: the real length of the cars (shorter than the slot)
+    const hit = own ?? len; // a single car is shorter than its slot
     this.obstacles.push({ kind: 'train', x, z, pz: z, len: hit, hw, y0: 0.4, y1: walk && roof ? roof : 3.6, vz, walk, obj: g });
-    if (walk && roof && vz === 0 && !g.userData.len) {
-      const near = z + len / 2; // end of the train that faces the player
+    if (walk && roof && vz === 0) {
+      const near = z + hit / 2; // end of the vehicle that faces the player
       if (ramp) this.addRamp(x, near, roof);
-      this.coinLine(x, roof + 0.9, Math.max(8, Math.min(36, Math.floor((len - 4) / C.COIN_GAP_UP))), C.COIN_GAP_UP, near - 2); // at least eight coins on every walkable roof
+      // coins on the roof only as far as the roof really goes (a short car carries a short line, never one that hangs in the air behind it)
+      const n = own ? Math.floor((hit - 1.2) / C.COIN_GAP_UP) + 1 : Math.max(8, Math.min(36, Math.floor((len - 4) / C.COIN_GAP_UP)));
+      if (n >= 2) this.coinLine(x, roof + 0.9, n, C.COIN_GAP_UP, near - (own ? 0.6 : 2)); // at least eight coins on every walkable railway roof
     }
   }
-
   private skateParts?: { deck: THREE.BufferGeometry; rail: THREE.BufferGeometry; dm: THREE.Material; rm: THREE.Material };
 
   private addSkate(x: number, z0: number) {
@@ -1293,25 +1317,29 @@ export class Spawner {
       this.ambT[s] -= dt;
       if (this.ambT[s] > 0) continue;
       const side = s === 0 ? -1 : 1;
+      // v135 New City: a steady stream of road vehicles on each outer lane. All cars of one lane drive at the same speed, so a fast one can never run into a slow one
+      // ahead of it, and the next car comes as soon as the last one has left the spawn point (before: one car per lane at a time, the lane stayed empty most of the time).
+      // Only road vehicles: the cycle and the rickshaw are kerb scenery and no longer race along the lane at 12 - 20 m/s.
+      if (this.cityMode) {
+        const cars = this.cityRoadCars();
+        if (cars.length) {
+          const mine = this.ambient.filter((m) => m.side === side);
+          if (!mine.length) this.sideSpeed[s] = 12 + Math.random() * 8;
+          if (mine.some((m) => m.z - m.len / 2 < -C.SPAWN_DIST + 30)) continue; // the last car is still near the spawn point: wait for it to move on
+          const car = cars[Math.floor(Math.random() * cars.length)];
+          const o = car.obj.clone(true); // the front of every city vehicle points to +z (assets.ts), i.e. at the player: right for traffic that drives towards him
+          const cz = -C.SPAWN_DIST - car.d / 2;
+          o.position.set(side * C.OUTER_X, 0.03, cz);
+          this.scene.add(o);
+          this.ambient.push({ obj: o, z: cz, len: car.d, vz: this.sideSpeed[s], side });
+          this.ambT[s] = 0.9 + Math.random() * 1.8;
+          continue;
+        }
+      }
       // v27: a second parked train may follow on the same side track (never behind a moving one: it would drive through it)
       const onSide = this.ambient.filter((m) => m.side === side);
       if (onSide.some((m) => m.vz > 0 || m.z - m.len / 2 < -C.SPAWN_DIST + 10)) continue;
       const oncoming = onSide.length === 0 && Math.random() < 0.45;
-      // New City: standing cars, police cars and ambulances on the outer lanes (the moving traffic stays buses)
-      if (this.cityMode && !oncoming) {
-        const cars = this.a.props.filter((p) => p.only === 'city');
-        if (cars.length) {
-          const car = cars[Math.floor(Math.random() * cars.length)];
-          const o = car.obj.clone(true);
-          const cz = -C.SPAWN_DIST - car.d / 2;
-          o.position.set(side * C.OUTER_X, 0.03, cz);
-          o.rotation.y = Math.PI; // v133: city cars drive towards the player on the side lanes, they no longer stand still
-          this.scene.add(o);
-          this.ambient.push({ obj: o, z: cz, len: car.d, vz: 12 + Math.random() * 8, side });
-          this.ambT[s] = 0.5 + Math.random();
-          continue;
-        }
-      }
       const style = STYLES[Math.floor(Math.random() * STYLES.length)];
       const len = this.cityMode ? 7.2 :
         style === 'lhb' ? this.lenFor('lhb', oncoming) : style === 'br' ? [22, 44][Math.floor(Math.random() * 2)] : oncoming ? [12, 24][Math.floor(Math.random() * 2)] : [12, 24, 36][Math.floor(Math.random() * 3)];

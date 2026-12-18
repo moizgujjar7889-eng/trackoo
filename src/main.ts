@@ -1,6 +1,6 @@
 import './share';
 import { installExtras } from './extras';
-import { loadAssets, loadRest, loadLater } from './assets';
+import { loadAssets, loadRest, loadLater, loadCityAssets } from './assets';
 import { Game } from './game';
 import { loadSave } from './save';
 import { installArt } from './uiart';
@@ -68,7 +68,12 @@ window.setTimeout(() => {
     // stage 2 (trains, power-ups) opens PLAY; stage 3 (trees, street props, more buildings) loads while you play
     loadRest(assets)
       .then(() => { game.useStage(); return game.onAssetsReady(); })
-      .then(() => { const sv = loadSave(); return loadLater(assets, sv.map === 'city' && sv.ownedMaps.includes('city')); })
+      .then(() => {
+        const sv = loadSave();
+        const city = sv.map === 'city' && sv.ownedMaps.includes('city');
+        // v135: with the New City saved, its files download at the same time as the other scenery (not after it), so the city appears sooner
+        return Promise.all([loadLater(assets, false), city ? loadCityAssets(assets) : Promise.resolve()]);
+      })
       .then(() => game.refreshScenery()) // v98: the New City files are fetched only when that map is chosen
       .catch((e) => console.warn('[Assets] background loading problem', e));
   } catch (e) {

@@ -8,6 +8,9 @@ const dist = new URL('../dist/', import.meta.url).pathname;
 // folders left out of the offline download (none: every file in public/ is used by the game)
 // v27: the big character folders are cached when a character is used (the service worker caches everything it fetches), not all at install time
 const SKIP_DIRS = ['models/zayn/', 'models/police/', 'models/obsidian/', 'models/cotton/', 'models/world/train_lhb.glb', 'models/world/coach.glb', 'models/world/tile.glb', 'models/owner_originals/stage_original.glb', 'models/owner_originals/roadshow_stage.glb', 'models/owner_originals/lightning_low_poly.glb'];
+// v135: the New City files are only needed when that map is played: they are saved in the second step (after the game has started), not at install time
+const CITY_PARTS = ['models/newcity/', 'models/traffic/', 'models/extra/kb-', 'models/extra/skyline.glb', 'models/extra/walker-', 'models/extra/police-new.glb'];
+SKIP_DIRS.push(...CITY_PARTS);
 const SKIP_FILES = ['sw.js', 'precache.json'];
 
 const files = [];
@@ -23,7 +26,7 @@ const list = files
   .filter((f) => !SKIP_FILES.includes(f) && !f.endsWith('.map') && !SKIP_DIRS.some((d) => f.startsWith(d)))
   .sort();
 // v79: the hero folders left out above are saved right after the game has started, so every hero works offline
-const rest = files.filter((f) => ['models/police/', 'models/obsidian/', 'models/cotton/'].some((d) => f.startsWith(d))).sort();
+const rest = files.filter((f) => ['models/police/', 'models/obsidian/', 'models/cotton/', ...CITY_PARTS].some((d) => f.startsWith(d))).sort();
 // the page itself first, so the app shell is cached even if the download is interrupted
 list.unshift('./');
 const hash = createHash('sha1');

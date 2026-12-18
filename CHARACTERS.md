@@ -1,16 +1,16 @@
 # Characters
 
-| id (folder) | name | source | rig | price (gold bars) |
-|---|---|---|---|---|
-| zayn | Saffron | original hero | 49 bones | free |
-| ember | Ember | red tee, black trousers | 33 bones | 30 gold |
-| marble | Marble | black spiky hair, plaid | 65 | 35 gold |
-| cobalt | Cobalt | blue lightning tee, orange sneakers | 65 | 40 gold |
-| coral | Coral | pink hoodie, long hair | 65 | 45 gold |
-| maple | Maple | denim, auburn hair | 65 | 55 gold |
-| lagoon | Lagoon | teal hair, plaid skirt | 65 | 65 gold |
-| obsidian | Obsidian | black long shirt, white trousers, curly brown hair | 65 | 80 gold |
-| cotton | Cotton | white top, pleated skirt, short curly hair | 65 | 100 gold |
+All characters use the standard Mixamo skeleton (`mixamorig:`), so every animation clip fits every character.
+Files: `public/models/<id>/Character.fbx` (+ `Idle.fbx` where the character has its own idle). Shared clips: `public/models/shared/`.
 
-Names are shown in the menu only: change them in `src/player.ts` (`kid(...)`, and the `name` of the first entry). Prices: `CHAR_PRICE` in `src/game.ts`.
-Adding one more: put `Character.fbx` (+ `Idle.fbx`) in `public/models/<id>/`, add a `kid(...)` line and a price. See CHANGES.md for hip scales.
+| id | name | notes |
+| --- | --- | --- |
+| ember | Ember | default hero |
+| marble | Marble | |
+| cobalt | Cobalt | |
+| obsidian | Obsidian | its idle is the one the Fall / Land / Ride clips were made on |
+| cotton | Cotton | her supplied clip is a one-time "idle to walk": she uses the shared idle |
+
+Removed: Saffron and Coral (v47), Lagoon (v62; her `public/models/lagoon/` files are still in the project but not used).
+The police officer (`public/models/police/`) is not selectable: it chases the runner and, in the New City, stands on the pavement.
+The character table is `SETS` in `src/player.ts`.
