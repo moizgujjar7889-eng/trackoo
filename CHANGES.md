@@ -1,5 +1,20 @@
 # Changes
 
+## v136 (part 3)
+
+- Moving trains / cars: slow at the start (6-9 m/s), faster and faster the further you run (up to about 29 m/s).
+- Two cars one behind the other (New City ramp pairs): they stood nose to tail, so you could walk from one roof to the next. Now they are separate cars with a gap (0.45 x speed, 8-26 m) that has to be jumped; without a jump the runner drops and hits the front of the next car. Roof runs: same rule, first car is one car.
+- New patterns: a wall of low barriers over all three lanes (jump), a wall of high barriers (slide), one low + one high barrier side by side.
+- Hoverboard: the camera is higher and a little further back.
+
+## v136 (part 2)
+
+- Slide sound: the take that was used built up and was loudest at its end (after the slide); now the take that starts loud.
+- Heroes stage: cheering / clapping start at once (files are loaded early and played from 1.3 s, they used to fade in over 1.7 s).
+- Chakra platform turns all the time (full circle) on the home / shop / missions pages.
+- Hoverboard: goes straight, no banking or sway.
+- Jetpack flight: arms lie straight along the body (hands in line).
+
 ## v136
 
 - Game Over: the real fall clip now plays and stays on the ground (the slow 'defeated' clip, almost without movement, cut it short). The panel opens after the fall (1.7 s). Everything between the camera and the hero (trains, cars, ramps, coins) is removed, so the hero is always in view (before: the camera was often inside a train or behind a coin).
