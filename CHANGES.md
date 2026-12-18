@@ -1,5 +1,13 @@
 # Changes
 
+## v136
+
+- Game Over: the real fall clip now plays and stays on the ground (the slow 'defeated' clip, almost without movement, cut it short). The panel opens after the fall (1.7 s). Everything between the camera and the hero (trains, cars, ramps, coins) is removed, so the hero is always in view (before: the camera was often inside a train or behind a coin).
+- Shield pick-up no longer lies on the road (it is still a Shop start boost).
+- Motorbikes removed completely (code paths, saves, files). Only skateboards / hoverboards are left.
+- New City ramps are narrower than the car behind them, so the cars can be seen.
+- Low graphics: pixel ratio 1.5 instead of 1.0 (was blurry).
+
 ## v135 (checked and fixed from the v134 zip)
 
 New City
