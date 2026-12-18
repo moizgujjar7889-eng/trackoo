@@ -409,7 +409,7 @@ export class Spawner {
   }
 
   private spawnPower() {
-    const bag: PowerType[] = ['magnet', 'magnet', 'jetpack', 'double', 'sneakers', 'shield', 'shield'];
+    const bag: PowerType[] = ['magnet', 'magnet', 'jetpack', 'double', 'sneakers']; // v136: the shield no longer lies on the road (it is still a start boost from the Shop)
     // v125: equipped bikes/boards are activated only by double-tap; never spawn a bike pickup on the road.
     const type = bag[Math.floor(Math.random() * bag.length)];
     const obj = this.makePowerObj(type);
@@ -1091,7 +1091,8 @@ export class Spawner {
     this.obstacles.push({ kind: 'train', x, z, pz: z, len: hit, hw, y0: 0.4, y1: walk && roof ? roof : 3.6, vz, walk, obj: g });
     if (walk && roof && vz === 0) {
       const near = z + hit / 2; // end of the vehicle that faces the player
-      if (ramp) this.addRamp(x, near, roof);
+      // v136: in the New City the ramp is narrower than the car (it was as wide as the car and as high as its roof: it hid the whole car from the player)
+      if (ramp) this.addRamp(x, near, roof, RAMP_L, own ? Math.min(C.LANE_K, (hw * 0.72) / 1.15) : C.LANE_K);
       // coins on the roof only as far as the roof really goes (a short car carries a short line, never one that hangs in the air behind it)
       const n = own ? Math.floor((hit - 1.2) / C.COIN_GAP_UP) + 1 : Math.max(8, Math.min(36, Math.floor((len - 4) / C.COIN_GAP_UP)));
       if (n >= 2) this.coinLine(x, roof + 0.9, n, C.COIN_GAP_UP, near - (own ? 0.6 : 2)); // at least eight coins on every walkable railway roof
@@ -1225,7 +1226,7 @@ export class Spawner {
   }
 
   /** A wooden ramp in front of a train: low end towards the player, as high as the roof where it meets the train */
-  private addRamp(x: number, near: number, roof: number, L = RAMP_L) {
+  private addRamp(x: number, near: number, roof: number, L = RAMP_L, wK: number = C.LANE_K) {
     const key = `${roof.toFixed(2)}_${L}`;
     let geo = this.rampGeos.get(key);
     if (!geo) {
@@ -1246,9 +1247,9 @@ export class Spawner {
     if (!this.rampMats) this.rampMats = this.makeRampMats();
     const g = new THREE.Mesh(geo, this.rampMats);
     const z = near + L / 2;
-    g.scale.x = C.LANE_K;
+    g.scale.x = wK;
     this.place(g, x, z);
-    this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15 * C.LANE_K, y0: 0, y1: roof, vz: 0, obj: g });
+    this.obstacles.push({ kind: 'ramp', x, z, pz: z, len: L, hw: 1.15 * wK, y0: 0, y1: roof, vz: 0, obj: g });
   }
 
   /** "Save me": remove everything between zFront (ahead, negative) and zBack (behind the runner, positive) so he restarts in clear track. */
@@ -1265,6 +1266,17 @@ export class Spawner {
       if (p.z < zFront || p.z > zBack) continue;
       this.scene.remove(p.obj);
       this.powerItems.splice(i, 1);
+    }
+  }
+
+  /** v136: Game Over: the camera stands in front of the hero, so everything between the camera and him (trains, cars, ramps, coins) is removed. */
+  clearView(zFront: number, zBack: number) {
+    this.clearAround(zFront, zBack);
+    for (const pool of [this.stars, this.dollars]) {
+      for (let i = pool.items.length - 1; i >= 0; i--) {
+        const c = pool.items[i];
+        if (c.z >= zFront && c.z <= zBack) pool.free(c);
+      }
     }
   }
 

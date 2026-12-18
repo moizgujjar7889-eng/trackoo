@@ -16,8 +16,5 @@ export interface BikeDef {
   peg: [number, number, number];
 }
 export const BIKE_LENGTH = 2.7;
-export const BIKES: BikeDef[] = [
-  { id: 'retro', name: 'Retro Bike', file: 'models/bikes/bk_retro.glb', price: gold(20), speed: 1.15, seat: [0, 0.97, 0.06], grip: [0.3, 1.08, -0.5], peg: [0.26, 0.28, 0.02] },
-  { id: 'speed', name: 'Speed Bike', file: 'models/bikes/bk_speed.glb', price: gold(40), speed: 1.3, seat: [0, 0.98, 0.06], grip: [0.3, 1.05, -0.52], peg: [0.26, 0.3, 0.04] },
-];
+export const BIKES: BikeDef[] = []; // v136: motorbikes removed from the game (only skateboards / hoverboards are left)
 export const bikeDef = (id: string | undefined) => BIKES.find((b) => b.id === id);

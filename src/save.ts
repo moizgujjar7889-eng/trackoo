@@ -149,6 +149,7 @@ export function migrateBoards(d: SaveData, validIds: string[]): boolean {
 export function migrateBikes(d: SaveData, validIds: string[]): boolean {
   const before = JSON.stringify([d.ownedBikes, d.bike, d.ownedRides, d.equippedRide]);
   d.ownedBikes = d.ownedBikes.filter((id) => validIds.includes(id));
+  d.ownedRides = d.ownedRides.filter((r) => r !== 'bike'); // v136: no bikes any more
   if (d.ownedRides.includes('bike') && d.ownedBikes.length === 0 && validIds.length) d.ownedBikes = [validIds[0]];
   if (d.ownedBikes.length && !d.ownedRides.includes('bike')) d.ownedRides.push('bike');
   if (!d.ownedBikes.includes(d.bike)) d.bike = d.ownedBikes[0] ?? '';

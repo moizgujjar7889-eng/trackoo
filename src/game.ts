@@ -145,6 +145,7 @@ export class Game {
   private kmShown = 0;
   private skyFall = false; // protected from the end of the jetpack until safely down
   private deadT = 0;
+  private viewCleared = false; // v136: the Game Over view is cleared once per death
   private newBestRun = false;
   private hudT = 0;
   private camHigh = false; // jetpack: the camera follows the runner up to the flight height
@@ -1352,7 +1353,7 @@ export class Game {
 
   private applyQuality(quality: GraphicsQuality) {
     const dpr = window.devicePixelRatio || 1;
-    const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 2) : Math.min(dpr, 2);
+    const ratio = quality === 'low' ? Math.min(dpr, 1.5) : Math.min(dpr, 2); // v136: Low was 1.0 = blurry on phones
     document.body.dataset.q = quality;
     this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize(); this.resScale = 1;
     const fog = this.scene.fog as THREE.Fog | null;
@@ -1378,7 +1379,7 @@ export class Game {
     this.goldRun = 0;
     this.score = 0;
     this.shake = 0;
-    this.deadT = 0;
+    this.deadT = 0; this.viewCleared = false;
     this.newBestRun = false;
     this.paused = false;
     this.buf = null;
@@ -1444,7 +1445,7 @@ export class Game {
     this.clearShield();
     this.deadHit = hit && (hit.kind === 'train' || hit.kind === 'container') ? hit : undefined;
     if (this.deadHit) this.player.z = THREE.MathUtils.clamp(this.deadHit.z + this.deadHit.len / 2 + 0.9, 0, 4);
-    this.deadT = 0;
+    this.deadT = 0; this.viewCleared = false;
     this.shake = 0.5;
     this.player.die(!!this.deadHit);
     const why = document.getElementById('overWhy'); // small line on the game-over card: what killed the runner (helps to report bugs)
@@ -1569,6 +1570,7 @@ export class Game {
     } else if (this.state === 'dead') {
       this.player.setBlink(false, 0);
       this.deadT += dt;
+      if (!this.viewCleared && this.deadT > 0.5) { this.viewCleared = true; this.spawner.clearView(-16, 6); }
       this.speed *= Math.exp(-dt * 6);
       const dz = this.speed * dt;
       this.world.update(dz);
@@ -1579,7 +1581,7 @@ export class Game {
         this.player.z = THREE.MathUtils.clamp(Math.max(this.player.z, front), 0, 4);
       }
       this.player.update(dt, 0);
-      if (this.deadT > 1.0 && $('over').classList.contains('hidden')) this.showGameOver();
+      if (this.deadT > 1.7 && $('over').classList.contains('hidden')) this.showGameOver();
     } else if (this.state === 'menu') {
       this.spawner.update(0, dt, 0, 0); // side trains keep passing behind the menu
       this.walk(dt, 0);
@@ -1612,7 +1614,7 @@ export class Game {
     if (this.state !== 'run' || this.paused || this.power || this.resuming) return;
     if (this.elapsed < this.rideCoolT) return;
     // v32: the hoverboard (with the skin chosen in the Shop) is always there; if you bought and equipped the bike, the bike comes instead
-    const ride: 'hoverboard' | 'bike' = this.save.equippedRide === 'bike' && this.save.ownedRides.includes('bike') ? 'bike' : 'hoverboard'; // use the equipped ride on double-tap; never spawn a road pickup
+    const ride: 'hoverboard' | 'bike' = 'hoverboard'; // v136: bikes removed // use the equipped ride on double-tap; never spawn a road pickup
     this.rideCoolT = this.elapsed + 30;
     this.takePower(ride);
   }
@@ -1821,7 +1823,7 @@ export class Game {
     this.spawner.clearAround(-18, 8); // aage peeche ki rukawatein hatao
     this.player.revive();
     this.state = 'run';
-    this.deadT = 0;
+    this.deadT = 0; this.viewCleared = false;
     this.deadHit = undefined;
     this.invuln = 3; // 3 sec koi takkar nahi
     this.stumbleT = 0;

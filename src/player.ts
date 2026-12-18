@@ -907,7 +907,9 @@ export class Player {
 
   /** v125: explicitly play the selected hero's defeated/slumped pose when the Game Over screen opens. */
   showGameOverPose() {
-    if (this.actions.defeated) this.play('defeated', true);
+    // v136: the real fall (Die clip, the same one the run uses) plays and stays lying; it is not cut short by the slow 'defeated' clip
+    if (this.current === 'die' || this.current === 'hit') return;
+    this.play('die', true);
   }
 
   /** @param hard head-on hit against a train / container: thrown backwards (Hit clip; falls back to Die) */
@@ -1334,9 +1336,8 @@ export class Player {
         if (a) a.timeScale = THREE.MathUtils.clamp(speed / 20, 1.0, 1.5);
       }
       // v84: the crash clip ends with the runner lying on the ground: hold it there (the rest of the clip gets up again)
-      if (this.current === 'die') { const da = this.actions.die; if (da && da.time >= 1.85) { da.time = 1.85; da.paused = true; this.downFor += dt; } }
-      if (this.current !== 'die') this.downFor = 0;
-      if (this.downFor > 0.8 && this.actions.defeated) { this.downFor = 0; this.play('defeated', true); }
+      if (this.current === 'die' || this.current === 'hit') { const da = this.actions[this.current]; if (da && da.time >= 1.85) { da.time = 1.85; da.paused = true; this.downFor += dt; } }
+      if (this.current !== 'die' && this.current !== 'hit') this.downFor = 0;
       this.restorePedalPose();
       this.mixer.update(dt);
       this.applyPedal(dt);
