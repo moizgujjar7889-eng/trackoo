@@ -1592,7 +1592,7 @@ export class Game {
       this.police.hide(); this.dog.reset(); // v62: the menu shows only the hero, standing in the middle of the ring
       const onChakra = this.menuTab === 'play' || this.menuTab === 'shop' || this.menuTab === 'missions' || this.menuTab === 'settings' || this.menuTab === 'maps' || this.menuTab === 'exchange' || this.menuTab === 'rewards';
       this.chakra.visible = onChakra;
-      if (onChakra) { this.player.root.position.y += this.chakraH; this.chakra.position.set(this.player.root.position.x, C.FLOOR_Y, this.player.root.position.z); }
+      if (onChakra) { this.chakra.rotation.y += dt * 0.9; this.player.root.position.y += this.chakraH; this.chakra.position.set(this.player.root.position.x, C.FLOOR_Y, this.player.root.position.z); }
       this.menuRing.visible = false;
       this.podium.visible = this.menuTab === 'characters';
       if (this.podium.visible) { this.podium.position.x = this.player.root.position.x; this.podium.position.z = this.player.root.position.z; }
@@ -1886,8 +1886,8 @@ export class Game {
       const up = this.camHigh ? 0 : THREE.MathUtils.clamp((cy - 4.3) / 6, 0, 1);
       const onRoof = this.player.floorY > 1 && this.player.hover <= 0 ? 1 : 0; // v34: on a train roof the camera goes higher and looks further ahead, so the view is never blocked
       const onBoard = this.power?.type === 'hoverboard' ? 1 : 0; // v40: higher camera on the board, so the track ahead stays visible
-      pos.set(px, 3.1 + lift + 0.5 * onRoof + 1.1 * onBoard, 5.4 + 0.6 * onRoof + 0.5 * onBoard);
-      look.set(px * 0.7, 1.3 + cy, -12 + 7 * up - 8 * onRoof);
+      pos.set(px, 3.1 + lift + 0.5 * onRoof + 2.3 * onBoard, 5.4 + 0.6 * onRoof + 1.6 * onBoard); // v136: higher and a bit further back on the hoverboard: the track ahead is easy to see
+      look.set(px * 0.7, 1.3 + cy - 0.5 * onBoard, -12 + 7 * up - 8 * onRoof);
     }
     const k = 1 - Math.exp(-dt * (this.state === 'menu' ? 4 : 10));
     this.camPos.lerp(pos, k);

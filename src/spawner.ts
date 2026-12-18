@@ -499,18 +499,20 @@ export class Spawner {
       rowLen = this.spawnCoinRow(z0, lanes);
       if (!early && Math.random() < 0.3) this.spawnToken(3, Math.floor(Math.random() * 3)); // v27: a gold bar also lies in the open coin rows (the row has no obstacle)
     } else if (early ? true : r < cLow) {
-      // low barriers (jump)
-      const n = diff > 0.3 && Math.random() < 0.4 ? 2 : 1;
+      // low barriers (jump). v136: more variety: sometimes a wall over all three lanes (jump), sometimes one low and one high barrier side by side
+      const n = diff > 0.15 && Math.random() < 0.22 ? 3 : diff > 0.3 && Math.random() < 0.4 ? 2 : 1;
+      const mixed = n === 2 && Math.random() < 0.5;
       for (let k = 0; k < n; k++) {
         const x = C.LANES[lanes[k]];
+        if (mixed && k === 1) { this.addHigh(x, z0 - 0.3); this.coinLine(x, 0.6, 4, C.COIN_GAP, z0 + 3); continue; }
         this.addLow(x, z0 - 0.3);
         this.coinArc(x, z0 - 0.3);
       }
-      this.coinLine(C.LANES[lanes[2]], 0.9, 7, C.COIN_GAP, z0);
+      if (n < 3) this.coinLine(C.LANES[lanes[2]], 0.9, 7, C.COIN_GAP, z0);
       rowLen = 8;
     } else if (r < cHigh) {
-      // high barriers (slide)
-      const n = diff > 0.3 && Math.random() < 0.4 ? 2 : 1;
+      // high barriers (slide); v136: sometimes a wall over all three lanes
+      const n = diff > 0.2 && Math.random() < 0.2 ? 3 : diff > 0.3 && Math.random() < 0.4 ? 2 : 1;
       for (let k = 0; k < n; k++) {
         const x = C.LANES[lanes[k]];
         this.addHigh(x, z0 - 0.3);
@@ -555,12 +557,13 @@ export class Spawner {
         else {
           // moving trains rush towards the player, only in lanes with nothing ahead
           // (a lot of trains just stand still, only some rush at the player)
-          const vz = 14 + Math.random() * 5 + diff * 9;
+          const vz = 6 + Math.random() * 3 + diff * 20; // v136: trains come slowly at the start and get faster the further you run
           const moving = dist > 50 && this.canRush(lx, vz, speed) && this.rushOk(l, dist) && Math.random() < (this.cityMode && !ramp ? 0.85 : Math.min(0.65, 0.32 + diff * 0.33)); // v133: New City: cars mostly drive, not stand
           if (moving) {
             const mlen = this.cityMode ? 7.2 : this.lenFor(style, true);
             this.addTrain(lx, z0 - mlen / 2, mlen, style, vz);
-          } else this.addTrain(lx, z0 - len / 2, len, style, 0, ramp);
+          } else if (this.cityMode && ramp) rowLen = Math.max(rowLen, this.addCityRampPair(lx, z0, speed));
+          else this.addTrain(lx, z0 - len / 2, len, style, 0, ramp);
         }
       }
       const freeLanes = [0, 1, 2].filter((l) => !blocked.includes(l));
@@ -576,6 +579,24 @@ export class Spawner {
     this.roofCool--;
     const gap = Math.max(14, speed * (0.9 - 0.3 * diff));
     this.cursor = dist + rowLen + gap;
+  }
+
+  /**
+   * v136: New City: two cars one behind the other. They used to stand nose to tail (0.35 m apart), so you could walk from one roof to the next.
+   * Now there is a gap you have to JUMP (a runner who does not jump drops into the gap and hits the front of the next car).
+   * Returns the length of the whole pair.
+   */
+  private addCityRampPair(x: number, z0: number, speed: number): number {
+    const gap = THREE.MathUtils.clamp(speed * 0.45, 8, 26);
+    const first = this.obstacles.length;
+    this.addTrain(x, z0 - 3.6, 7.2, 'br', 0, true);
+    const car = this.obstacles[first];
+    const near2 = z0 - 7.2 - gap;
+    this.addTrain(x, near2 - 3.6, 7.2, 'br', 0, false);
+    if (car?.walk) {
+      for (let k = 0; k <= 6; k++) this.addCoin(x, car.y1 + 0.9 + 1.7 * Math.sin((Math.PI * k) / 6), z0 - 7.2 - (gap * k) / 6);
+    }
+    return 14.4 + gap;
   }
 
   /** A rushing train may only spawn if it can never catch an obstacle ahead of it in the same lane */
@@ -613,10 +634,10 @@ export class Spawner {
   private spawnRoofRun(lane: number, z0: number, speed: number): number {
     const x = C.LANES[lane];
     const count = Math.random() < 0.5 ? 2 : 3;
-    const gap = THREE.MathUtils.clamp(speed * 0.45, 8, 20);
+    const gap = THREE.MathUtils.clamp(speed * 0.45, 8, 26); // v136: wide enough that a runner who does not jump drops (more than ROOF_CATCH) and hits the next car
     let near = z0; // end of the next train that faces the player
     for (let i = 0; i < count; i++) {
-      const len = this.cityMode ? (i === 0 ? 14.4 : 7.2) : (6 + Math.floor(Math.random() * 3)) * 4.8; // 6-8 carriages
+      const len = this.cityMode ? 7.2 : (6 + Math.floor(Math.random() * 3)) * 4.8; // 6-8 carriages
       const first = this.obstacles.length;
       this.addTrain(x, near - len / 2, len, 'br', 0, i === 0);
       const train = this.obstacles[first];
