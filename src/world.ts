@@ -13,7 +13,7 @@ import { C } from './config';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets, BuildingTpl, Prepped, PropTpl } from './assets';
 
-/** Endless scrolling Karachi: railway tracks, buildings, palms, wires, gantry sign, landmarks. */
+/** Endless scrolling Trackoo: railway tracks, buildings, palms, wires, gantry sign, landmarks. */
 export class World {
   readonly root = new THREE.Group();
   private segs: THREE.Group[] = [];
@@ -52,21 +52,6 @@ export class World {
 
   private signImg!: CanvasImageSource;
   private wraps = 0;
-  private cityIdx = 0;
-  private readonly CITIES: [string, string][] = [
-    ['KARACHI', 'کراچی'],
-    ['HYDERABAD', 'حیدرآباد'],
-    ['MULTAN', 'ملتان'],
-    ['BAHAWALPUR', 'بہاولپور'],
-    ['LAHORE', 'لاہور'],
-    ['FAISALABAD', 'فیصل آباد'],
-    ['RAWALPINDI', 'راولپنڈی'],
-    ['ISLAMABAD', 'اسلام آباد'],
-    ['PESHAWAR', 'پشاور'],
-    ['QUETTA', 'کوئٹہ'],
-    ['SUKKUR', 'سکھر'],
-    ['SIALKOT', 'سیالکوٹ'],
-  ];
   private assetsRef?: Assets;
   private bModel?: THREE.Group;
   private tpls: BuildingTpl[] = [];
@@ -208,7 +193,7 @@ export class World {
       this.segs.push(seg);
       this.root.add(seg);
     }
-    this.showGantry(this.segs[1]); // the first sign: Karachi
+    this.showGantry(this.segs[1]); // the first sign: TRACKOO
   }
 
   /**
@@ -257,7 +242,7 @@ export class World {
     if (!this.skyline && this.assetsRef?.skyline) this.mountSkyline();
     if (this.skyline) this.skyline.visible = this.mapId === 'city';
     for (const s of this.segs) {
-      // Karachi-only structures never show in the road city; the bridge also never covers the segment with the city-name sign
+      // Trackoo-rail-only structures never show in the road city; the bridge also never covers the segment with the sign
       const lm = s.userData.landmark as THREE.Object3D | undefined;
       if (lm && this.mapId === 'city') lm.visible = false;
       const br = s.userData.bridge as THREE.Object3D | undefined;
@@ -287,7 +272,7 @@ export class World {
     ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
     g.add(ground);
-    g.userData.ground = ground; // v115: gravel ballast = Karachi rail bed only; hidden in the New City
+    g.userData.ground = ground; // v115: gravel ballast = Trackoo rail bed only; hidden in the New City
     ground.visible = this.mapId !== 'city';
     for (const s of [-1, 1]) {
       const p = new THREE.Mesh(this.paveGeo, this.paveMat);
@@ -353,7 +338,7 @@ export class World {
     arm.position.set(0, 8.7, 0);
     g.add(arm);
     rail_poles.push(arm);
-    g.userData.railPoles = rail_poles; // v115: railway electric poles + arm: Karachi only
+    g.userData.railPoles = rail_poles; // v115: railway electric poles + arm: Trackoo rail only
     for (const o of rail_poles) o.visible = this.mapId !== 'city';
     const wires = new THREE.LineSegments(this.wireGeo, this.wireMat);
     wires.visible = this.mapId !== 'city';
@@ -371,7 +356,7 @@ export class World {
   /** Next building from a shuffled bag: every model shows up before any model repeats. */
   private nextBuilding(): BuildingTpl {
     if (!this.bag.length) {
-      // v85: each map has its own set: Karachi = everything that is not marked `only`; the New City = every 'city' building, the ghetto houses included
+      // v85: each map has its own set: Trackoo rail = everything that is not marked `only`; the New City = every 'city' building, the ghetto houses included
       let pool = this.tpls.filter((t) => (this.mapId === 'city' ? t.kind === 'city' : !t.only));
       // v108: the New City uses its own varied set, without the shared white / green houses
       if (this.mapId === 'city') { const own = this.tpls.filter((t) => t.only === 'city'); if (own.length >= 8) pool = own; }
@@ -575,7 +560,6 @@ export class World {
     const gg = seg.userData.gantry as THREE.Group | undefined;
     const tex = seg.userData.signTex as THREE.CanvasTexture | undefined;
     if (!gg || !tex) return;
-    const [en, ur] = this.CITIES[this.cityIdx++ % this.CITIES.length];
     const cv = tex.image as HTMLCanvasElement;
     const c = cv.getContext('2d')!;
     c.clearRect(0, 0, 512, 256);
@@ -587,33 +571,13 @@ export class World {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.direction = 'ltr';
-    c.font = "bold 58px system-ui, Arial, sans-serif";
+    c.font = "bold 84px system-ui, Arial, sans-serif";
     c.lineJoin = 'round';
-    c.lineWidth = 9;
+    c.lineWidth = 12;
     c.strokeStyle = '#0a2a6e';
-    c.strokeText('TRACKOO', 256, 64);
+    c.strokeText('TRACKOO', 256, 128);
     c.fillStyle = '#ffd23d';
-    c.fillText('TRACKOO', 256, 64);
-    c.fillStyle = '#0f5a2e';
-    c.strokeStyle = '#f4e2b0';
-    c.lineWidth = 3;
-    c.beginPath();
-    c.roundRect(146, 110, 220, 112, 14);
-    c.fill();
-    c.stroke();
-    c.fillStyle = '#ffffff';
-    c.direction = 'rtl';
-    let fs = 56;
-    c.font = `bold ${fs}px 'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',Arial,serif`;
-    while (c.measureText(ur).width > 196 && fs > 24) {
-      fs -= 4;
-      c.font = `bold ${fs}px 'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Urdu Typesetting','Segoe UI',Arial,serif`;
-    }
-    c.fillText(ur, 256, 152);
-    c.direction = 'ltr';
-    c.fillStyle = '#ffd24a';
-    c.font = "bold 22px system-ui, Arial, sans-serif";
-    c.fillText(en, 256, 201);
+    c.fillText('TRACKOO', 256, 128);
     tex.needsUpdate = true;
     gg.visible = true;
   }

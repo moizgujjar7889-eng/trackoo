@@ -8,6 +8,12 @@ export class HeroStage {
   private fill: THREE.DirectionalLight;
   private blob: THREE.Mesh;
   private head?: THREE.Object3D;
+  private fitBox?: THREE.Box3;
+  private fitKey = -1;
+  private fitPts: THREE.Vector3[] = []; // v130: corners of every stage mesh (podium space): a tighter fit than the 8 corners of one big box
+  private fitView?: { dist: number; ox: number; oy: number; W: number; H: number };
+  private rect?: { x0: number; x1: number; y0: number; y1: number };
+  private rectAt = 0;
   private q = new THREE.Quaternion();
   // v67 (opt-in, add ?straight=1 to the address): stand the hero upright on the Heroes page whatever its idle clip does
   private static readonly STRAIGHT = typeof location !== 'undefined' && /[?&]straight=1/.test(location.search);
@@ -46,7 +52,7 @@ export class HeroStage {
       const clearColor = new THREE.Color();
       const clearAlpha = r.getClearAlpha();
       r.getClearColor(clearColor);
-      r.setClearColor(0x04050d, 1);
+      r.setClearColor(0x0a1a48, 1);
       r.clear();
       r.setClearColor(clearColor, clearAlpha);
     } else {
@@ -80,7 +86,7 @@ export class HeroStage {
     });
     const originalRootY = runner.position.y;
     if (Number.isFinite(lowestFoot)) {
-      runner.position.y += (floor + 0.10) - lowestFoot;
+      runner.position.y += (floor + 0.03) - lowestFoot;
       runner.updateMatrixWorld(true);
     }
 
@@ -111,35 +117,72 @@ export class HeroStage {
       }
     }
 
-    // Fit the complete stage and the animated character, not a fixed pixel estimate.
-    // This keeps the LCD, stage edges, head and feet inside both narrow and tall phones.
+    // v125: fit the whole stage (rig, screens, crowd) into the free rectangle between the top bar and the hero card.
+    // The box is measured once per stage state (beams and confetti ignored), so the camera never pulses while the hero dances.
     podium.updateWorldMatrix(true, true);
-    runner.updateWorldMatrix(true, true);
-    const bounds = new THREE.Box3().setFromObject(podium);
-    bounds.expandByObject(runner);
-    if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(p.x, floor + height * 0.5, p.z), new THREE.Vector3(4, height + 2, 2));
-    const size = bounds.getSize(this._a);
-    const center = bounds.getCenter(this._b);
-    const aspect = W / H;
-    this.cam.aspect = aspect;
-    this.cam.fov = 22;
-    this.cam.zoom = 1;
-    this.cam.updateProjectionMatrix();
-    const tanV = Math.tan(THREE.MathUtils.degToRad(this.cam.fov * 0.5));
-    const tanH = tanV * aspect;
-    const fitY = (size.y * 0.5) / Math.max(tanV, 0.001);
-    const stageWidthFraction = 0.68; // reserve the right-side information-card column
-    const fitX = (size.x * 0.5) / Math.max(tanH * stageWidthFraction, 0.001);
-    const fitZ = size.z * 0.5;
-    const distance = (Math.max(fitX, fitY, fitZ, 4) + size.z * 0.5) * 1.18;
-    const direction = new THREE.Vector3(0, 0.075, 1).normalize();
-    const viewCenterX = W * 0.34;
-    this.cam.position.copy(center).addScaledVector(direction, distance);
-    this.cam.lookAt(center);
-    this.cam.setViewOffset(W, H, W * 0.5 - viewCenterX, 0, W, H);
-    this.cam.near = Math.max(0.05, distance / 100);
-    this.cam.far = Math.max(200, distance * 8);
+    if (this.fitKey !== podium.children.length || !this.fitBox) {
+      const inv = new THREE.Matrix4().copy(podium.matrixWorld).invert();
+      const bx = new THREE.Box3();
+      const pts: THREE.Vector3[] = [];
+      podium.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.geometry) return;
+        for (let a: THREE.Object3D | null = m; a; a = a.parent) if (a.name === 'stageCrowd') return; // v130: crowd is not part of the fit
+        const mat = m.material as THREE.Material & { blending?: number };
+        if (Array.isArray(m.material) ? false : mat.blending === THREE.AdditiveBlending) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const mb = new THREE.Box3().copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+        bx.union(mb);
+        for (let i = 0; i < 8; i++) pts.push(new THREE.Vector3(i & 1 ? mb.max.x : mb.min.x, i & 2 ? mb.max.y : mb.min.y, i & 4 ? mb.max.z : mb.min.z));
+      });
+      if (!bx.isEmpty()) { this.fitBox = bx; this.fitPts = pts; this.fitKey = podium.children.length; this.fitView = undefined; }
+    }
+    const bounds = this.fitBox ? this.fitBox.clone().applyMatrix4(podium.matrixWorld) : new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(p.x, floor + height * 0.5, p.z), new THREE.Vector3(4, height + 2, 2));
+    bounds.expandByPoint(this._a.set(p.x, floor + height * 1.1, p.z));
+    if (this.rectAt++ % 20 === 0 || !this.rect) {
+      const bar = document.getElementById('pageBar')?.getBoundingClientRect();
+      const card = document.getElementById('heroCard')?.getBoundingClientRect();
+      const top = Math.max(0, (bar?.bottom ?? 56)) + 4;
+      const bot = card && card.height > 0 ? card.top - 6 : H * 0.7;
+      this.rect = { x0: 3, x1: W - 3, y0: top, y1: Math.max(top + 120, bot) };
+    }
+    const R = this.rect!;
+    const rw = R.x1 - R.x0, rh = R.y1 - R.y0;
+    this.cam.aspect = W / H; this.cam.fov = 25; this.cam.zoom = 1;
+    this.cam.near = 0.05; this.cam.far = 400;
     this.cam.layers.set(1);
+    const ctr = bounds.getCenter(this._b);
+    const dirv = new THREE.Vector3(0, Math.sin(0.2), Math.cos(0.2));
+    // v130: the fit (6 passes over every stage corner) runs only when the rectangle / stage changes, not every frame
+    if (!this.fitView || this.fitView.W !== W || this.fitView.H !== H || this.rectAt % 20 === 1) {
+      const pts: THREE.Vector3[] = this.fitPts.length ? this.fitPts.map((q) => q.clone().applyMatrix4(podium.matrixWorld)) : [];
+      if (!pts.length) for (let i = 0; i < 8; i++) pts.push(new THREE.Vector3(i & 1 ? bounds.max.x : bounds.min.x, i & 2 ? bounds.max.y : bounds.min.y, i & 4 ? bounds.max.z : bounds.min.z));
+      pts.push(new THREE.Vector3(p.x, floor + height * 1.1, p.z));
+      let dist = Math.max(bounds.getSize(this._a).length() * 1.6, 3);
+      let minX = 0, maxX = 0, minY = 0, maxY = 0;
+      for (let it = 0; it < 6; it++) {
+        this.cam.clearViewOffset();
+        this.cam.updateProjectionMatrix();
+        this.cam.position.copy(ctr).addScaledVector(dirv, dist);
+        this.cam.lookAt(ctr);
+        this.cam.updateMatrixWorld(true);
+        minX = minY = Infinity; maxX = maxY = -Infinity;
+        for (const q of pts) {
+          this._a.copy(q).project(this.cam);
+          const px = (this._a.x * 0.5 + 0.5) * W, py = (0.5 - this._a.y * 0.5) * H;
+          if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py;
+        }
+        dist *= Math.max((maxX - minX) / rw, (maxY - minY) / rh);
+      }
+      this.fitView = { dist, ox: (minX + maxX) / 2 - (R.x0 + R.x1) / 2, oy: (minY + maxY) / 2 - (R.y0 + R.y1) / 2, W, H };
+    }
+    const fv = this.fitView;
+    this.cam.clearViewOffset();
+    this.cam.updateProjectionMatrix();
+    this.cam.position.copy(ctr).addScaledVector(dirv, fv.dist);
+    this.cam.lookAt(ctr);
+    this.cam.updateMatrixWorld(true);
+    this.cam.setViewOffset(W, H, fv.ox, fv.oy, W, H);
     this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld(true);
 

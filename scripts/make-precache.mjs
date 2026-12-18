@@ -27,7 +27,7 @@ const rest = files.filter((f) => ['models/police/', 'models/obsidian/', 'models/
 // the page itself first, so the app shell is cached even if the download is interrupted
 list.unshift('./');
 const hash = createHash('sha1');
-for (const f of [...list, ...rest]) if (f !== './') hash.update(f + statSync(join(dist, f)).size);
+for (const f of [...list, ...rest]) if (f !== './') hash.update(f).update(readFileSync(join(dist, f))); // v99: the file CONTENT counts, not only name and size (a v98 to v99 text change kept the same cache id)
 const build = hash.digest('hex').slice(0, 10);
 
 writeFileSync(join(dist, 'precache.json'), JSON.stringify({ core: list, rest }));

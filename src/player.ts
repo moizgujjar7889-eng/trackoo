@@ -905,6 +905,11 @@ export class Player {
     this.play('slide', true, C.SLIDE_T);
   }
 
+  /** v125: explicitly play the selected hero's defeated/slumped pose when the Game Over screen opens. */
+  showGameOverPose() {
+    if (this.actions.defeated) this.play('defeated', true);
+  }
+
   /** @param hard head-on hit against a train / container: thrown backwards (Hit clip; falls back to Die) */
   die(hard = false) {
     this.alive = false;

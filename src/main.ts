@@ -12,7 +12,7 @@ try {
   const gl = document.createElement('canvas').getContext('webgl2') as WebGL2RenderingContext | null;
   const ext = gl?.getExtension('EXT_texture_filter_anisotropic');
   const max = ext && gl ? (gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) : 1;
-  THREE.Texture.DEFAULT_ANISOTROPY = Math.max(1, Math.min(4, max));
+  THREE.Texture.DEFAULT_ANISOTROPY = Math.max(1, max);
 } catch { /* keep the default */ }
 
 // v79: once the game is up, the service worker completes the offline copy and reports back
@@ -59,6 +59,7 @@ window.setTimeout(() => {
     });
     const game = new Game(document.getElementById('app')!, assets);
     await game.init();
+    if (/[?&]debug=1/.test(location.search)) (window as unknown as { __game: unknown }).__game = game; // test hook only with ?debug=1
     document.body.classList.add('ready');
     loading.classList.add('fade');
     setTimeout(() => loading.classList.add('hidden'), 520);

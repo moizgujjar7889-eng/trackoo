@@ -157,7 +157,7 @@ export class Game {
     if (migrateBikes(this.save, BIKES.map((b) => b.id))) writeSave(this.save); // v62: so are the motorbikes
     if (this.save.missions.length === 0) { this.save.missions = newMissionSet(this.save.missionSet); writeSave(this.save); }
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.pr = Math.min(window.devicePixelRatio || 1, 2);
+    this.pr = Math.min(window.devicePixelRatio || 1, 2); // v130: never above 2 (sharp, and 2.5 x costs 56 % more pixels)
     this.renderer.setPixelRatio(this.pr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = false; // real-time shadows were the biggest slowdown; the player keeps a blob shadow
@@ -320,6 +320,15 @@ export class Game {
     if (this.loopStarted) return;
     this.loopStarted = true;
     this.clock.start();
+    // v130: ?fps=1 shows a small FPS / draw-call overlay (for checking a real phone)
+    let fpsEl: HTMLDivElement | null = null;
+    let fpsN = 0, fpsT = 0;
+    if (/[?&]fps=1/.test(location.search)) {
+      fpsEl = document.createElement('div');
+      fpsEl.id = 'fpsOverlay';
+      fpsEl.style.cssText = 'position:fixed;left:6px;bottom:34px;z-index:99999;padding:3px 8px;border-radius:8px;background:rgba(5,13,36,.85);border:1px solid #ffd76a;color:#ffd76a;font-size:12px;line-height:1.3;font-weight:700;pointer-events:none;white-space:pre';
+      document.body.appendChild(fpsEl);
+    }
     const loop = () => {
       requestAnimationFrame(loop);
       const raw = this.clock.getDelta();
@@ -330,6 +339,14 @@ export class Game {
       if (this.state === 'menu' && this.menuTab === 'characters') this.heroStage.render(this.renderer, this.scene, this.camera, this.player.root, this.podium, (this.player as unknown as { shadow?: THREE.Object3D }).shadow, C.VISUAL_H);
       else this.renderer.render(this.scene, this.camera);
       this.grabFace();
+      if (fpsEl) {
+        fpsN++; fpsT += raw;
+        if (fpsT >= 0.5) {
+          const r = this.renderer.info.render;
+          fpsEl.textContent = `${Math.round(fpsN / fpsT)} FPS  ${this.state}\n${r.calls} calls  ${Math.round(r.triangles / 1000)}k tri  x${this.pr.toFixed(2)}`;
+          fpsN = 0; fpsT = 0;
+        }
+      }
     };
     loop();
   }
@@ -864,7 +881,7 @@ export class Game {
     // the rates written on the exchange rows always come from economy.ts
     const rate: Record<string, string> = { cpg: fmt(ECON.coinsPerGold), gsell: fmt(ECON.goldSellCoins), gpd: String(ECON.goldPerDiamond), dsell: String(ECON.diamondSellGold), map: String(ECON.mapCityDiamonds) };
     document.querySelectorAll<HTMLElement>('[data-x]').forEach((el) => { el.textContent = rate[el.dataset.x!] ?? ''; });
-    // maps: Karachi is always open; the New City costs diamonds once, then it is just selected / deselected
+    // maps: Trackoo is always open; the New City costs diamonds once, then it is just selected / deselected
     const mapmsg = (t: string) => { const e = document.getElementById('mapmsg'); if (e) e.textContent = t; };
     bind('mapK', () => { this.save.map = 'karachi'; writeSave(this.save); this.refreshMenu(); mapmsg(''); });
     bind('mapC', () => {
@@ -918,8 +935,10 @@ export class Game {
   /** v62: one shop card per motorbike (bikes.ts): buy with gold, then use / take off. */
   private bikeEls = new Map<string, { status: HTMLElement; btn: HTMLButtonElement }>();
   private renderBikeCards() {
+    const BIKES_REMOVED = (() => true)();
     const host = document.getElementById('bikeCards');
     if (!host) return;
+    if (BIKES_REMOVED) { host.style.display = 'none'; return; } // v126: bikes removed from the shop (saved bike data is kept untouched)
     host.textContent = '';
     for (const b of BIKES) {
       const card = document.createElement('div');
@@ -1276,8 +1295,8 @@ export class Game {
       this.ratioCheckT += raw;
       if (this.ratioCheckT > 4 && this.elapsed > 8) {
         this.ratioCheckT = 0;
-        if (this.frameEma > (1 / 45) && this.resScale > 0.8) this.pendingCut = true; // sustained below 45 fps: lower resolution after the run
-        else if (this.frameEma > (1 / 40) && this.save.quality !== 'low') this.pendingStep = true; // v82: resolution is already at its floor and it is still slow: next graphics level down after the run
+        if (false && this.frameEma > (1 / 45) && this.resScale > 0.8) this.pendingCut = true; // v125: preserve crisp output; do not auto-soften the game
+        else if (false && this.frameEma > (1 / 40) && this.save.quality !== 'low') this.pendingStep = true; // v125: preserve selected texture/render quality; no automatic softening
       }
       return;
     }
@@ -1304,7 +1323,7 @@ export class Game {
 
   private applyQuality(quality: GraphicsQuality) {
     const dpr = window.devicePixelRatio || 1;
-    const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 1.6) : Math.min(dpr, 2);
+    const ratio = quality === 'low' ? 1 : quality === 'medium' ? Math.min(dpr, 2) : Math.min(dpr, 2);
     document.body.dataset.q = quality;
     this.renderer.setPixelRatio(ratio); this.pr = ratio; this.resize(); this.resScale = 1;
     const fog = this.scene.fog as THREE.Fog | null;
@@ -1563,7 +1582,7 @@ export class Game {
     if (this.state !== 'run' || this.paused || this.power || this.resuming) return;
     if (this.elapsed < this.rideCoolT) return;
     // v32: the hoverboard (with the skin chosen in the Shop) is always there; if you bought and equipped the bike, the bike comes instead
-    const ride = this.save.equippedRide === 'bike' && this.save.ownedRides.includes('bike') ? 'bike' : 'hoverboard';
+    const ride = 'hoverboard' as const; // v126: motorbike removed from the game (no animation available); only the hoverboard is ridden
     this.rideCoolT = this.elapsed + 30;
     this.takePower(ride);
   }
@@ -1738,6 +1757,7 @@ export class Game {
   }
 
   private showGameOver() {
+    this.player.showGameOverPose(); // v125: all crash types transition to the selected hero's sad defeated animation
     $('overScore').textContent = String(this.score);
     $('overBest').textContent = String(this.save.best);
     $('overCoins').textContent = String(this.coinsRun);
@@ -1748,8 +1768,8 @@ export class Game {
     btn.classList.toggle('hidden', !canRevive);
     btn.disabled = this.save.coins < cost;
     btn.textContent = this.save.coins < cost ? `\u25B6 CONTINUE · NEED ${fmt(cost)} COINS` : `\u25B6 CONTINUE · ${fmt(cost)} COINS`;
-    const oh = document.querySelector('#over .o-hero') as HTMLImageElement | null;
-    if (oh) { oh.onerror = () => { oh.onerror = null; oh.src = 'ui/o_hero.webp'; }; oh.src = `ui/over_${this.player.charId}.webp`; }
+    // v125: the live 3D player remains behind the translucent Game Over panel;
+    // Player's defeated clip supplies the selected hero's sad/slumped animation.
     this.show('hud', false);
     this.show('over', true);
   }
@@ -1815,9 +1835,16 @@ export class Game {
         look.set(0.9, -0.1, 0);
       } // close: the runner fills about half of the screen height (was 6.2 m away = a third); a little above him so he sits low, clear of the logo
     } else if (this.state === 'dead') {
-      // come close so the fallen runner does not look tiny
-      pos.set(px + 0.5, 2.2 + cy, 3.6 + this.player.z);
-      look.set(px, 0.4 + cy, this.player.z);
+      // v129: camera in FRONT of the hero (he runs towards -z). It follows the hero's real bounding box, so the face and the sad
+      // pose stay in the frame even when the defeated clip moves or lowers the body.
+      const vis = (this.player as unknown as { visual?: THREE.Object3D }).visual;
+      let cx = px, cyy = 1.1 + cy, cz = this.player.z, hh = 1.8;
+      if (vis) {
+        const bb = new THREE.Box3().setFromObject(vis);
+        if (!bb.isEmpty()) { cx = (bb.min.x + bb.max.x) / 2; cyy = (bb.min.y + bb.max.y) / 2; cz = (bb.min.z + bb.max.z) / 2; hh = Math.max(0.8, bb.max.y - bb.min.y); }
+      }
+      pos.set(cx, cyy - 0.45, cz - Math.max(4.6, hh * 3.0)); // further back and aimed a little lower: the hero sits between the banner and the score cards
+      look.set(cx, cyy - 0.5, cz);
     } else {
       // Subway-Surfer style chase camera: higher and further back
       // the camera stays in the runner's own lane (the lane next to it can hold a train that passes right beside the camera)

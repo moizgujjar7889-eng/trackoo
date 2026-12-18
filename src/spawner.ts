@@ -403,7 +403,7 @@ export class Spawner {
 
   private spawnPower() {
     const bag: PowerType[] = ['magnet', 'magnet', 'jetpack', 'double', 'sneakers', 'shield', 'shield'];
-    if (this.equippedRide && this.equippedRide !== 'hoverboard') bag.push(this.equippedRide, this.equippedRide); // v34: no hoverboard pick-ups (it only comes with a double tap)
+    // v125: equipped bikes/boards are activated only by double-tap; never spawn a bike pickup on the road.
     const type = bag[Math.floor(Math.random() * bag.length)];
     const obj = this.makePowerObj(type);
     if (!obj) return;
@@ -974,46 +974,34 @@ export class Spawner {
   }
 
   private cityVehicles(len: number) {
-    const all = this.a.props.filter((p) => p.only === 'city' && p.vehicle);
-    const big = all.filter((p) => p.big);
-    const cars = big.length ? big : all; // v102: tall trucks on the road, so they are not stretched up to the roof height
-    // v111: most single slots are a normal car (hatchback, sedan, taxi...) at its real shape, with a hit-box to match
-    const small = all.filter((p) => !p.big);
-    if (len <= 7.2 && small.length && Math.random() < 0.6) {
-      const car = small[Math.floor(Math.random() * small.length)];
-      const k = Math.min(2.3 / car.w, 6 / car.d);
+    // Road traffic uses only road cars (assets.ts normalises them to 4.2–4.8 m).
+    // Cycles are normalised to 1.7 m and rickshaws to 2.6 m, but both remain
+    // kerbside scenery: never stretch either into a road convoy / obstacle.
+    const all = this.a.props.filter((p) => p.only === 'city' && p.vehicle && p.road !== false);
+    if (!all.length) {
       const g = new THREE.Group();
+      const m = new THREE.Mesh(this.vehicleGeo(len, Math.floor(Math.random() * Spawner.VEH_COLORS.length)), this.vehMat);
+      g.add(m); g.userData.hw = 1.3; g.userData.roof = Spawner.VEH_ROOF; return g;
+    }
+    const g = new THREE.Group();
+    const n = Math.max(1, Math.round(len / 7.2));
+    const ul = len / n;
+    let maxRoof = 0, maxHalfWidth = 0;
+    for (let i = 0; i < n; i++) {
+      const car = all[Math.floor(Math.random() * all.length)];
+      // Keep the source model's proportions; shrink uniformly only if its length
+      // exceeds the available slot. No independent width/height/length stretching.
+      const k = Math.min(1, Math.max(0.1, (ul - 0.55) / Math.max(car.d, 0.01)));
       const w = new THREE.Group();
       w.add(car.obj.clone(true));
       w.scale.setScalar(k);
+      w.position.z = -len / 2 + (i + 0.5) * ul;
       g.add(w);
-      g.userData.hw = (car.w * k) / 2;
-      g.userData.roof = car.h * k;
-      g.userData.len = car.d * k;
-      return g;
+      maxHalfWidth = Math.max(maxHalfWidth, car.w * k * 0.5);
+      maxRoof = Math.max(maxRoof, car.h * k);
     }
-    if (cars.length) {
-      // separate cars with small gaps; the hit-box (length, width, roof) stays the same, so ramps and roof coins still work
-      const g = new THREE.Group();
-      const n = Math.max(1, Math.round(len / 7.2));
-      const ul = len / n;
-      for (let i = 0; i < n; i++) {
-        const car = cars[Math.floor(Math.random() * cars.length)];
-        const w = new THREE.Group();
-        w.add(car.obj.clone(true));
-        w.scale.set(2.5 / car.w, Spawner.VEH_ROOF / car.h, (ul - 0.6) / car.d);
-        w.position.z = -len / 2 + (i + 0.5) * ul;
-        g.add(w);
-      }
-      g.userData.hw = 1.3;
-      g.userData.roof = Spawner.VEH_ROOF;
-      return g;
-    }
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(this.vehicleGeo(len, Math.floor(Math.random() * Spawner.VEH_COLORS.length)), this.vehMat);
-    g.add(m);
-    g.userData.hw = 1.3;
-    g.userData.roof = Spawner.VEH_ROOF;
+    g.userData.hw = Math.max(1.0, Math.min(1.55, maxHalfWidth));
+    g.userData.roof = Math.max(1.4, Math.min(Spawner.VEH_ROOF, maxRoof));
     return g;
   }
 

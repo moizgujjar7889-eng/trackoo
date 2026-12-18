@@ -1,5 +1,4 @@
 import { BOARDS } from './boards';
-import { BIKES } from './bikes';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -14,7 +13,7 @@ export interface Prepped {
 }
 export interface BuildingTpl extends Prepped {
   kind: 'house' | 'city';
-  /** v85: only used on this map (the New City); buildings without it belong to the Karachi map */
+  /** v85: only used on this map (the New City); buildings without it belong to the Trackoo map */
   only?: 'city';
 }
 
@@ -78,9 +77,10 @@ const CITY_KIT_BUILDINGS: string[] = [
 export interface PropTpl extends Prepped {
   vehicle: boolean;
   big?: boolean; // v102: tall enough for the road convoys
+  road?: boolean; // v125: false for curbside cycles/rickshaws; never scale them into road obstacles
   only?: 'city'; // New City map only
 }
-function lite(root: THREE.Object3D, unlit = false) {
+function lite(root: THREE.Object3D, unlit = false, lift = false) {
   // cheap Lambert materials instead of PBR (faster on phones); colour + texture are kept
   const cache = new Map<THREE.Material, THREE.Material>();
   // v107: a model saved without normals (the jetpack) renders pure black with a lit material
@@ -94,7 +94,7 @@ function lite(root: THREE.Object3D, unlit = false) {
       const s = mt as THREE.MeshStandardMaterial;
       const params = {
         map: s.map ?? null,
-        color: s.color ? s.color.clone() : new THREE.Color(0xffffff),
+        color: s.map ? new THREE.Color(0xffffff) : (s.color ? s.color.clone() : new THREE.Color(0xffffff)),
         transparent: s.transparent,
         opacity: s.opacity,
         alphaTest: s.alphaTest,
@@ -103,6 +103,8 @@ function lite(root: THREE.Object3D, unlit = false) {
         side: s.side === THREE.DoubleSide ? THREE.DoubleSide : THREE.FrontSide,
         fog: !unlit,
       };
+      if (lift && !s.map && params.color.r + params.color.g + params.color.b < 0.45) params.color.set(0x6b7482); // v125: buildings never render pitch black
+      if (s.map) s.map.colorSpace = THREE.SRGBColorSpace; // v125: keep imported vehicle/building textures from rendering too dark
       c = unlit ? new THREE.MeshBasicMaterial(params) : new THREE.MeshLambertMaterial(params);
       cache.set(mt, c);
     }
@@ -114,12 +116,34 @@ function lite(root: THREE.Object3D, unlit = false) {
     m.material = Array.isArray(m.material) ? m.material.map(conv) : conv(m.material);
   });
 }
+
+/** v128: some New City GLBs contain an untextured default material that exports as a solid red placeholder.
+ * Keep authored named red paint, but replace only unnamed/default red fallback materials with a neutral city material. */
+function repairNewCityFallbackMaterials(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const repair = (material: THREE.Material): THREE.Material => {
+      const m = material as THREE.MeshStandardMaterial;
+      const name = (m.name || '').trim().toLowerCase();
+      const c = m.color;
+      const isDefaultName = !name || name === 'material' || name === 'defaultmaterial' || name.includes('missing') || name.includes('placeholder');
+      const isSolidRedFallback = !m.map && !!c && c.r > 0.72 && c.g < 0.18 && c.b < 0.18;
+      if (isDefaultName && isSolidRedFallback) {
+        return new THREE.MeshLambertMaterial({ color: 0x9aa6b2, side: m.side, fog: true });
+      }
+      return material;
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(repair) : repair(mesh.material);
+  });
+}
+
 // name in props.glb -> how to scale it: 'z' = real length in metres, 'y' = real height, 'x' = real width
 const PROP_SPECS: [string, 'x' | 'y' | 'z', number, boolean, number][] = [
   // name, axis, metres, vehicle, how many times it is put in the random bag
   ['car', 'z', 4.2, true, 3],
   ['suv', 'z', 4.4, true, 2],
-  ['van', 'z', 5.0, true, 2],
+  ['van', 'z', 4.8, true, 2],
   ['bus', 'z', 9.5, true, 1],
   ['busstop', 'y', 2.7, false, 1],
   ['bench', 'x', 1.8, false, 1],
@@ -153,14 +177,69 @@ async function loadExtraProps(gl: GLTFLoader): Promise<PropTpl[]> {
   return out;
 }
 
+
+/** v131: some car GLBs are saved tilted (every part carries a slanted rotation): the car looks nose-up / turned and its box is 3-4 m wide.
+ * Find the three main axes of the vertices (length, width, height) and turn the car so length = z (front +z), height = y. Cars that are already
+ * straight (rotation < 3 degrees) are left exactly as they were. */
+function straightenCar(scene: THREE.Object3D): THREE.Object3D {
+  scene.updateMatrixWorld(true);
+  const P: number[] = [];
+  const v = new THREE.Vector3();
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    const pos = m.isMesh ? (m.geometry.attributes.position as THREE.BufferAttribute | undefined) : undefined;
+    if (!pos) return;
+    const step = Math.max(1, Math.floor(pos.count / 500));
+    for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); P.push(v.x, v.y, v.z); }
+  });
+  const holder = new THREE.Group();
+  holder.add(scene);
+  const n = P.length / 3;
+  if (n < 30) return holder;
+  const mean = [0, 0, 0];
+  for (let i = 0; i < P.length; i += 3) { mean[0] += P[i]; mean[1] += P[i + 1]; mean[2] += P[i + 2]; }
+  for (let k = 0; k < 3; k++) mean[k] /= n;
+  const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let i = 0; i < P.length; i += 3) {
+    const d = [P[i] - mean[0], P[i + 1] - mean[1], P[i + 2] - mean[2]];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) C[r][c] += d[r] * d[c];
+  }
+  // Jacobi eigen-decomposition of the symmetric 3x3 covariance matrix
+  const E = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let sweep = 0; sweep < 30; sweep++) {
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      if (Math.abs(C[p][q]) < 1e-12) continue;
+      const th = (C[q][q] - C[p][p]) / (2 * C[p][q]);
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+      const c = 1 / Math.sqrt(t * t + 1), sn = t * c;
+      for (let k = 0; k < 3; k++) { const kp = C[k][p], kq = C[k][q]; C[k][p] = c * kp - sn * kq; C[k][q] = sn * kp + c * kq; }
+      for (let k = 0; k < 3; k++) { const pk = C[p][k], qk = C[q][k]; C[p][k] = c * pk - sn * qk; C[q][k] = sn * pk + c * qk; }
+      for (let k = 0; k < 3; k++) { const kp = E[k][p], kq = E[k][q]; E[k][p] = c * kp - sn * kq; E[k][q] = sn * kp + c * kq; }
+    }
+  }
+  const vals = [C[0][0], C[1][1], C[2][2]];
+  const order = [0, 1, 2].sort((x, y) => vals[y] - vals[x]); // largest variance first: length, width, height
+  const axis = (k: number) => new THREE.Vector3(E[0][order[k]], E[1][order[k]], E[2][order[k]]).normalize();
+  const e1 = axis(0), e3 = axis(2);
+  if (e1.z < 0) e1.negate(); // front stays towards +z
+  if (e3.y < 0) e3.negate(); // roof up
+  const e2 = new THREE.Vector3().crossVectors(e3, e1).normalize();
+  const M = new THREE.Matrix4().makeBasis(e2, e3, e1).transpose(); // rows e2, e3, e1: p -> (width, height, length)
+  const q = new THREE.Quaternion().setFromRotationMatrix(M);
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+  if (vals[order[0]] / Math.max(1e-9, vals[order[1]]) > 1.25 && angle > 0.052) holder.quaternion.copy(q);
+  holder.updateMatrixWorld(true);
+  return holder;
+}
+
 /** New City only: vehicles and the restaurant street block (public/models/newcity/), already compressed. */
 async function loadNewCity(a: Assets) {
   const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const cars: [string, number][] = [['car-compact', 3.9], ['car-coupe', 4.3], ['car-hatchback', 4.1], ['car-offroad', 4.2], ['car-pickup', 5], ['car-sedan', 4.5], ['car-suv', 4.6], ['car-wagon', 4.5], ['police-a', 4.7], ['police-b', 4.5], ['ambulance', 5.6]];
+  const cars: [string, number][] = [['car-compact', 4.2], ['car-coupe', 4.3], ['car-hatchback', 4.2], ['car-offroad', 4.2], ['car-pickup', 4.8], ['car-sedan', 4.5], ['car-suv', 4.6], ['car-wagon', 4.5], ['police-a', 4.7], ['police-b', 4.5], ['ambulance', 4.8]];
   // v108: 19 buildings from "Low Poly City" by kabukidanshii (CC-BY-4.0); facade turned to +z
   const houses = Array.from({ length: 19 }, (_, i) =>
     gl.loadAsync(`models/extra/kb-${i + 1}.glb`).then((g) => {
-      lite(g.scene);
+      lite(g.scene, false, true);
       a.buildings.push({ ...prep(g.scene, 1, -Math.PI / 2), kind: 'city', only: 'city' });
     }).catch((e) => console.warn('[Assets] city building missing:', i + 1, e)));
   await Promise.all([
@@ -169,14 +248,16 @@ async function loadNewCity(a: Assets) {
       try {
         const g = await gl.loadAsync(`models/newcity/${n}.glb`);
         lite(g.scene);
-        const p0 = prep(g.scene);
+        repairNewCityFallbackMaterials(g.scene);
+        const straight = straightenCar(g.scene);
+        const p0 = prep(straight);
         const yaw = p0.w > p0.d ? Math.PI / 2 : 0;
-        a.props.push({ ...prep(g.scene, len / Math.max(p0.w, p0.d), yaw), vehicle: true, only: 'city' });
+        a.props.push({ ...prep(straight, len / Math.max(p0.w, p0.d), yaw), vehicle: true, road: true, only: 'city' });
       } catch (e) {
         console.warn('[Assets] new city car missing:', n, e);
       }
     }),
-    gl.loadAsync('models/newcity/street.glb').then((g) => { lite(g.scene); a.street = prep(g.scene); }).catch((e) => console.warn('[Assets] street missing', e)),
+    gl.loadAsync('models/newcity/street.glb').then((g) => { lite(g.scene); repairNewCityFallbackMaterials(g.scene); a.street = prep(g.scene); }).catch((e) => console.warn('[Assets] street missing', e)),
   ]);
 }
 
@@ -246,11 +327,11 @@ export interface Assets {
   buildings: BuildingTpl[];
   trees: Prepped[];
   props: PropTpl[];
-  powerups: Record<string, THREE.Object3D>; // magnet, jetpack, bike, hoverboard (the pick-up icon), double, sneakers, barrier
+  powerups: Record<string, THREE.Object3D>; // magnet, jetpack, hoverboard, double, sneakers, barrier
   street?: Prepped; // New City restaurant street block
   cityLoad?: Promise<void>; // v98: set once the New City files have been asked for
   stage?: THREE.Object3D; // v62: the Heroes-page stage (public/models/stage.glb, top face at y 0.4, ~2.9 m wide)
-  bikes: Record<string, THREE.Object3D>; // v62: the motorbikes you ride (see bikes.ts)
+  bikes: Record<string, THREE.Object3D>; // legacy empty map; retained for old save / runtime compatibility
   boards: Record<string, THREE.Object3D>; // the hoverboards you ride (see boards.ts)
   worldPieces: Record<string, THREE.Object3D>; // big scenery models (tunnel, station, coach, bridge, rail tile): see setpieces.ts
   sidewalk: Record<string, THREE.Object3D>;
@@ -276,7 +357,7 @@ const FILES: Record<string, string> = {
   container: 'tex/container.webp',
   gravel: 'tex/gravel.jpg',
   sleeper: 'tex/sleeper.jpg',
-  sign: 'tex/sign_karachi.webp',
+  sign: 'tex/sign_trackoo.webp',
   coin: 'tex/coin.webp',
   gold: 'tex/goldbar.webp',
 };
@@ -347,7 +428,7 @@ async function addHouses(gl: GLTFLoader, kit: Kit, out: BuildingTpl[], names: st
 
 async function addPowerups(gl: GLTFLoader, a: Assets) {
   await Promise.all(
-    ['magnet', 'jetpack', 'bike', 'hoverboard', 'double', 'sneakers', 'barrier'].map(async (n) => {
+    ['magnet', 'jetpack', 'hoverboard', 'double', 'sneakers', 'barrier'].map(async (n) => {
       try {
         // Use the supplied, texture-compressed Stylised Magnet. Keep the previous
         // in-game magnet as a guaranteed fallback if the new asset cannot load.
@@ -374,17 +455,8 @@ async function addPowerups(gl: GLTFLoader, a: Assets) {
   } catch (e) {
     console.warn('[Assets] stage missing (the plain podium is used):', e);
   }
-  await Promise.all(
-    BIKES.map(async (b) => {
-      try {
-        const g = await gl.loadAsync(b.file);
-        lite(g.scene);
-        a.bikes[b.id] = g.scene;
-      } catch (e) {
-        console.warn('[Assets] bike missing:', b.id, e);
-      }
-    }),
-  );
+  // v127: motorbike riding is disabled; keep the legacy save fields and empty `bikes` map
+  // for backward compatibility, but do not download unused bike models.
   await Promise.all(
     BOARDS.map(async (b) => {
       try {
@@ -404,7 +476,8 @@ async function addExtraBuildings(gl: GLTFLoader, out: BuildingTpl[]) {
       try {
         const g = await gl.loadAsync(`models/extra/${n}.glb`);
         lite(g.scene);
-        out.push({ ...prep(g.scene), kind, ...(only ? { only } : {}) });
+        if (n === 'city-red') repairNewCityFallbackMaterials(g.scene);
+        out.push({ ...prep(g.scene, 1, n.startsWith('ghetto-') ? Math.PI : 0), kind, ...(only ? { only } : {}) }); // v129: ghetto houses have their facade on -z in the file: turn it to +z (checked on a 4-side render)
       } catch (e) {
         console.warn('[Assets] building missing:', n, e);
       }
@@ -418,7 +491,7 @@ async function addCityKit(gl: GLTFLoader, out: BuildingTpl[]) {
       try {
         const g = await gl.loadAsync(`models/${n}.glb`);
         lite(g.scene);
-        out.push({ ...prep(g.scene), kind: 'city' });
+        out.push({ ...prep(g.scene, 1, Math.PI), kind: 'city' }); // v129: Kenney city-kit facades (door, shopfront) are on -z: turn them to +z
       } catch (e) {
         console.warn('[Assets] city kit building missing:', n, e);
       }
@@ -539,25 +612,47 @@ export function loadCityAssets(a: Assets): Promise<void> {
   return (a.cityLoad ??= (async () => {
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // parked cars, cycle and cycle rickshaw for the New City kerb lanes (same overlap-safe pool as the other city cars)
-  const extra: [string, number, string[]?][] = [['cars', 3.6, ['Tesla', 'Audi', 'Lambo', 'Dodge']], ['cycle', 1.7], ['rick', 2.6]];
+  const extra: [string, number, string[]?][] = [['cars', 4.4, ['Tesla', 'Audi', 'Lambo', 'Dodge']], ['cycle', 1.7], ['rick', 2.6]];
   const pendingTraffic: Promise<unknown>[] = [];
   for (const [file, len, names] of extra) {
     pendingTraffic.push(gl.loadAsync(`models/traffic/${file}.glb`).then((g) => {
       lite(g.scene);
       g.scene.updateMatrixWorld(true);
+      if (file === 'rick') g.scene.getObjectByName('m14')?.removeFromParent(); // v131: remove the 2.6 x 2.6 m ground plane inside rick.glb (pink tile under the rickshaw, wrong size)
+      // v131: the wheels of the four sports cars are separate top-level nodes of cars.glb: add them to their car (the cars used to float without tyres)
+      const TIRES: Record<string, string[]> = { Tesla: ['TeslaTire001'], Audi: ['AudiTire001'], Lambo: ['Huracan005'], Dodge: ['DodgeTire001'] };
       const parts = names ? names.map((n) => {
         const o = g.scene.getObjectByName(n);
         if (!o) return undefined;
         const holder = new THREE.Group();
-        const c = o.clone(true);
-        o.matrixWorld.decompose(c.position, c.quaternion, c.scale);
-        holder.add(c);
+        for (const nm of [n, ...(TIRES[n] ?? [])]) {
+          const src = g.scene.getObjectByName(nm);
+          if (!src) continue;
+          const c = src.clone(true);
+          src.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+          holder.add(c);
+        }
+        if (n === 'Dodge') { // v131: the Dodge texture is almost pure black (the car looked like a flat silhouette): give the body a deep red tint
+          holder.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh) return;
+            const fix = (mt: THREE.Material) => {
+              const sm = mt as THREE.MeshStandardMaterial;
+              if (sm.name !== 'Dodge_Mat') return mt;
+              const k = sm.clone();
+              k.emissive = new THREE.Color(0x7a1a12);
+              k.emissiveIntensity = 0.9;
+              return k;
+            };
+            m.material = Array.isArray(m.material) ? m.material.map(fix) : fix(m.material);
+          });
+        }
         return holder;
       }) : [g.scene];
       for (const part of parts) {
         if (!part) continue;
         const p0 = prep(part);
-        a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, only: 'city' });
+        a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, road: file === 'cars', only: 'city' });
       }
     }).catch((e) => console.warn('[Assets] traffic', file, e)));
   }
@@ -575,14 +670,14 @@ export function loadCityAssets(a: Assets): Promise<void> {
         const part = new THREE.Group();
         part.add(c);
         const p0 = prep(part);
-        a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, big, only: 'city' });
+        a.props.push({ ...prep(part, len / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, road: true, big, only: 'city' });
       }
     }).catch((e) => console.warn('[Assets] civil vehicles', e)));
     // v105: owner's police car, parked at the kerb
     pendingTraffic.push(gl.loadAsync('models/extra/police-new.glb').then((g) => {
       lite(g.scene);
       const p0 = prep(g.scene);
-      a.props.push({ ...prep(g.scene, 4.2 / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, only: 'city' });
+      a.props.push({ ...prep(g.scene, 4.2 / Math.max(p0.w, p0.d), p0.w > p0.d ? Math.PI / 2 : 0), vehicle: true, road: true, only: 'city' });
     }).catch((e) => console.warn('[Assets] police car', e)));
     await Promise.all([
       loadNewCity(a),

@@ -1,6 +1,6 @@
-# Trackoo (Karachi Dash 3D)
+# Trackoo (Trackoo Dash 3D)
 
-Endless runner (Three.js + Vite + TypeScript) on Karachi's railway tracks.
+Endless runner (Three.js + Vite + TypeScript) on Trackoo's railway tracks.
 
 ```
 npm install

@@ -240,6 +240,7 @@ function makeLiveScreens(stage: THREE.Group): THREE.Group {
 /** v108: audience of real textured people ("Lowpoly People 2" by Loïc Norgeot), seen from behind, hero stage only */
 function makeCrowd(frontZ: number): THREE.Group {
   const g = new THREE.Group();
+  g.name = 'stageCrowd'; // v130: heroStage.ts leaves the crowd out of the camera fit so the stage itself can be bigger
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('models/extra/crowd.glb', (gltf) => {
     gltf.scene.updateMatrixWorld(true);
     const people: THREE.Object3D[] = [];
